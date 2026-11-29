@@ -8,6 +8,7 @@ import com.projectbrain.agent.AgentRunStore.NewRun;
 import com.projectbrain.agent.AgentRunStore.RunView;
 import com.projectbrain.agent.api.AgentDefinition;
 import com.projectbrain.agent.api.AgentVersion;
+import com.projectbrain.agent.api.ModelPricing;
 import com.projectbrain.agent.api.SpendGuard;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.identity.api.CurrentUserProvider;
@@ -51,9 +52,12 @@ class AgentRunService {
 
 	private final AgentRunWorker worker;
 
+	private final ModelPricing models;
+
 	AgentRunService(OrgTx orgTx, AgentRunStore runs, AgentStore agents, TaskRunAccess tasks,
 			TaskContractReader contracts, ProjectLookup projects, SpendGuard spend, CurrentUserProvider currentUser,
-			AuditLog auditLog, AgentRunWorker worker) {
+			AuditLog auditLog, AgentRunWorker worker, ModelPricing models) {
+		this.models = models;
 		this.orgTx = orgTx;
 		this.runs = runs;
 		this.agents = agents;
@@ -126,6 +130,11 @@ class AgentRunService {
 			.filter(candidate -> candidate.approverJobRoleId().equals(jobRoleId))
 			.orElseThrow(() -> new UnprocessableException("Choose an active agent for this task's job role."));
 		AgentVersion version = agents.version(orgId, agent.currentVersionId()).orElseThrow();
+		// Without a listed price the cost limit could not be applied and the run would be recorded as free.
+		if (models.find(version.provider(), version.model()).isEmpty()) {
+			throw new UnprocessableException(
+					"This agent's model is no longer available. Edit the agent to choose one.");
+		}
 		if (!version.outputKind().equals(contract.outputKind())) {
 			throw new UnprocessableException("The contract asks for " + contract.outputKind()
 					+ ", but this agent produces " + version.outputKind() + ".");

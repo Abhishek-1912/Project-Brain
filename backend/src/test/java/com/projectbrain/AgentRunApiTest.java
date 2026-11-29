@@ -309,6 +309,27 @@ class AgentRunApiTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void anAgentWhoseModelIsNoLongerListedCannotRun() throws Exception {
+		Fixture f = fixture();
+		// A saved version naming a model that has since been removed from the configured list.
+		UUID version = UUID.randomUUID();
+		execute("""
+				INSERT INTO brain.agent_definition_versions (id, organization_id, agent_id, version, role_prompt,
+				    allowed_tools, provider, model, output_kind, created_by)
+				VALUES (?, ?, ?, 2, 'Prompt', ARRAY['list_tasks'], 'groq', 'removed-model', 'DRAFT_CODE', ?)
+				""", version, f.org, f.agent, f.owner);
+		execute("UPDATE brain.agent_definitions SET current_version_id = ? WHERE id = ?", version, f.agent);
+
+		start(f, f.owner, f.task, f.agent).andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.detail")
+				.value("This agent's model is no longer available. Edit the agent to choose one."));
+
+		assertThat(countRows("SELECT count(*) FROM brain.ai_runs WHERE organization_id = ?", f.org)).isZero();
+		assertThat(taskStatus(f.task)).isEqualTo("TODO");
+		assertThat(ai.requests).isEmpty();
+	}
+
+	@Test
 	void archivedProjectAndUsedUpBudgetAreRefused() throws Exception {
 		Fixture f = fixture();
 		execute("INSERT INTO brain.organization_budgets (organization_id, monthly_limit_usd) VALUES (?, 0)", f.org);
