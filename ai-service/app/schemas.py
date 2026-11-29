@@ -232,3 +232,37 @@ class ArchitectureDataModelRequest(ArchitectureOverviewRequest):
 
 class ArchitectureApiDesignRequest(ArchitectureDataModelRequest):
     data_model: ArchitectureDataModel
+
+
+OutputKind = Literal[
+    "PLAN", "DRAFT_CODE", "TEST_CASES", "DESIGN_NOTES", "RELEASE_STEPS", "TASK_BREAKDOWN", "DOCUMENT"
+]
+ContractCriterion = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+ContractSearch = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class ContractTask(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=10_000)
+
+
+class ContractStory(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    acceptance_criteria: list[Annotated[str, Field(max_length=1000)]] = Field(max_length=20)
+
+
+class ContractDraftRequest(ApiModel):
+    provider: str = Field(min_length=1, max_length=60)
+    model: str = Field(min_length=1, max_length=200)
+    task: ContractTask
+    job_role: str = Field(min_length=1, max_length=60)
+    output_kinds: list[OutputKind] = Field(min_length=1, max_length=7)
+    stories: list[ContractStory] = Field(default_factory=list, max_length=20)
+
+
+class ContractDraft(ApiModel):
+    goal: str = Field(min_length=1, max_length=2000)
+    acceptance_criteria: list[ContractCriterion] = Field(min_length=1, max_length=20)
+    # Narrowed to the request's kinds when the draft is generated.
+    output_kind: str
+    searches: list[ContractSearch] = Field(default_factory=list, max_length=5)
