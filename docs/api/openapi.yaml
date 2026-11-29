@@ -28,6 +28,8 @@ tags:
     description: Requirement documents and AI analysis
   - name: Audit
     description: Audit events
+  - name: Usage
+    description: AI spend, budget and models
 
 paths:
   /me:
@@ -1392,6 +1394,7 @@ paths:
               schema: { $ref: '#/components/schemas/KnowledgeAnswer' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '503':
           description: Busy, or the AI service is unavailable
@@ -1569,6 +1572,63 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /organizations/{orgId}/usage:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Usage]
+      operationId: getUsage
+      summary: AI spend against the monthly budget, by project and agent, with recent runs (owner or admin)
+      responses:
+        '200':
+          description: Usage report. Months are calendar months in UTC.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UsageReport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/budget:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    put:
+      tags: [Usage]
+      operationId: updateBudget
+      summary: Change the monthly AI budget (owner only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Budget' }
+      responses:
+        '200':
+          description: The saved budget
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Budget' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/ai-models:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Usage]
+      operationId: listAiModels
+      summary: List the models agents may use, with their prices
+      responses:
+        '200':
+          description: Configured models
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AiModel' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1657,6 +1717,84 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    Budget:
+      type: object
+      additionalProperties: false
+      required: [monthlyLimitUsd, monthlyTokenLimit, warnPercent]
+      properties:
+        monthlyLimitUsd: { type: number, minimum: 0, maximum: 100000, multipleOf: 0.01 }
+        monthlyTokenLimit: { type: integer, format: int64, minimum: 0, maximum: 10000000000 }
+        warnPercent: { type: integer, minimum: 1, maximum: 100 }
+    AiModel:
+      type: object
+      required: [provider, model, displayName, billingTier, inputUsdPerMillion, outputUsdPerMillion, tier]
+      properties:
+        provider: { type: string }
+        model: { type: string }
+        displayName: { type: string }
+        billingTier: { type: string, enum: [FREE, PAID] }
+        inputUsdPerMillion: { type: number }
+        outputUsdPerMillion: { type: number }
+        tier: { type: string, enum: [STRONG, CHEAP] }
+    UsageReport:
+      type: object
+      required: [month, budget, warning, blocked, byProject, byAgent, recentRuns]
+      properties:
+        month:
+          type: object
+          required: [costUsd, tokens]
+          properties:
+            costUsd: { type: number }
+            tokens: { type: integer, format: int64 }
+        budget: { $ref: '#/components/schemas/Budget' }
+        warning: { type: boolean, description: Cost or tokens reached the warning percent }
+        blocked: { type: boolean, description: New AI work is refused }
+        byProject:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectSpend' }
+        byAgent:
+          type: array
+          items: { $ref: '#/components/schemas/AgentSpend' }
+        recentRuns:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/RecentRun' }
+    ProjectSpend:
+      type: object
+      required: [projectId, name, monthCostUsd, monthTokens, totalCostUsd, totalTokens]
+      properties:
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        monthCostUsd: { type: number }
+        monthTokens: { type: integer, format: int64 }
+        totalCostUsd: { type: number }
+        totalTokens: { type: integer, format: int64 }
+    AgentSpend:
+      type: object
+      required: [agentId, name, monthCostUsd, monthTokens, totalCostUsd, totalTokens]
+      properties:
+        agentId: { type: string, format: uuid }
+        name: { type: string }
+        monthCostUsd: { type: number }
+        monthTokens: { type: integer, format: int64 }
+        totalCostUsd: { type: number }
+        totalTokens: { type: integer, format: int64 }
+    RecentRun:
+      type: object
+      required: [runId, runType, projectId, inputTokens, outputTokens, costUsd, status, createdAt]
+      properties:
+        runId: { type: string, format: uuid }
+        runType: { type: string, enum: [ANALYSIS, STORIES, ARCHITECTURE, AGENT, CONTRACT_DRAFT] }
+        projectId: { type: string, format: uuid }
+        taskId: { type: [string, 'null'], format: uuid }
+        agentName: { type: [string, 'null'] }
+        provider: { type: [string, 'null'] }
+        model: { type: [string, 'null'] }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        costUsd: { type: number }
+        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, NEEDS_INPUT, LIMIT_REACHED] }
+        createdAt: { type: string, format: date-time }
     Role:
       type: string
       enum: [OWNER, ADMIN, MEMBER, VIEWER]
@@ -1986,9 +2124,9 @@ components:
         documentId:
           type: [string, 'null']
           format: uuid
-          description: Null for architecture runs, which belong to a project.
-        runType: { type: string, enum: [ANALYSIS, STORIES, ARCHITECTURE] }
-        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED] }
+          description: Set only for analysis and story runs.
+        runType: { type: string, enum: [ANALYSIS, STORIES, ARCHITECTURE, AGENT, CONTRACT_DRAFT] }
+        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, NEEDS_INPUT, LIMIT_REACHED] }
         provider: { type: [string, 'null'] }
         model: { type: [string, 'null'] }
         promptVersion: { type: [string, 'null'] }
