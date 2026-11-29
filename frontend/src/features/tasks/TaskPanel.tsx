@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
+import { AgentRunStatus } from '../agentRuns/AgentRunStatus'
+import { ContractSection } from '../agentRuns/ContractSection'
+import { useCurrentOrg } from '../organizations/useOrganizations'
 import { TaskReviewSection } from '../reviews/TaskReviewSection'
 import type { ReviewQueueItem } from '../reviews/useReviews'
 import { useJobRoles, type JobRole } from '../team/useProjectTeam'
@@ -151,6 +154,8 @@ function TaskDetails({
           </div>
         ))}
       </dl>
+      <ContractSection orgId={orgId} task={task} canEdit={false} />
+      <AgentRunStatus orgId={orgId} task={task} canRun={false} />
       {task.responsibleJobRoleId && <TaskReviewSection orgId={orgId} task={task} readOnly />}
       <div className="mt-6 flex justify-end">
         <button type="button" className={cancelButton} onClick={onClose}>
@@ -241,6 +246,7 @@ function TaskEditor({
   queueItem,
   onClose,
 }: Omit<TaskPanelProps, 'readOnly'>) {
+  const { can } = useCurrentOrg()
   const createTask = useCreateTask(orgId, projectId)
   const updateTask = useUpdateTask(orgId, projectId)
   const reloadTask = useReloadTask(orgId)
@@ -489,6 +495,21 @@ function TaskEditor({
             </div>
           </div>
         </form>
+        {baseline && (
+          <>
+            <ContractSection orgId={orgId} task={baseline} canEdit={can('EDIT_TASKS')} />
+            <AgentRunStatus
+              orgId={orgId}
+              task={baseline}
+              canRun={can('EDIT_TASKS')}
+              dirty={dirty}
+              // Unsaved text is kept; saving it then offers to reload.
+              onTaskChanged={() => {
+                if (!dirty) void reload()
+              }}
+            />
+          </>
+        )}
         {baseline?.responsibleJobRoleId && (
           <TaskReviewSection
             orgId={orgId}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../api/client'
+import { isActive, useTaskRuns } from '../agentRuns/useAgentRuns'
 import { useCurrentOrg } from '../organizations/useOrganizations'
 import type { Task } from '../tasks/useTasks'
 import { useProjectTeam, type ProjectTeam } from '../team/useProjectTeam'
@@ -84,6 +85,8 @@ export function TaskReviewSection({
     Boolean(team.data && history.data) &&
     !hasEligibleApprover(team.data!, task.responsibleJobRoleId!, submitterId)
   const busy = reviewAction.isPending || dirty
+  const runs = useTaskRuns(orgId, task.id)
+  const agentWorking = isActive(runs.data?.[0])
 
   async function run(action: ReviewAction) {
     const trimmed = comment.trim()
@@ -127,7 +130,13 @@ export function TaskReviewSection({
         )}
       </div>
 
-      {!readOnly && (
+      {agentWorking && (
+        <p className="mt-2 text-sm text-text-meta">
+          An agent is working on this task. Review actions return when it ends.
+        </p>
+      )}
+
+      {!readOnly && !agentWorking && (
         <>
           {dirty && <p className="mt-2 text-sm text-text-meta">Save your changes before using review actions.</p>}
 
@@ -219,6 +228,7 @@ export function TaskReviewSection({
             <li key={entry.id} className="text-sm">
               <p className="text-text-primary">
                 {entry.actorName ?? 'Former member'} {ACTION_VERBS[entry.action]}
+                {entry.agentRun && ` work by ${entry.agentRun.agentName} (${entry.agentRun.model})`}
               </p>
               <p className="font-mono text-xs text-text-meta">
                 <time dateTime={entry.createdAt}>{timeFormat.format(new Date(entry.createdAt))}</time>
