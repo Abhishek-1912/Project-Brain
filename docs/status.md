@@ -1,14 +1,15 @@
 # Project Status
 
-Branch: main
+Branch: phase-6-agent-orchestration
 Phase 1: Complete
 Phase 1.5: Complete and merged into `main` through PR #2
 Phase 2: Working model complete for dummy data only, and merged into `main` through PR #4
 Phase 3: Working model complete for dummy data only, and merged into `main` through PR #6
 Phase 4: Working model complete for dummy data only, and merged into `main` through PR #8. The browser check has not been done yet.
 Phase 5: Working model complete for dummy data only, and merged into `main` through PR #10. The browser and Claude Code checks have not been done yet.
-Finished: Phase 1 Tasks 0 through 14, Phase 1.5 Tasks 1 through 12, Phase 2 Tasks 1 through 10, Phase 3 Tasks 1 through 8, Phase 4 Tasks 1 through 9, Phase 5 Tasks 1 through 7
-Current task: Plan Phase 6
+Phase 6: Working model built for dummy data only on branch `phase-6-agent-orchestration`, not merged. The final review, applying `V8` to Supabase, and the browser check have not been done.
+Finished: Phase 1 Tasks 0 through 14, Phase 1.5 Tasks 1 through 12, Phase 2 Tasks 1 through 10, Phase 3 Tasks 1 through 8, Phase 4 Tasks 1 through 9, Phase 5 Tasks 1 through 7, Phase 6 Tasks 1 through 13
+Current task: Final review of the Phase 6 branch
 Blockers: none
 Phase 1 acceptance: On 2026-11-23, 135 backend tests, 83 frontend tests and the production build passed. The developer confirmed the browser flow against Supabase and the running backend.
 Phase 1.5 acceptance: On 2026-11-23, 236 backend tests, 134 frontend tests, the production build and lint passed. A fresh review found no Critical issues, and its Important findings were fixed. The developer confirmed the two-user browser flow against Supabase and the running backend.
@@ -16,11 +17,13 @@ Phase 2 acceptance: On 2026-11-23, the developer confirmed the browser flow with
 Phase 3 acceptance: On 2026-11-24, the developer confirmed the architecture browser flow (generate, edit, reject, regenerate, approve, Markdown download, audit) with Supabase, using Groq's `openai/gpt-oss-120b`. A fresh review then found no Critical issues, and its Important findings were fixed. After those fixes, 92 AI service tests, 399 backend tests, 171 frontend tests, the production build and lint passed. The fixes were not repeated in the live browser flow.
 Phase 4 acceptance: On 2026-11-26, 107 AI service tests, 458 backend tests, 191 frontend tests, the production build and lint passed. The developer enabled pgvector on Supabase, `V6` was applied, and the real embedding route returned 384-dimension vectors. The browser check, Part 3 of `docs/testing/browser-acceptance.md`, has not been done yet. A fresh review then found two Critical and three Important issues. Both Critical issues and two Important ones were fixed, and the HNSW recall issue is deferred as a known gap. After the fixes, 107 AI service tests, 463 backend tests and 191 frontend tests passed.
 Phase 5 acceptance: On 2026-11-26, 107 AI service tests, 498 backend tests, 197 frontend tests, the production build and lint passed. `V7` was applied to Supabase, and `/mcp` refuses requests without a personal access token. The browser and Claude Code checks, Part 4 of `docs/testing/browser-acceptance.md`, have not been done yet. A fresh review then found one Critical and one Important issue, both fixed with tests: tasks created through MCP are now audited, and a removed member's tokens stay dead after they rejoin. After the fixes, 107 AI service tests, 499 backend tests and 197 frontend tests passed.
+Phase 6 acceptance: On 2026-11-29, 202 AI service tests, 604 backend tests, 241 frontend tests, the production build and lint passed. The tests use fake model replies. One-off checks showed the real Python agent client works against the real `/mcp`, and the real backend client against the real AI service without provider keys. No agent has run with a real model. The browser check, Part 5 of `docs/testing/browser-acceptance.md`, has not been done yet.
 AI provider: `AI_PROVIDER` chooses `groq` or `gemini` (default). Local development currently uses Groq's free tier.
-Database: Migrations through `V7` and pgvector 0.8.2 are applied to Supabase, and `V7` is included in `main`.
-MCP: The backend serves MCP at `/mcp` for personal access tokens created on the Access tokens page.
+Database: Migrations through `V7` and pgvector 0.8.2 are applied to Supabase, and `V7` is included in `main`. `V8` (Phase 6) is not applied yet.
+MCP: The backend serves MCP at `/mcp` for personal access tokens created on the Access tokens page, and for short-lived read-only agent run tokens.
+Agents: A person runs a role-based agent on a task with a contract. LangGraph runs in the AI service and reads only through `/mcp`. Submissions go through the normal review.
 Embeddings: The AI service uses local `BAAI/bge-small-en-v1.5` through `fastembed`. Start it with `FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed`, or it downloads the model again into a temporary folder.
-Decisions: `docs/decisions/0001-auth-and-tenant-isolation.md`, `docs/decisions/0002-team-and-approval-model.md`, `docs/decisions/0003-ai-service-boundary.md`, `docs/decisions/0004-knowledge-engine.md` and `docs/decisions/0005-universal-mcp.md`.
+Decisions: `docs/decisions/0001-auth-and-tenant-isolation.md`, `docs/decisions/0002-team-and-approval-model.md`, `docs/decisions/0003-ai-service-boundary.md`, `docs/decisions/0004-knowledge-engine.md`, `docs/decisions/0005-universal-mcp.md` and `docs/decisions/0006-agent-orchestration.md`.
 
 ## Known gaps
 
@@ -57,8 +60,24 @@ Decisions: `docs/decisions/0001-auth-and-tenant-isolation.md`, `docs/decisions/0
 - Story and clarification citations link to the project's requirements list, not to the exact item.
 - Test database pools are limited to 6 connections each, because cached Spring test contexts otherwise exhaust PostgreSQL's connection limit.
 - Architecture output is a design document only. It does not generate code, migrations, or diagrams, and is not checked against real code.
+- Phase 6 has not been checked in a browser or with a real model. Its screens have only automated tests.
+- Agent runs, the run queue and run recovery assume one backend instance, like the MCP rate limit.
+- A running agent cannot be cancelled. The 15 minute time limit ends it.
+- A saved agent version is live at once. The benchmark gate and grouping rejections into proposed lessons are deferred.
+- The monthly budget is checked when work starts and is not reserved, so runs started together can pass it by at most their own caps.
+- Free model tiers cost $0, so only the token limits hold them. The model list was taken from third-party pages, not the providers' pricing pages.
+- Groq's free tier may refuse or rate limit agent runs, which make several calls. A run waits once for a limit, then fails.
+- The contract editor can keep or remove linked stories but cannot add new ones, because no screen lists all approved stories of a project.
+- Tasks created before Phase 6 have no contract until someone adds or drafts one.
+- Changing a task's job role during a run is allowed, and the new role then approves.
+- The backend refuses submissions over 300 KB.
+- Agents write text only. No code is run, and nothing reaches a repository (Phase 7).
 
 ## Development notes
+
+- The AI service needs its packages installed again for Phase 6 (`pip install -e .` in `ai-service`) because `langgraph` and `mcp` are new.
+- `AGENT_MCP_URL` tells the AI service where the backend's `/mcp` is (default `http://localhost:8080/mcp`). `AGENT_MAX_OUTPUT_TOKENS` on the AI service sets the room for one agent reply (default 4096).
+- An agent run needs the provider key for the model its setup names, so set the key for every provider you choose.
 
 - The Supabase bootstrap is done, and the Phase 1 Postman collection passed against the running backend.
 - Database tests need Docker Desktop running. If `docker` is not on `PATH`, use `~/.docker/bin` with `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.

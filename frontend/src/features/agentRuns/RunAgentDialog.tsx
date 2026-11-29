@@ -3,7 +3,8 @@ import { Dialog } from '../../components/Dialog'
 import { OUTPUT_KINDS, failureText, useAgents, type OutputKind } from '../agents/useAgents'
 import { useCurrentOrg } from '../organizations/useOrganizations'
 import { primaryButton, quietButton } from '../requirements/TestModeBanner'
-import { useBudgetState, useStartRun } from './useAgentRuns'
+import { useUsage } from '../usage/useUsage'
+import { useStartRun } from './useAgentRuns'
 
 interface RunAgentDialogProps {
   orgId: string
@@ -17,7 +18,7 @@ interface RunAgentDialogProps {
 export function RunAgentDialog({ orgId, taskId, jobRoleId, outputKind, onStarted, onClose }: RunAgentDialogProps) {
   const { can } = useCurrentOrg()
   const agents = useAgents(orgId)
-  const budget = useBudgetState(orgId, can('VIEW_AUDIT'))
+  const budget = useUsage(orgId, can('VIEW_AUDIT'))
   const start = useStartRun(orgId, taskId)
   const [chosen, setChosen] = useState<string | null>(null)
   const forRole = (agents.data ?? []).filter((agent) => agent.active && agent.approverJobRoleId === jobRoleId)

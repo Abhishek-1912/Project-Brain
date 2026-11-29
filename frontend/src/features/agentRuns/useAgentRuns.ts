@@ -154,15 +154,3 @@ export function useStartRun(orgId: string, taskId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: runsKey(orgId, taskId) }),
   })
 }
-
-/** Only Owners and Admins may read spending. */
-export function useBudgetState(orgId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ['usage', orgId],
-    enabled,
-    queryFn: async () => {
-      const { data } = await api.GET('/organizations/{orgId}/usage', { params: { path: { orgId } } })
-      return data!
-    },
-  })
-}

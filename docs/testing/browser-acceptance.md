@@ -1,10 +1,10 @@
 # Browser Acceptance Test
 
-Use this checklist to confirm Phase 2 (requirements and stories), Phase 3 (architecture), Phase 4 (knowledge), and Phase 5 (MCP access) work end to end in a real browser and in Claude Code. It uses dummy data only.
+Use this checklist to confirm Phase 2 (requirements and stories), Phase 3 (architecture), Phase 4 (knowledge), Phase 5 (MCP access), and Phase 6 (agents) work end to end in a real browser and in Claude Code. It uses dummy data only.
 
 ## Before you start
 
-- Supabase has pgvector enabled (`backend/db/bootstrap/enable_vector.sql`) and migrations through `V7` applied.
+- Supabase has pgvector enabled (`backend/db/bootstrap/enable_vector.sql`) and migrations through `V8` applied.
 - The root `.env` has the AI settings. Never commit it or paste its values anywhere.
   - Groq: `AI_PROVIDER=groq` and `GROQ_API_KEY`.
   - Gemini: `AI_PROVIDER=gemini` (or unset) and `GEMINI_API_KEY`.
@@ -81,22 +81,35 @@ Parts 1 to 3 should leave this project with knowledge, an approved architecture,
 
 ## Part 5: Agents (Phase 6)
 
-Not ready yet: Phase 6 is still being built. More steps will be added here.
+Use Groq's free tier and dummy data. The project needs an approved story, an approved architecture, and an active **Backend** job role. Start the AI service again after installing its new packages (`ai-service/.venv/bin/pip install -e ai-service`).
 
 | Step | Do this | Expect |
 |---|---|---|
-| 35 | Start an agent run on a task, then open **Agent activity**. Click the task name. | The run shows the agent, task, project, current step, cost so far, start time and status, and updates without a reload. The task opens from the link. When it succeeds or fails, it leaves the list. A run that needs input stays. |
+| 35 | Open **Agents**. | Six standard agents, each with its job role, model, output and version. |
+| 36 | Edit the **Backend agent**: add a line to its playbook and save. Open **History**. | The agent shows version 2, and both versions are listed. |
+| 37 | Open a **Backend** task that came from a story. | Its contract is filled in with the story's criteria. |
+| 38 | Create a new Backend task by hand, open it, and click **Draft contract**. Change something, then **Save contract**. | A suggestion appears in the editor, and nothing is saved until you click Save. |
+| 39 | Click **Run agent**, keep the standard agent, then **Start run**. | The dialog showed the limits. The task moves to In progress, review buttons are hidden, and steps appear without a reload. |
+| 40 | While it runs, open **Agent activity** and click the task name. | The run shows the agent, task, project, current step, cost so far, start time and status, and updates without a reload. The task opens from the link. When it succeeds or fails, it leaves the list. A run that needs input stays. |
+| 41 | When the run ends, read the result. If it stopped instead, note the reason, and run it again after a minute. | The task is In review. Checks come first, then the criteria, plan and draft files. **Copy** and **Download** work. |
+| 42 | Open **My reviews**. | The task is listed with the agent's name and model. |
+| 43 | Reject it with a comment, then run the agent again. | The task returns to In progress. The new result responds to your comment. |
+| 44 | Approve the new result. | The task is Done, marked as self-approved or owner fallback where that applies. |
+| 45 | Open **Usage**. | This month's tokens and cost, spend by project and by agent, and the recent runs. |
+| 46 | Set the monthly token limit just above the tokens already used, then lower it below them. | A warning shows first, then "used up". |
+| 47 | Try to run an agent on another task, and ask a question in **Knowledge**. | Both are refused with the budget message. Raise the limit again afterwards. |
 
 ## Part 6: Records
 
 | Step | Do this | Expect |
 |---|---|---|
-| 36 | Open the **Audit log**. | Entries for the upload, AI runs, story decisions, task conversion, architecture edit, rejection, and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, and the MCP task marked as coming from MCP. No document, story, note, question, answer, or token text appears in them. |
+| 48 | Open the **Audit log**. | Entries for the upload, AI runs, story decisions, task conversion, architecture edit, rejection, and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, the MCP task marked as coming from MCP, agent version saved, contract saved, agent run started and ended, task submitted, and budget changed. No document, story, note, question, answer, prompt, contract, submission, or token text appears in them. |
 
 ## If something goes wrong
 
 - **"Approve at least one user story before generating the architecture":** approve a story in this project's **Requirements**, then try again.
 - **Approve button missing:** another person may hold the required job role, or self-approval may be off in the organization settings.
+- **An agent run fails or waits:** read the reason on the task. Groq's free tier may refuse large requests; setting `AGENT_MAX_OUTPUT_TOKENS` lower for the AI service can help.
 - **Rate limit or timeout:** wait a minute, then click **Try again**. Finished architecture steps are reused.
 - **AI service unavailable:** check that the AI service is running on port 8090 and that `AI_SERVICE_TOKEN` matches for both services.
 - **Claude Code can't connect:** check that the backend is running on port 8080, the token is active and not expired, and the command uses the `/mcp` address.
