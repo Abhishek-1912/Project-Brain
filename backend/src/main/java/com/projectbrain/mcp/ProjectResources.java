@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import com.projectbrain.identity.api.AccessTokenResolver.ResolvedToken;
 import com.projectbrain.requirement.api.RequirementReader;
 import com.projectbrain.requirement.api.RequirementReader.StorySummary;
+import com.projectbrain.shared.web.ForbiddenException;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncResourceTemplateSpecification;
 import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -64,7 +65,13 @@ class ProjectResources {
 			}
 			try {
 				UUID projectId = UUID.fromString(match.group(1));
-				String text = calls.asUser(context, token -> read.apply(token, projectId));
+				String text = calls.asUser(context, token -> {
+					// Agents read only through the tools their setup allows.
+					if (token.isAgentRun()) {
+						throw new ForbiddenException("This agent is not allowed to read resources.");
+					}
+					return read.apply(token, projectId);
+				});
 				return new McpSchema.ReadResourceResult(
 						List.of(new McpSchema.TextResourceContents(request.uri(), MARKDOWN, text)));
 			}

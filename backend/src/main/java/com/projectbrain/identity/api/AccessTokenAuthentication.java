@@ -5,7 +5,7 @@ import java.util.List;
 import com.projectbrain.identity.api.AccessTokenResolver.ResolvedToken;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 
-/** A request signed in with a personal access token. It never carries the token's secret. */
+/** A request signed in with an access token, personal or an agent run's. It never carries the token's secret. */
 public final class AccessTokenAuthentication extends AbstractAuthenticationToken {
 
 	private final ResolvedToken token;

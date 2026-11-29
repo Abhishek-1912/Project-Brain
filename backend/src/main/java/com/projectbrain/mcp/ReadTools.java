@@ -113,7 +113,8 @@ class ReadTools {
 				.description(description + DATA_NOTE)
 				.inputSchema(mcpJson, inputSchema)
 				.build())
-			.callHandler((context, request) -> calls.run(context, token -> work.apply(token, request.arguments())))
+			.callHandler(
+					(context, request) -> calls.run(context, name, token -> work.apply(token, request.arguments())))
 			.build();
 	}
 

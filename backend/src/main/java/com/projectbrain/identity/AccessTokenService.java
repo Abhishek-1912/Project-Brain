@@ -1,15 +1,21 @@
 package com.projectbrain.identity;
 
+import java.sql.Array;
+import java.sql.SQLException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.identity.api.AccessTokenResolver;
 import com.projectbrain.identity.api.CurrentUserProvider;
+import com.projectbrain.identity.api.RunTokenIssuer;
 import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.organization.api.Permission;
 import com.projectbrain.shared.web.ConflictException;
@@ -18,10 +24,15 @@ import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.UnprocessableException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
-/** Each person manages only their own tokens, one organization at a time. */
+/**
+ * Each person manages only their own tokens, one organization at a time. Agent run tokens share the table and the secret
+ * format, but never show up as personal tokens.
+ */
 @Service
-class AccessTokenService implements AccessTokenResolver {
+class AccessTokenService implements AccessTokenResolver, RunTokenIssuer {
 
 	private static final int MAX_ACTIVE = 10;
 
@@ -61,7 +72,8 @@ class AccessTokenService implements AccessTokenResolver {
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
 			long active = jdbc.sql("""
 					SELECT count(*) FROM brain.access_tokens
-					WHERE organization_id = :orgId AND user_id = :userId AND revoked_at IS NULL AND expires_at > now()
+					WHERE organization_id = :orgId AND user_id = :userId AND kind = 'PERSONAL'
+					  AND revoked_at IS NULL AND expires_at > now()
 					""")
 				.param("orgId", orgId)
 				.param("userId", actor)
@@ -100,7 +112,7 @@ class AccessTokenService implements AccessTokenResolver {
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> new TokenList(jdbc.sql("""
 				SELECT id, name, scope, display_prefix, expires_at, created_at, last_used_at, revoked_at
 				FROM brain.access_tokens
-				WHERE organization_id = :orgId AND user_id = :userId
+				WHERE organization_id = :orgId AND user_id = :userId AND kind = 'PERSONAL'
 				ORDER BY created_at DESC, id
 				""")
 			.param("orgId", orgId)
@@ -114,7 +126,7 @@ class AccessTokenService implements AccessTokenResolver {
 		orgTx.inOrg(orgId, Permission.VIEW, () -> {
 			Optional<OffsetDateTime> revokedAt = jdbc.sql("""
 					SELECT revoked_at FROM brain.access_tokens
-					WHERE organization_id = :orgId AND user_id = :userId AND id = :id
+					WHERE organization_id = :orgId AND user_id = :userId AND id = :id AND kind = 'PERSONAL'
 					FOR UPDATE
 					""")
 				.param("orgId", orgId)
@@ -139,12 +151,54 @@ class AccessTokenService implements AccessTokenResolver {
 		if (!TokenSecrets.looksValid(presented)) {
 			return Optional.empty();
 		}
-		return jdbc.sql("SELECT token_id, user_id, org_id, scope FROM brain.resolve_access_token(:hash)")
+		return jdbc.sql("""
+				SELECT token_id, user_id, org_id, scope, kind, ai_run_id, allowed_tools
+				FROM brain.resolve_access_token(:hash)
+				""")
 			.param("hash", TokenSecrets.hash(presented))
 			.query((row, rowNumber) -> new ResolvedToken(row.getObject("token_id", UUID.class),
-					row.getObject("user_id", UUID.class), row.getObject("org_id", UUID.class), row.getString("scope")))
+					row.getObject("user_id", UUID.class), row.getObject("org_id", UUID.class), row.getString("scope"),
+					row.getString("kind"), row.getObject("ai_run_id", UUID.class), tools(row.getArray("allowed_tools"))))
 			.optional()
 			.filter(this::fromCurrentMembership);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public String issue(UUID orgId, UUID userId, UUID runId, Set<String> allowedTools, Instant expiresAt) {
+		String token = TokenSecrets.generate();
+		jdbc.sql("""
+				INSERT INTO brain.access_tokens (id, user_id, organization_id, name, token_hash, display_prefix, scope,
+				    expires_at, kind, ai_run_id, allowed_tools)
+				VALUES (:id, :userId, :orgId, 'Agent run', :hash, :prefix, 'READ', :expiresAt, 'AGENT_RUN', :runId,
+				        string_to_array(:tools, ','))
+				""")
+			.param("id", UUID.randomUUID())
+			.param("userId", userId)
+			.param("orgId", orgId)
+			.param("hash", TokenSecrets.hash(token))
+			.param("prefix", token.substring(0, 8))
+			.param("expiresAt", OffsetDateTime.ofInstant(expiresAt, ZoneOffset.UTC))
+			.param("runId", runId)
+			.param("tools", allowedTools.stream().sorted().collect(Collectors.joining(",")))
+			.update();
+		return token;
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void revokeForRun(UUID orgId, UUID runId) {
+		jdbc.sql("""
+				UPDATE brain.access_tokens SET revoked_at = now()
+				WHERE organization_id = :orgId AND ai_run_id = :runId AND revoked_at IS NULL
+				""")
+			.param("orgId", orgId)
+			.param("runId", runId)
+			.update();
+	}
+
+	private static Set<String> tools(Array allowed) throws SQLException {
+		return allowed == null ? Set.of() : Set.of((String[]) allowed.getArray());
 	}
 
 	/**

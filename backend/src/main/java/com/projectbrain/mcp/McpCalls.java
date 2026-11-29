@@ -6,7 +6,11 @@ import java.util.function.Function;
 
 import com.projectbrain.identity.api.AccessTokenAuthentication;
 import com.projectbrain.identity.api.AccessTokenResolver.ResolvedToken;
+import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.mcp.ToolErrors.ToolInputException;
+import com.projectbrain.organization.api.OrgTx;
+import com.projectbrain.organization.api.Permission;
+import com.projectbrain.shared.web.ForbiddenException;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import org.springframework.security.core.context.SecurityContext;
@@ -19,23 +23,45 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class McpCalls {
 
+	static final String NOT_ALLOWED = "This agent is not allowed to use that tool.";
+
 	private final JsonMapper json;
 
 	private final SecurityContextHolderStrategy contexts = SecurityContextHolder.getContextHolderStrategy();
 
-	McpCalls(JsonMapper json) {
+	private final OrgTx orgTx;
+
+	private final AuditLog auditLog;
+
+	McpCalls(JsonMapper json, OrgTx orgTx, AuditLog auditLog) {
 		this.json = json;
+		this.orgTx = orgTx;
+		this.auditLog = auditLog;
 	}
 
-	CallToolResult run(McpTransportContext context, Function<ResolvedToken, Object> work) {
+	CallToolResult run(McpTransportContext context, String tool, Function<ResolvedToken, Object> work) {
 		try {
-			Object result = asUser(context, work);
+			Object result = asUser(context, token -> {
+				if (!token.allows(tool)) {
+					recordDenied(token, tool);
+					throw new ForbiddenException(NOT_ALLOWED);
+				}
+				return work.apply(token);
+			});
 			String text = result instanceof String plain ? plain : json.writeValueAsString(result);
 			return CallToolResult.builder().addTextContent(text).isError(false).build();
 		}
 		catch (RuntimeException ex) {
 			return error(ToolErrors.message(ex));
 		}
+	}
+
+	private void recordDenied(ResolvedToken token, String tool) {
+		orgTx.inOrg(token.orgId(), Permission.VIEW, () -> {
+			auditLog.record(token.orgId(), "AGENT_TOOL_DENIED", "AI_RUN", token.runId(),
+					Map.of("tool", tool, "outcome", "DENIED"));
+			return null;
+		});
 	}
 
 	/** Runs work signed in as the token's user, and lets errors through. */
