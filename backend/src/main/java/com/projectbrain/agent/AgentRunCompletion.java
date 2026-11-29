@@ -16,7 +16,16 @@ import com.projectbrain.agent.AgentRunStore.Spent;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.identity.api.RunTokenIssuer;
 import com.projectbrain.organization.api.OrgTx;
+import com.projectbrain.organization.api.Permission;
+import com.projectbrain.project.api.ProjectLookup;
+import com.projectbrain.project.api.ProjectStatus;
+import com.projectbrain.shared.web.ConflictException;
+import com.projectbrain.shared.web.ForbiddenException;
+import com.projectbrain.shared.web.NotFoundException;
+import com.projectbrain.task.api.TaskContract;
+import com.projectbrain.task.api.TaskContractReader;
 import com.projectbrain.task.api.TaskRunAccess;
+import com.projectbrain.task.api.TaskWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -46,8 +55,24 @@ class AgentRunCompletion {
 
 	private final AuditLog auditLog;
 
+	private final TaskContractReader contracts;
+
+	private final ProjectLookup projects;
+
+	private final TaskWriter taskWriter;
+
+	private final SubmissionValidator validator;
+
+	private final SubmissionChecks checks;
+
 	AgentRunCompletion(OrgTx orgTx, AgentRunStore runs, TaskRunAccess tasks, RunTokenIssuer tokens,
-			AuditLog auditLog) {
+			AuditLog auditLog, TaskContractReader contracts, ProjectLookup projects, TaskWriter taskWriter,
+			SubmissionValidator validator, SubmissionChecks checks) {
+		this.contracts = contracts;
+		this.projects = projects;
+		this.taskWriter = taskWriter;
+		this.validator = validator;
+		this.checks = checks;
 		this.orgTx = orgTx;
 		this.runs = runs;
 		this.tasks = tasks;
@@ -67,12 +92,68 @@ class AgentRunCompletion {
 	}
 
 	void complete(RunRef run, AgentRunResponse response) {
-		if (!UNFINISHED_OUTCOMES.contains(response.status())) {
-			// Submissions are accepted from Task 9.
+		if ("SUBMITTED".equals(response.status())) {
+			submit(run, response);
+		}
+		else if (UNFINISHED_OUTCOMES.contains(response.status())) {
+			end(run, response.status(), response.errorCode(), response.reason(), response.steps(), response.usage());
+		}
+		else {
 			end(run, "FAILED", "INVALID_OUTPUT", null, response.steps(), response.usage());
+		}
+	}
+
+	/**
+	 * Saves the submission and puts the task in review, all or nothing, after checking again that the person who
+	 * started the run may still do this. A submission that cannot be accepted fails the run.
+	 */
+	private void submit(RunRef run, AgentRunResponse response) {
+		String failure;
+		try {
+			orgTx.inOrgAs(run.actor(), run.orgId(), Permission.EDIT_TASKS, () -> {
+				runs.lockActive(run.orgId(), run.runId()).ifPresent(active -> accept(run, active, response));
+				return null;
+			});
 			return;
 		}
-		end(run, response.status(), response.errorCode(), response.reason(), response.steps(), response.usage());
+		catch (ForbiddenException | NotFoundException ex) {
+			failure = "ACCESS_REVOKED";
+		}
+		catch (InvalidSubmissionException ex) {
+			failure = "INVALID_OUTPUT";
+		}
+		catch (ArchivedProject ex) {
+			failure = "PROJECT_ARCHIVED";
+		}
+		catch (ConflictException ex) {
+			failure = "TASK_CHANGED";
+		}
+		catch (RuntimeException ex) {
+			log.error("Could not save the submission of agent run {}: {}", run.runId(), ex.getClass().getSimpleName());
+			failure = "INTERNAL_ERROR";
+		}
+		end(run, "FAILED", failure, null, response.steps(), response.usage());
+	}
+
+	private void accept(RunRef run, ActiveRun active, AgentRunResponse response) {
+		AgentRunStore.Target target = runs.target(run.orgId(), run.runId());
+		if (projects.requireStatus(run.orgId(), target.projectId()) == ProjectStatus.ARCHIVED) {
+			throw new ArchivedProject();
+		}
+		TaskContract contract = contracts.version(run.orgId(), active.taskId(), target.contractVersion())
+			.orElseThrow();
+		validator.validate(contract.outputKind(), response.submission());
+		response.steps().forEach(step -> runs.insertStep(run.orgId(), run.runId(), step));
+		runs.recordUsage(run.orgId(), run.runId(), response.usage());
+		runs.insertSubmission(run.orgId(), run.runId(), target.projectId(), active.taskId(), contract,
+				response.submission(), checks.run(contract, response.submission()));
+		runs.finish(run.orgId(), run.runId(), "SUCCEEDED", null, null);
+		// The person who started the run is the submitter, so the approval rules apply to them as usual.
+		taskWriter.submitFromAgent(run.orgId(), active.taskId(), run.actor(), run.runId());
+		tokens.revokeForRun(run.orgId(), run.runId());
+		Spent spent = runs.spent(run.orgId(), run.runId()).orElseThrow();
+		auditLog.recordAs(run.actor(), run.orgId(), "AGENT_RUN_SUCCEEDED", "AI_RUN", run.runId(),
+				Map.of("runId", run.runId().toString(), "tokens", spent.tokens(), "costUsd", spent.costUsd()));
 	}
 
 	void fail(RunRef run, String code, Usage usage) {
@@ -136,6 +217,10 @@ class AgentRunCompletion {
 			Thread.currentThread().interrupt();
 			return false;
 		}
+	}
+
+	/** Rolls the submission back. */
+	private static final class ArchivedProject extends RuntimeException {
 	}
 
 	/** actor is the person who started the run. */

@@ -15,6 +15,7 @@ import com.projectbrain.agent.AgentAiClient.Usage;
 import com.projectbrain.agent.api.AgentRunGuard;
 import com.projectbrain.agent.api.ModelInfo;
 import com.projectbrain.agent.api.ModelPricing;
+import com.projectbrain.task.api.TaskContract;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -188,6 +189,39 @@ class AgentRunStore implements AgentRunGuard {
 			.optional();
 	}
 
+	Target target(UUID orgId, UUID runId) {
+		return jdbc.sql("""
+				SELECT project_id, contract_version FROM brain.ai_runs
+				WHERE organization_id = :orgId AND id = :id
+				""")
+			.param("orgId", orgId)
+			.param("id", runId)
+			.query((row, rowNumber) -> new Target(row.getObject("project_id", UUID.class),
+					row.getInt("contract_version")))
+			.single();
+	}
+
+	void insertSubmission(UUID orgId, UUID runId, UUID projectId, UUID taskId, TaskContract contract,
+			JsonNode content, List<SubmissionChecks.CheckResult> checks) {
+		jdbc.sql("""
+				INSERT INTO brain.agent_submissions (id, organization_id, project_id, task_id, ai_run_id,
+				    contract_version, output_kind, content, criteria_report, check_results)
+				VALUES (:id, :orgId, :projectId, :taskId, :runId, :contractVersion, :outputKind,
+				        CAST(:content AS jsonb), CAST(:criteria AS jsonb), CAST(:checks AS jsonb))
+				""")
+			.param("id", UUID.randomUUID())
+			.param("orgId", orgId)
+			.param("projectId", projectId)
+			.param("taskId", taskId)
+			.param("runId", runId)
+			.param("contractVersion", contract.version())
+			.param("outputKind", contract.outputKind())
+			.param("content", json.writeValueAsString(content))
+			.param("criteria", content.has("criteria") ? json.writeValueAsString(content.get("criteria")) : "[]")
+			.param("checks", json.writeValueAsString(checks))
+			.update();
+	}
+
 	/** Newest first, without steps or submissions. */
 	List<RunView> forTask(UUID orgId, UUID taskId) {
 		return jdbc.sql(SELECT + " AND r.task_id = :taskId ORDER BY r.created_at DESC, r.id LIMIT 20")
@@ -288,8 +322,13 @@ class AgentRunStore implements AgentRunGuard {
 				row.getObject("finished_at", OffsetDateTime.class));
 	}
 
+	/** Fits text from the AI service to its column. A null character cannot be stored. */
 	private static String cut(String value, int length) {
-		return value == null || value.length() <= length ? value : value.substring(0, length);
+		if (value == null) {
+			return null;
+		}
+		String clean = value.replace("\0", "");
+		return clean.length() <= length ? clean : clean.substring(0, length);
 	}
 
 	record NewRun(UUID id, UUID orgId, UUID projectId, UUID requestedBy, UUID taskId, UUID agentVersionId,
@@ -297,6 +336,9 @@ class AgentRunStore implements AgentRunGuard {
 	}
 
 	record ActiveRun(UUID taskId, String previousTaskStatus, UUID requestedBy) {
+	}
+
+	record Target(UUID projectId, int contractVersion) {
 	}
 
 	record Spent(int tokens, BigDecimal costUsd) {

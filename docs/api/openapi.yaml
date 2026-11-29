@@ -1981,6 +1981,21 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    AgentRunSummary:
+      type: object
+      required: [runId, agentName]
+      properties:
+        runId: { type: string, format: uuid }
+        agentName: { type: string }
+        provider: { type: [string, 'null'] }
+        model: { type: [string, 'null'] }
+    CheckResult:
+      type: object
+      required: [name, passed, message]
+      properties:
+        name: { type: string, enum: [CRITERIA_ANSWERED, SCHEMA_VALID, REQUIRED_SECTIONS, SIZE_LIMITS, SAFE_PATHS] }
+        passed: { type: boolean }
+        message: { type: string }
     AgentRunStep:
       type: object
       required: [step, kind, inputTokens, outputTokens, durationMs, outcome]
@@ -2005,7 +2020,7 @@ components:
           items: { type: object }
         checkResults:
           type: array
-          items: { type: object }
+          items: { $ref: '#/components/schemas/CheckResult' }
     AgentRun:
       type: object
       required: [id, taskId, agentId, agentName, agentVersion, contractVersion, status, inputTokens, outputTokens, costUsd, stepsUsed, steps, createdAt]
@@ -2520,6 +2535,11 @@ components:
       type: object
       required: [id, taskId, taskVersion, action, actorId, actorName, jobRoleId, jobRoleName, approvalBasis, selfApproved, comment, createdAt]
       properties:
+        agentRun:
+          description: Set when an agent run made the submission
+          oneOf:
+            - { $ref: '#/components/schemas/AgentRunSummary' }
+            - { type: 'null' }
         id: { type: string, format: uuid }
         taskId: { type: string, format: uuid }
         taskVersion: { type: integer, format: int64 }
@@ -2541,6 +2561,11 @@ components:
       type: object
       required: [task, projectName, jobRoleName, submittedBy, submittedByName, submittedAt, approvalBasis, selfApproval]
       properties:
+        agentRun:
+          description: Set when an agent run made the submission
+          oneOf:
+            - { $ref: '#/components/schemas/AgentRunSummary' }
+            - { type: 'null' }
         task: { $ref: '#/components/schemas/Task' }
         projectName: { type: string }
         jobRoleName: { type: string }

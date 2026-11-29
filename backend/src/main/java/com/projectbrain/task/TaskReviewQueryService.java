@@ -1,5 +1,7 @@
 package com.projectbrain.task;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -23,12 +25,13 @@ class TaskReviewQueryService {
 	/** Applies the same eligibility rules as ApproverPolicy, so the queue can paginate in SQL. */
 	private static final String MY_QUEUE = """
 			WITH latest AS (
-			    SELECT DISTINCT ON (task_id) task_id, actor_id AS submitter, created_at AS submitted_at
+			    SELECT DISTINCT ON (task_id) task_id, actor_id AS submitter, created_at AS submitted_at, agent_run_id
 			    FROM brain.task_reviews
 			    WHERE organization_id = :orgId AND action = 'SUBMITTED'
 			    ORDER BY task_id, task_version DESC, created_at DESC, id DESC
 			), queue AS (
 			    SELECT t.*, p.name AS project_name, r.name AS job_role_name, l.submitter, l.submitted_at,
+			        l.agent_run_id,
 			        EXISTS (
 			            SELECT 1 FROM brain.project_job_roles a
 			            JOIN brain.organization_members m
@@ -58,6 +61,14 @@ class TaskReviewQueryService {
 			    WHERE (:allowSelf OR q.submitter <> :me)
 			      AND ((q.has_eligible_holder AND q.me_holder) OR (NOT q.has_eligible_holder AND :isOwner))
 			)
+			""";
+
+	/** The agent behind a submission, when a run made it. The placeholder is the alias holding agent_run_id. */
+	private static final String AGENT_JOIN = """
+			LEFT JOIN brain.ai_runs ar ON ar.organization_id = %1$s.organization_id AND ar.id = %1$s.agent_run_id
+			LEFT JOIN brain.agent_definition_versions av
+			    ON av.organization_id = ar.organization_id AND av.id = ar.agent_version_id
+			LEFT JOIN brain.agent_definitions ad ON ad.organization_id = av.organization_id AND ad.id = av.agent_id
 			""";
 
 	private final OrgTx orgTx;
@@ -96,9 +107,11 @@ class TaskReviewQueryService {
 				.query(Long.class)
 				.single();
 			List<ReviewQueueItem> items = jdbc.sql(MY_QUEUE + """
-					SELECT mine.*, COALESCE(s.display_name, s.email) AS submitter_name
+					SELECT mine.*, COALESCE(s.display_name, s.email) AS submitter_name,
+					       ar.provider AS agent_provider, ar.model AS agent_model, ad.name AS agent_name
 					FROM mine
 					LEFT JOIN brain.profiles s ON s.id = mine.submitter
+					""" + AGENT_JOIN.formatted("mine") + """
 					ORDER BY mine.submitted_at, mine.id
 					LIMIT :limit OFFSET :offset
 					""")
@@ -122,7 +135,8 @@ class TaskReviewQueryService {
 							: ApprovalBasis.OWNER_FALLBACK;
 					return new ReviewQueueItem(task, row.getString("project_name"), row.getString("job_role_name"),
 							submitter, row.getString("submitter_name"),
-							row.getObject("submitted_at", OffsetDateTime.class), basis, me.equals(submitter));
+							row.getObject("submitted_at", OffsetDateTime.class), basis, me.equals(submitter),
+							agentRun(row));
 				})
 				.list();
 			return new PageResponse<>(items, paging.page(), paging.size(), total);
@@ -151,10 +165,12 @@ class TaskReviewQueryService {
 			List<ReviewEntry> items = jdbc.sql("""
 					SELECT v.id, v.task_id, v.task_version, v.action, v.actor_id, v.job_role_id, v.approval_basis,
 					       v.self_approved, v.comment, v.created_at, r.name AS job_role_name,
-					       COALESCE(p.display_name, p.email) AS actor_name
+					       COALESCE(p.display_name, p.email) AS actor_name, v.agent_run_id,
+					       ar.provider AS agent_provider, ar.model AS agent_model, ad.name AS agent_name
 					FROM brain.task_reviews v
 					JOIN brain.job_roles r ON r.organization_id = v.organization_id AND r.id = v.job_role_id
 					LEFT JOIN brain.profiles p ON p.id = v.actor_id
+					""" + AGENT_JOIN.formatted("v") + """
 					WHERE v.organization_id = :orgId AND v.task_id = :taskId
 					ORDER BY v.created_at DESC, v.id DESC
 					LIMIT :limit OFFSET :offset
@@ -170,20 +186,30 @@ class TaskReviewQueryService {
 							row.getObject("actor_id", UUID.class), row.getString("actor_name"),
 							row.getObject("job_role_id", UUID.class), row.getString("job_role_name"),
 							basis == null ? null : ApprovalBasis.valueOf(basis), row.getBoolean("self_approved"),
-							row.getString("comment"), row.getObject("created_at", OffsetDateTime.class));
+							row.getString("comment"), row.getObject("created_at", OffsetDateTime.class), agentRun(row));
 				})
 				.list();
 			return new PageResponse<>(items, paging.page(), paging.size(), total);
 		});
 	}
 
+	private static AgentRunSummary agentRun(ResultSet row) throws SQLException {
+		UUID runId = row.getObject("agent_run_id", UUID.class);
+		return runId == null ? null : new AgentRunSummary(runId, row.getString("agent_name"),
+				row.getString("agent_provider"), row.getString("agent_model"));
+	}
+
+	record AgentRunSummary(UUID runId, String agentName, String provider, String model) {
+	}
+
 	record ReviewQueueItem(TaskView task, String projectName, String jobRoleName, UUID submittedBy,
-			String submittedByName, OffsetDateTime submittedAt, ApprovalBasis approvalBasis, boolean selfApproval) {
+			String submittedByName, OffsetDateTime submittedAt, ApprovalBasis approvalBasis, boolean selfApproval,
+			AgentRunSummary agentRun) {
 	}
 
 	record ReviewEntry(UUID id, UUID taskId, long taskVersion, TaskReviewAction action, UUID actorId, String actorName,
 			UUID jobRoleId, String jobRoleName, ApprovalBasis approvalBasis, boolean selfApproved, String comment,
-			OffsetDateTime createdAt) {
+			OffsetDateTime createdAt, AgentRunSummary agentRun) {
 	}
 
 }

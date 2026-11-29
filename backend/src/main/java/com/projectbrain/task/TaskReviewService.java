@@ -24,6 +24,8 @@ import com.projectbrain.team.api.Approvers;
 import com.projectbrain.team.api.ProjectTeamLookup;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class TaskReviewService {
@@ -90,10 +92,25 @@ class TaskReviewService {
 			// Hibernate checks the version here, so concurrent decisions cannot both succeed.
 			tasks.saveAndFlush(task);
 			long reviewedVersion = action == TaskReviewAction.SUBMITTED ? task.getVersion() : version;
-			record(task, action, actor, reviewedVersion, decision, comment);
-			audit(task, action, reviewedVersion, decision);
+			record(task, action, actor, reviewedVersion, decision, comment, null);
+			audit(task, action, actor, reviewedVersion, decision);
 			return TaskView.from(task);
 		});
+	}
+
+	/** An agent's submission, recorded as the person who started the run. It decides nothing. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	void submitFromAgent(UUID orgId, UUID taskId, UUID actor, UUID runId) {
+		Task task = tasks.lockByOrganizationIdAndId(orgId, taskId)
+			.orElseThrow(() -> new NotFoundException("Task not found."));
+		if (task.getStatus() != TaskStatus.IN_PROGRESS || task.getResponsibleJobRoleId() == null) {
+			throw new ConflictException("The task changed while the agent was working.");
+		}
+		task.setStatus(TaskStatus.IN_REVIEW);
+		tasks.saveAndFlush(task);
+		Decision none = new Decision(null, false);
+		record(task, TaskReviewAction.SUBMITTED, actor, task.getVersion(), none, null, runId);
+		audit(task, TaskReviewAction.SUBMITTED, actor, task.getVersion(), none);
 	}
 
 	private Decision decide(UUID orgId, Task task, TaskReviewAction action, UUID actor) {
@@ -124,13 +141,13 @@ class TaskReviewService {
 	}
 
 	private void record(Task task, TaskReviewAction action, UUID actor, long reviewedVersion, Decision decision,
-			String comment) {
+			String comment, UUID agentRunId) {
 		jdbc.sql("""
 				INSERT INTO brain.task_reviews
 				    (id, organization_id, project_id, task_id, task_version, action, actor_id, job_role_id,
-				     approval_basis, self_approved, comment)
+				     approval_basis, self_approved, comment, agent_run_id)
 				VALUES (:id, :orgId, :projectId, :taskId, :taskVersion, :action, :actor, :jobRoleId,
-				        :basis, :selfApproved, :comment)
+				        :basis, :selfApproved, :comment, :agentRunId)
 				""")
 			.param("id", UUID.randomUUID())
 			.param("orgId", task.getOrganizationId())
@@ -143,10 +160,11 @@ class TaskReviewService {
 			.param("basis", decision.basis() == null ? null : decision.basis().name(), Types.VARCHAR)
 			.param("selfApproved", decision.selfApproved())
 			.param("comment", comment, Types.VARCHAR)
+			.param("agentRunId", agentRunId, Types.OTHER)
 			.update();
 	}
 
-	private void audit(Task task, TaskReviewAction action, long reviewedVersion, Decision decision) {
+	private void audit(Task task, TaskReviewAction action, UUID actor, long reviewedVersion, Decision decision) {
 		Map<String, Object> metadata = new HashMap<>();
 		metadata.put("title", task.getTitle());
 		metadata.put("projectId", task.getProjectId().toString());
@@ -155,7 +173,7 @@ class TaskReviewService {
 			metadata.put("approvalBasis", decision.basis().name());
 			metadata.put("selfApproved", decision.selfApproved());
 		}
-		auditLog.record(task.getOrganizationId(), "TASK_" + action.name(), "TASK", task.getId(), metadata);
+		auditLog.recordAs(actor, task.getOrganizationId(), "TASK_" + action.name(), "TASK", task.getId(), metadata);
 	}
 
 	private static void requireStatusFor(TaskReviewAction action, TaskStatus status) {

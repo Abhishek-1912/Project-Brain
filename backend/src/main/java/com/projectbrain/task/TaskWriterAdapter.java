@@ -26,7 +26,11 @@ class TaskWriterAdapter implements TaskWriter {
 
 	private final ProjectLookup projects;
 
-	TaskWriterAdapter(TaskService tasks, OrgTx orgTx, JobRoleLookup jobRoles, ProjectLookup projects) {
+	private final TaskReviewService reviews;
+
+	TaskWriterAdapter(TaskService tasks, OrgTx orgTx, JobRoleLookup jobRoles, ProjectLookup projects,
+			TaskReviewService reviews) {
+		this.reviews = reviews;
 		this.tasks = tasks;
 		this.orgTx = orgTx;
 		this.jobRoles = jobRoles;
@@ -55,6 +59,11 @@ class TaskWriterAdapter implements TaskWriter {
 		return tasks.create(orgId, projectId,
 				new NewTask(cleanTitle, cleanDescription, TaskStatus.BACKLOG, priority(priority), null, null, role))
 			.id();
+	}
+
+	@Override
+	public void submitFromAgent(UUID orgId, UUID taskId, UUID actorId, UUID runId) {
+		reviews.submitFromAgent(orgId, taskId, actorId, runId);
 	}
 
 	private static TaskPriority priority(String value) {
