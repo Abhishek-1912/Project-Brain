@@ -32,6 +32,8 @@ tags:
     description: Agent setups
   - name: Task contracts
     description: What a task asks for and how it is checked
+  - name: Agent runs
+    description: Starting agents and following their work
   - name: Usage
     description: AI spend, budget and models
 
@@ -1790,6 +1792,95 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organizations/{orgId}/tasks/{taskId}/agent-runs:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Agent runs]
+      operationId: listAgentRuns
+      summary: List the task's newest 20 agent runs, without steps or submissions
+      responses:
+        '200':
+          description: Runs, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AgentRun' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Agent runs]
+      operationId: startAgentRun
+      summary: Run an agent on the task (anyone who can edit tasks)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [agentId]
+              properties:
+                agentId: { type: string, format: uuid }
+      responses:
+        '202':
+          description: The accepted run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentRun' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '503':
+          description: The AI service is unavailable or too busy
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /organizations/{orgId}/agent-runs/{runId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/RunId'
+    get:
+      tags: [Agent runs]
+      operationId: getAgentRun
+      summary: Get a run with its steps so far and its submission
+      responses:
+        '200':
+          description: The run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentRun' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/tasks/{taskId}/contract/draft:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    post:
+      tags: [Task contracts]
+      operationId: draftTaskContract
+      summary: Suggest a contract with one AI call. Nothing is saved.
+      responses:
+        '200':
+          description: A suggestion to edit and save
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskContractInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503':
+          description: The AI service is unavailable or too busy
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1833,6 +1924,12 @@ components:
       in: path
       required: true
       description: Agent ID
+      schema: { type: string, format: uuid }
+    RunId:
+      name: runId
+      in: path
+      required: true
+      description: Agent run ID
       schema: { type: string, format: uuid }
     TaskId:
       name: taskId
@@ -1884,6 +1981,59 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    AgentRunStep:
+      type: object
+      required: [step, kind, inputTokens, outputTokens, durationMs, outcome]
+      properties:
+        step: { type: integer, minimum: 1 }
+        kind: { type: string, enum: [MODEL, TOOL] }
+        toolName: { type: [string, 'null'] }
+        argumentSummary: { type: [string, 'null'] }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        durationMs: { type: integer }
+        outcome: { type: string, enum: [OK, ERROR, DENIED] }
+    AgentSubmission:
+      type: object
+      required: [outputKind, contractVersion, content, criteriaReport, checkResults]
+      properties:
+        outputKind: { $ref: '#/components/schemas/OutputKind' }
+        contractVersion: { type: integer }
+        content: { type: object }
+        criteriaReport:
+          type: array
+          items: { type: object }
+        checkResults:
+          type: array
+          items: { type: object }
+    AgentRun:
+      type: object
+      required: [id, taskId, agentId, agentName, agentVersion, contractVersion, status, inputTokens, outputTokens, costUsd, stepsUsed, steps, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        taskId: { type: string, format: uuid }
+        agentId: { type: string, format: uuid }
+        agentName: { type: string }
+        agentVersion: { type: integer }
+        contractVersion: { type: integer }
+        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, NEEDS_INPUT, LIMIT_REACHED] }
+        errorCode: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        provider: { type: [string, 'null'] }
+        model: { type: [string, 'null'] }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        costUsd: { type: number }
+        stepsUsed: { type: integer }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/AgentRunStep' }
+        submission:
+          oneOf:
+            - { $ref: '#/components/schemas/AgentSubmission' }
+            - { type: 'null' }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
     ContractInputs:
       type: object
       additionalProperties: false

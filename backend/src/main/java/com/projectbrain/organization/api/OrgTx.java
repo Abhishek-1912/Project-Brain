@@ -76,8 +76,8 @@ public class OrgTx {
 	}
 
 	/**
-	 * Skips the membership check, so a background job can record that it failed after the user lost access. Never use
-	 * it to read or change business data.
+	 * Skips the membership check, so a background job can record what it spent and that it ended after the user lost
+	 * access. Never use it to read business data for anyone, or to change it beyond undoing the job's own change.
 	 */
 	public <T> T withOrgContext(UUID userId, UUID orgId, Supplier<T> work) {
 		return transactions.execute(status -> {

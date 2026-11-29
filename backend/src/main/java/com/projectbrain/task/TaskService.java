@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.projectbrain.agent.api.AgentRunGuard;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.organization.api.OrgTx;
@@ -49,8 +50,11 @@ class TaskService implements TaskCreator {
 
 	private final TaskContractService contracts;
 
+	private final AgentRunGuard agentRuns;
+
 	TaskService(TaskRepository tasks, OrgTx orgTx, ProjectLookup projects, CurrentUserProvider currentUser,
-			AuditLog auditLog, JobRoleLookup jobRoles, TaskContractService contracts) {
+			AuditLog auditLog, JobRoleLookup jobRoles, TaskContractService contracts, AgentRunGuard agentRuns) {
+		this.agentRuns = agentRuns;
 		this.contracts = contracts;
 		this.jobRoles = jobRoles;
 		this.tasks = tasks;
@@ -134,6 +138,9 @@ class TaskService implements TaskCreator {
 			rejectExplicitNull(patch.title(), "title");
 			rejectExplicitNull(patch.status(), "status");
 			rejectExplicitNull(patch.priority(), "priority");
+			if (patch.status() != null && patch.status().get() != task.getStatus()) {
+				requireNoAgentRun(orgId, taskId);
+			}
 			UUID nextRole = requireAllowedReviewChange(orgId, task, patch);
 			task.setResponsibleJobRoleId(nextRole);
 			if (patch.assigneeId() != null) {
@@ -168,6 +175,7 @@ class TaskService implements TaskCreator {
 		orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
 			Task task = require(orgId, taskId);
 			requireWritableProject(orgId, task.getProjectId());
+			requireNoAgentRun(orgId, taskId);
 			tasks.delete(task);
 			tasks.flush();
 			auditLog.record(orgId, "TASK_DELETED", "TASK", taskId,
@@ -225,6 +233,12 @@ class TaskService implements TaskCreator {
 
 	private static <T> boolean changes(Optional<T> requested, T current) {
 		return requested != null && !Objects.equals(requested.orElse(null), current);
+	}
+
+	private void requireNoAgentRun(UUID orgId, UUID taskId) {
+		if (agentRuns.hasActiveRun(orgId, taskId)) {
+			throw new ConflictException("An agent is working on this task.");
+		}
 	}
 
 	private Task require(UUID orgId, UUID taskId) {

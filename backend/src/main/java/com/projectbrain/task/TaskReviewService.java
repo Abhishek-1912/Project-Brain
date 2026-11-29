@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import com.projectbrain.agent.api.AgentRunGuard;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.organization.api.ApprovalSettings;
@@ -46,9 +47,12 @@ class TaskReviewService {
 
 	private final AuditLog auditLog;
 
+	private final AgentRunGuard agentRuns;
+
 	TaskReviewService(TaskRepository tasks, OrgTx orgTx, JdbcClient jdbc, ProjectLookup projects,
 			ProjectTeamLookup team, ApprovalSettings approvalSettings, CurrentUserProvider currentUser,
-			AuditLog auditLog) {
+			AuditLog auditLog, AgentRunGuard agentRuns) {
+		this.agentRuns = agentRuns;
 		this.tasks = tasks;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
@@ -65,6 +69,9 @@ class TaskReviewService {
 		return orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
 			Task task = tasks.findByOrganizationIdAndId(orgId, taskId)
 				.orElseThrow(() -> new NotFoundException("Task not found."));
+			if (agentRuns.hasActiveRun(orgId, taskId)) {
+				throw new ConflictException("An agent is working on this task.");
+			}
 			if (task.getResponsibleJobRoleId() == null) {
 				throw new ConflictException("Set a responsible job role before using review actions.");
 			}

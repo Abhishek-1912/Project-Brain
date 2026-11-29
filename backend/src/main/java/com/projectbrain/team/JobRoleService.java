@@ -86,6 +86,17 @@ class JobRoleService implements JobRoleLookup, OrganizationInitializer {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
+	public String name(UUID orgId, UUID jobRoleId) {
+		return jdbc.sql("SELECT name FROM brain.job_roles WHERE organization_id = :orgId AND id = :id")
+			.param("orgId", orgId)
+			.param("id", jobRoleId)
+			.query(String.class)
+			.optional()
+			.orElseThrow(() -> new NotFoundException("Job role not found."));
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
 	public Optional<UUID> findActiveByName(UUID orgId, String name) {
 		return jdbc.sql("""
 				SELECT id FROM brain.job_roles

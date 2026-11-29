@@ -1,0 +1,136 @@
+package com.projectbrain.agent;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.projectbrain.agent.AgentRunStore.NewRun;
+import com.projectbrain.agent.AgentRunStore.RunView;
+import com.projectbrain.agent.api.AgentDefinition;
+import com.projectbrain.agent.api.AgentVersion;
+import com.projectbrain.agent.api.SpendGuard;
+import com.projectbrain.audit.api.AuditLog;
+import com.projectbrain.identity.api.CurrentUserProvider;
+import com.projectbrain.organization.api.OrgTx;
+import com.projectbrain.organization.api.Permission;
+import com.projectbrain.project.api.ProjectLookup;
+import com.projectbrain.project.api.ProjectStatus;
+import com.projectbrain.shared.web.ConflictException;
+import com.projectbrain.shared.web.NotFoundException;
+import com.projectbrain.shared.web.ServiceUnavailableException;
+import com.projectbrain.shared.web.UnprocessableException;
+import com.projectbrain.task.api.TaskContract;
+import com.projectbrain.task.api.TaskContractReader;
+import com.projectbrain.task.api.TaskRunAccess;
+import com.projectbrain.task.api.TaskRunAccess.RunnableTask;
+import org.springframework.stereotype.Service;
+
+/** A person starts each run. Nothing starts one by itself. */
+@Service
+class AgentRunService {
+
+	private static final List<String> RUNNABLE = List.of("BACKLOG", "TODO", "IN_PROGRESS");
+
+	private final OrgTx orgTx;
+
+	private final AgentRunStore runs;
+
+	private final AgentStore agents;
+
+	private final TaskRunAccess tasks;
+
+	private final TaskContractReader contracts;
+
+	private final ProjectLookup projects;
+
+	private final SpendGuard spend;
+
+	private final CurrentUserProvider currentUser;
+
+	private final AuditLog auditLog;
+
+	private final AgentRunWorker worker;
+
+	AgentRunService(OrgTx orgTx, AgentRunStore runs, AgentStore agents, TaskRunAccess tasks,
+			TaskContractReader contracts, ProjectLookup projects, SpendGuard spend, CurrentUserProvider currentUser,
+			AuditLog auditLog, AgentRunWorker worker) {
+		this.orgTx = orgTx;
+		this.runs = runs;
+		this.agents = agents;
+		this.tasks = tasks;
+		this.contracts = contracts;
+		this.projects = projects;
+		this.spend = spend;
+		this.currentUser = currentUser;
+		this.auditLog = auditLog;
+		this.worker = worker;
+	}
+
+	RunView start(UUID orgId, UUID taskId, UUID agentId) {
+		UUID actor = currentUser.get().id();
+		UUID runId = UUID.randomUUID();
+		// The worker starts only after this transaction commits, so it can always see the run.
+		AgentRunWorker.Job job = orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
+			// Holding the task makes a second start wait, then see this run.
+			RunnableTask task = tasks.lock(orgId, taskId)
+				.orElseThrow(() -> new NotFoundException("Task not found."));
+			if (projects.requireStatus(orgId, task.projectId()) == ProjectStatus.ARCHIVED) {
+				throw new ConflictException("The project is archived.");
+			}
+			if (runs.hasActiveRun(orgId, taskId)) {
+				throw new ConflictException("An agent is already working on this task.");
+			}
+			if (!RUNNABLE.contains(task.status())) {
+				throw new ConflictException("Only a task in Backlog, Todo or In progress can be run.");
+			}
+			if (task.jobRoleId() == null) {
+				throw new ConflictException("Set a responsible job role first.");
+			}
+			TaskContract contract = contracts.current(orgId, taskId)
+				.orElseThrow(() -> new ConflictException("Add a contract first."));
+			AgentVersion version = version(orgId, agentId, task.jobRoleId(), contract);
+			spend.requireAvailable(orgId);
+			runs.insert(new NewRun(runId, orgId, task.projectId(), actor, taskId, version.id(), contract.version(),
+					task.status(), version.provider(), version.model()));
+			tasks.setStatus(orgId, taskId, "IN_PROGRESS");
+			auditLog.record(orgId, "AGENT_RUN_STARTED", "AI_RUN", runId,
+					Map.of("taskId", taskId.toString(), "agentId", agentId.toString(), "agentVersion",
+							version.version(), "contractVersion", contract.version()));
+			return new AgentRunWorker.Job(runId, orgId, task.projectId(), taskId, actor, version.id(),
+					contract.version());
+		});
+		// Read before the worker can finish the run, so the answer describes the run as accepted.
+		RunView accepted = get(orgId, runId);
+		if (!worker.submit(job)) {
+			throw new ServiceUnavailableException("Too many agent runs are waiting. Try again shortly.");
+		}
+		return accepted;
+	}
+
+	List<RunView> forTask(UUID orgId, UUID taskId) {
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			tasks.find(orgId, taskId).orElseThrow(() -> new NotFoundException("Task not found."));
+			return runs.forTask(orgId, taskId);
+		});
+	}
+
+	RunView get(UUID orgId, UUID runId) {
+		return orgTx.inOrg(orgId, Permission.VIEW,
+				() -> runs.find(orgId, runId).orElseThrow(() -> new NotFoundException("Agent run not found.")));
+	}
+
+	/** The agent's current setup, if it may take this task. */
+	private AgentVersion version(UUID orgId, UUID agentId, UUID jobRoleId, TaskContract contract) {
+		AgentDefinition agent = agents.find(orgId, agentId)
+			.filter(AgentDefinition::active)
+			.filter(candidate -> candidate.approverJobRoleId().equals(jobRoleId))
+			.orElseThrow(() -> new UnprocessableException("Choose an active agent for this task's job role."));
+		AgentVersion version = agents.version(orgId, agent.currentVersionId()).orElseThrow();
+		if (!version.outputKind().equals(contract.outputKind())) {
+			throw new UnprocessableException("The contract asks for " + contract.outputKind()
+					+ ", but this agent produces " + version.outputKind() + ".");
+		}
+		return version;
+	}
+
+}

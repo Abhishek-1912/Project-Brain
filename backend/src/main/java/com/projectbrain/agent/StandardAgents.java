@@ -151,14 +151,14 @@ class StandardAgents implements OrganizationInitializer {
 
 	private Setup setup(Standard standard) {
 		Prompt prompt = prompts.get(standard.key());
-		ModelInfo model = model(standard.tier());
+		ModelInfo model = defaultModel(standard.tier());
 		return new Setup(prompt.rolePrompt(), prompt.playbook(), AgentCatalog.TOOLS, model.provider(), model.model(),
 				AgentCatalog.DEFAULT_MAX_TOKENS, new BigDecimal(AgentCatalog.DEFAULT_MAX_COST_USD),
 				AgentCatalog.DEFAULT_MAX_STEPS, standard.outputKind());
 	}
 
 	/** The configured provider's model for this tier, or any model of the tier when that provider has none listed. */
-	private ModelInfo model(ModelInfo.Tier tier) {
+	ModelInfo defaultModel(ModelInfo.Tier tier) {
 		List<ModelInfo> ofTier = models.all().stream().filter(model -> model.tier() == tier).toList();
 		return ofTier.stream()
 			.filter(model -> model.provider().equals(provider))
