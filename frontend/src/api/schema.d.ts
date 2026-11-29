@@ -1432,10 +1432,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/agent-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** Queued and running agent runs, and runs still waiting for input, newest first */
+        get: operations["listAgentActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgentActivity: {
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            agentId: string;
+            agentName: string;
+            /** Format: uuid */
+            taskId: string;
+            taskTitle: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            /** @enum {string} */
+            status: "QUEUED" | "RUNNING" | "NEEDS_INPUT";
+            /** @description The latest finished step */
+            currentStep: {
+                step: number;
+                /** @enum {string} */
+                kind: "MODEL" | "TOOL";
+                toolName?: string | null;
+            } | null;
+            maxSteps: number;
+            costUsd: number;
+            inputTokens: number;
+            outputTokens: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
+        };
         AgentRunSummary: {
             /** Format: uuid */
             runId: string;
@@ -5227,6 +5277,31 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    listAgentActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description At most 100 runs. Task and project names are the only project text. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentActivity"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

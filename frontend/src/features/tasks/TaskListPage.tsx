@@ -10,6 +10,7 @@ import { useJobRoles } from '../team/useProjectTeam'
 import { TaskFilters } from './TaskFilters'
 import { TaskPanel } from './TaskPanel'
 import {
+  useLinkedTask,
   formatDueDate,
   memberName,
   PRIORITY_LABELS,
@@ -67,6 +68,8 @@ function ProjectTasks({ projectId }: { projectId: string }) {
   const members = useMembers(org.id)
   const jobRoles = useJobRoles(org.id)
   const tasks = useTasks(org.id, projectId, { status, assigneeId, page })
+  const linkedId = params.get('task')
+  const linked = useLinkedTask(org.id, linkedId)
   const canEdit = can('EDIT_TASKS')
   const projectsPath = `/orgs/${org.id}`
 
@@ -109,6 +112,27 @@ function ProjectTasks({ projectId }: { projectId: string }) {
 
   if (data && !tasks.isPlaceholderData && data.items.length === 0 && page > 0) {
     return <Navigate replace to={{ search: withPage(params, page - 1).toString() }} />
+  }
+
+  // A link such as one from Agent activity opens a task of this project.
+  const linkedPanel: OpenPanel | null =
+    linked.data && linked.data.projectId === projectId
+      ? { kind: 'task', task: linked.data, readOnly: !writable }
+      : null
+  const shown = panel ?? linkedPanel
+
+  function closePanel() {
+    setPanel(null)
+    if (linkedId) {
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current)
+          next.delete('task')
+          return next
+        },
+        { replace: true },
+      )
+    }
   }
 
   let content
@@ -265,15 +289,15 @@ function ProjectTasks({ projectId }: { projectId: string }) {
         }
       />
       {content}
-      {panel && (
+      {shown && (
         <TaskPanel
-          key={panel.kind === 'task' ? panel.task.id : 'new'}
+          key={shown.kind === 'task' ? shown.task.id : 'new'}
           orgId={org.id}
           projectId={projectId}
-          task={panel.kind === 'task' ? panel.task : undefined}
+          task={shown.kind === 'task' ? shown.task : undefined}
           members={members.data}
-          readOnly={panel.kind === 'task' && panel.readOnly}
-          onClose={() => setPanel(null)}
+          readOnly={shown.kind === 'task' && shown.readOnly}
+          onClose={closePanel}
         />
       )}
     </section>

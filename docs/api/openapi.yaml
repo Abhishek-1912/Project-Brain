@@ -1881,6 +1881,25 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
 
+  /organizations/{orgId}/agent-activity:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Agent runs]
+      operationId: listAgentActivity
+      summary: Queued and running agent runs, and runs still waiting for input, newest first
+      responses:
+        '200':
+          description: At most 100 runs. Task and project names are the only project text.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 100
+                items: { $ref: '#/components/schemas/AgentActivity' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1981,6 +2000,34 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    AgentActivity:
+      type: object
+      required: [runId, agentId, agentName, taskId, taskTitle, projectId, projectName, status, currentStep, maxSteps, costUsd, inputTokens, outputTokens, createdAt, startedAt]
+      properties:
+        runId: { type: string, format: uuid }
+        agentId: { type: string, format: uuid }
+        agentName: { type: string }
+        taskId: { type: string, format: uuid }
+        taskTitle: { type: string }
+        projectId: { type: string, format: uuid }
+        projectName: { type: string }
+        status: { type: string, enum: [QUEUED, RUNNING, NEEDS_INPUT] }
+        currentStep:
+          description: The latest finished step
+          oneOf:
+            - type: object
+              required: [step, kind]
+              properties:
+                step: { type: integer }
+                kind: { type: string, enum: [MODEL, TOOL] }
+                toolName: { type: [string, 'null'] }
+            - { type: 'null' }
+        maxSteps: { type: integer }
+        costUsd: { type: number }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
     AgentRunSummary:
       type: object
       required: [runId, agentName]

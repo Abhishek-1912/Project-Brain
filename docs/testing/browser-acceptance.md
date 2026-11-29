@@ -85,7 +85,7 @@ Not ready yet: Phase 6 is still being built. More steps will be added here.
 
 | Step | Do this | Expect |
 |---|---|---|
-| 35 | Start an agent run on a task, then open **Agent activity**. Click the task name. | The run shows the agent, task, project, current step, cost so far, start time and status, and updates without a reload. The task opens from the link. When the run finishes, it leaves the list. |
+| 35 | Start an agent run on a task, then open **Agent activity**. Click the task name. | The run shows the agent, task, project, current step, cost so far, start time and status, and updates without a reload. The task opens from the link. When it succeeds or fails, it leaves the list. A run that needs input stays. |
 
 ## Part 6: Records
 
