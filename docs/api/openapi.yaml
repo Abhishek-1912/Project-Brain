@@ -28,6 +28,8 @@ tags:
     description: Requirement documents and AI analysis
   - name: Audit
     description: Audit events
+  - name: Agents
+    description: Agent setups
   - name: Usage
     description: AI spend, budget and models
 
@@ -1629,6 +1631,107 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organizations/{orgId}/agents:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Agents]
+      operationId: listAgents
+      summary: List the organization's agents, standard agents first
+      responses:
+        '200':
+          description: Agents with their current version
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Agent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Agents]
+      operationId: createAgent
+      summary: Create a custom agent (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AgentCreate' }
+      responses:
+        '201':
+          description: Created agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Agent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/agents/{agentId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/AgentId'
+    patch:
+      tags: [Agents]
+      operationId: updateAgent
+      summary: Rename, reassign, activate or deactivate an agent (owner or admin). Agents cannot be deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AgentPatch' }
+      responses:
+        '200':
+          description: Updated agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Agent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/agents/{agentId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/AgentId'
+    get:
+      tags: [Agents]
+      operationId: listAgentVersions
+      summary: List an agent's versions, newest first
+      responses:
+        '200':
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AgentVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Agents]
+      operationId: createAgentVersion
+      summary: Save a new version and make it current (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AgentVersionInput' }
+      responses:
+        '201':
+          description: The new current version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1666,6 +1769,12 @@ components:
       in: path
       required: true
       description: Project ID
+      schema: { type: string, format: uuid }
+    AgentId:
+      name: agentId
+      in: path
+      required: true
+      description: Agent ID
       schema: { type: string, format: uuid }
     TaskId:
       name: taskId
@@ -1717,6 +1826,78 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    AgentTool:
+      type: string
+      enum: [list_projects, search_knowledge, get_architecture, list_stories, list_tasks, list_job_roles, list_notes]
+    OutputKind:
+      type: string
+      enum: [PLAN, DRAFT_CODE, TEST_CASES, DESIGN_NOTES, RELEASE_STEPS, TASK_BREAKDOWN, DOCUMENT]
+    Agent:
+      type: object
+      required: [id, key, name, description, approverJobRoleId, isStandard, active, currentVersion]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        name: { type: string }
+        description: { type: string }
+        approverJobRoleId: { type: string, format: uuid }
+        isStandard: { type: boolean }
+        active: { type: boolean }
+        currentVersion: { $ref: '#/components/schemas/AgentVersion' }
+    AgentVersion:
+      type: object
+      required: [id, agentId, version, rolePrompt, playbook, allowedTools, provider, model, maxTokensPerRun, maxCostUsdPerRun, maxSteps, outputKind, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        agentId: { type: string, format: uuid }
+        version: { type: integer }
+        rolePrompt: { type: string }
+        playbook: { type: string }
+        allowedTools:
+          type: array
+          items: { $ref: '#/components/schemas/AgentTool' }
+        provider: { type: string }
+        model: { type: string }
+        maxTokensPerRun: { type: integer }
+        maxCostUsdPerRun: { type: number }
+        maxSteps: { type: integer }
+        outputKind: { $ref: '#/components/schemas/OutputKind' }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+    AgentVersionInput:
+      type: object
+      additionalProperties: false
+      required: [rolePrompt, allowedTools, provider, model, outputKind]
+      properties:
+        rolePrompt: { type: string, minLength: 1, maxLength: 20000 }
+        playbook: { type: string, maxLength: 50000 }
+        allowedTools:
+          type: array
+          items: { $ref: '#/components/schemas/AgentTool' }
+        provider: { type: string, description: Must be on the model list }
+        model: { type: string, description: Must be on the model list }
+        maxTokensPerRun: { type: integer, minimum: 1000, maximum: 500000, default: 60000 }
+        maxCostUsdPerRun: { type: number, minimum: 0, maximum: 10, default: 0.5 }
+        maxSteps: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        outputKind: { $ref: '#/components/schemas/OutputKind' }
+    AgentCreate:
+      type: object
+      additionalProperties: false
+      required: [key, name, approverJobRoleId, version]
+      properties:
+        key: { type: string, pattern: '^CUSTOM_[A-Z0-9_]{1,40}$' }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        description: { type: string, maxLength: 500 }
+        approverJobRoleId: { type: string, format: uuid }
+        version: { $ref: '#/components/schemas/AgentVersionInput' }
+    AgentPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        description: { type: string, maxLength: 500 }
+        approverJobRoleId: { type: string, format: uuid }
+        active: { type: boolean }
     Budget:
       type: object
       additionalProperties: false

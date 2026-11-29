@@ -17,6 +17,7 @@ import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.PageResponse;
 import com.projectbrain.shared.web.UnprocessableException;
 import com.projectbrain.team.api.JobRoleLookup;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Order(1)
 class JobRoleService implements JobRoleLookup, OrganizationInitializer {
 
 	private static final String ENTITY_TYPE = "JOB_ROLE";

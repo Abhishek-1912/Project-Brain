@@ -221,6 +221,24 @@ $$;
 REVOKE ALL ON FUNCTION brain.fail_abandoned_agent_runs() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION brain.fail_abandoned_agent_runs() TO brain_app;
 
+-- The backend replaces the placeholder prompts at startup. That crosses organizations, so it gets only the ids of
+-- standard agents still on their placeholder.
+CREATE POLICY agent_definitions_placeholder_select ON brain.agent_definitions FOR SELECT TO brain_migrator
+    USING (is_standard);
+CREATE POLICY agent_definition_versions_placeholder_select ON brain.agent_definition_versions FOR SELECT TO brain_migrator
+    USING (version = 1);
+
+CREATE FUNCTION brain.placeholder_agents()
+    RETURNS TABLE (org_id uuid, agent_id uuid, agent_key text, created_by uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+    SELECT d.organization_id, d.id, d.key, d.created_by
+    FROM brain.agent_definitions d
+    JOIN brain.agent_definition_versions v ON v.organization_id = d.organization_id AND v.id = d.current_version_id
+    WHERE d.is_standard AND v.version = 1 AND v.role_prompt LIKE 'Standard % agent. Prompt version std-1.'
+$$;
+REVOKE ALL ON FUNCTION brain.placeholder_agents() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION brain.placeholder_agents() TO brain_app;
+
 -- Existing organizations get the standard agents and a budget. The prompts are placeholders that the backend
 -- replaces with the repository files. FORCE RLS also applies to the owner, so lift it for this backfill only.
 ALTER TABLE brain.organizations NO FORCE ROW LEVEL SECURITY;
