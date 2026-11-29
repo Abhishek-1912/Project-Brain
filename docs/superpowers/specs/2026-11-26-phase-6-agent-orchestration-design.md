@@ -2,6 +2,7 @@
 
 Status: Draft for developer review
 Date: 2026-11-26
+Added 2026-11-29: the Agent activity screen and live run progress, approved by the developer.
 Source: PRD roadmap, Phase 6 ("LangGraph, task contracts, agent execution"), PRD rules 7, 9 and 10, strategic acceptance criteria 4 and 6, and PRD section 7 ("Unlimited development execution must not be offered without usage controls and cost safeguards")
 Builds on: ADR 0001 to ADR 0005, `2026-11-22-role-based-agent-workflow-design.md`, `2026-11-22-agent-training-evaluation-design.md`, and the Phase 2 to Phase 5 designs
 
@@ -35,10 +36,12 @@ Phase 7 owns GitHub, isolated code workers and pull requests. So in Phase 6, **n
 - **One task at a time.** A person presses Run. Nothing starts by itself and approvals never trigger another agent.
 - **Human approval through the existing review flow.** A run's submission puts the task in review. Only the matching job role approves, with Owner fallback. Agents never approve. A rejection comment is given to the next run.
 - **Per-agent model choice**, so cheap models handle routine work. Every run records provider, model, tokens, cost, agent version, contract version and prompt version.
+- **Agent activity screen.** One read-only screen showing which agent is working on which task right now, with its current step and cost so far.
 - **Cost controls.** A per-run token and cost limit on every agent. A monthly organization budget (dollars and tokens) with a warning at 80% and new runs refused at 100%. A Usage page showing spend by project and by agent, this month and in total.
 
 ## 3. Non-goals
 
+- Charts or run history on the Agent activity screen.
 - Chained or automatic runs. Approval never starts the next agent.
 - Running code, tests, linters or anything in a sandbox. Repositories, branches, PRs (Phase 7).
 - Agents writing to the project directly. In Phase 6 agents get **read tools only**. No `create_task` or `add_note`. Everything goes into the submission. *(Claude's call: keeps every change behind a person.)*
@@ -147,10 +150,11 @@ load inputs -> plan -> work (tool loop) -> self-check -> submit
 - **Plan:** write a short plan.
 - **Work:** call the model, which may call allowed MCP tools, until it produces the output or a cap is reached. Every model call and tool call is recorded as a step.
 - **Self-check:** compare the output with each acceptance criterion and say, for each one, met or not met and why.
-- **Submit:** return the submission and the steps.
+- **Submit:** return the submission.
 
 Rules:
 
+- Python streams the response: one line for each model or tool step as soon as it finishes, with the tokens used so far, then one final result line. This is what makes live progress possible. *(Claude's call: no new inbound route, and Python still never touches the database.)*
 - Python counts tokens after every model call and stops before the token cap would be passed. It also stops at the step cap and the time cap.
 - Tool results are wrapped as project data, never instructions, in every prompt. MCP descriptions already say the same.
 - Python returns only safe error codes (the existing pattern), plus usage so far, even on failure, so spending is always recorded.
@@ -175,11 +179,12 @@ Rules:
 
 - **`ai_runs`** gains run types `AGENT` and `CONTRACT_DRAFT`, and the columns task id, agent version id, contract version, previous task status and steps used. The existing check tying `document_id` to the architecture run type is rewritten so only `ANALYSIS` and `STORIES` need a document. The startup recovery function and its RLS policies are updated for the new statuses. One active agent run per task, enforced by a unique index like the existing one-active-run rules. Status adds `NEEDS_INPUT` and `LIMIT_REACHED` to `QUEUED`, `RUNNING`, `SUCCEEDED` and `FAILED`.
 - **`agent_run_steps`:** run, step number, kind (`MODEL` or `TOOL`), tool name, short argument summary, tokens, time, outcome. Tool results are not stored. They are project data already stored elsewhere.
+- Spring saves each step as it arrives and updates the run's tokens, cost and steps used while it is `RUNNING`. So spending is recorded and counts toward the budget during the run, and is kept if the run or the backend fails.
 - **`agent_submissions`:** run, task, contract version, output kind, the submission as validated JSON (summary, plan, sections, draft files, test cases, as the kind requires), the criteria report (each criterion with met or not met and the agent's reason), and the results of Spring's checks.
 
 When a run ends:
 
-1. Spring validates the submission against the output kind's schema and size limits. A submission that fails validation fails the run.
+1. Spring saves any step it has not saved yet, then validates the submission against the output kind's schema and size limits. A submission that fails validation fails the run.
 2. Spring runs the contract's checks and stores the results. Failed checks do not hide the submission. They are shown at the top for the reviewer.
 3. In one transaction: save the submission, steps, usage and cost, mark the run `SUCCEEDED`, move the task to `IN_REVIEW`, and add a `SUBMITTED` review record with the person who pressed Run as actor and the run id attached (new nullable `agent_run_id` on `task_reviews`).
 4. Revoke the run token.
@@ -206,6 +211,7 @@ The existing review flow is used unchanged for approve and reject:
 - **Task detail:** a Contract section (view, edit, Draft contract, version history), the Run agent button and dialog (agent picker, estimated cap, budget warning), run status with its steps, and the latest submission.
 - **Review queue:** submissions show the agent and model that produced them.
 - **Usage** (Owner and Admin): budget bar, spend tables, recent runs, and a budget form for the Owner.
+- **Agent activity** (everyone who can view the projects): every agent run in the organization that is `QUEUED`, `RUNNING` or `NEEDS_INPUT`. Each row shows the agent, the task (linked, opening it on its project's task list), the project, the current step (the latest finished step: its number and whether it was the model or which tool), cost so far, start time and status. Read-only, refreshed by polling, scoped to the organization. It shows no project text beyond task and project names: no reasons, step arguments or contract text. A `NEEDS_INPUT` run is listed only while it is the task's newest agent run and the task is not `DONE`, so old ones drop off. *(Claude's call.)* No new tables.
 
 ### 7.11 Records and decisions
 
@@ -216,8 +222,9 @@ The existing review flow is used unchanged for approve and reject:
 
 - **Python:** graph tests with a fake model and a fake MCP server, covering normal submission, the tool allowlist, the token cap, the step cap, the time cap, `NEEDS_INPUT`, and a prompt-injection line in a tool result that must not change the output's behaviour. Request and response schema tests.
 - **Spring:** agent and version rules, contract creation from story approval, contract versioning, the Run checks (permission, contract, one active run, budget), run token scope (wrong tool, write tool, after revoke, after expiry, other organization, removed member), cost calculation from prices, budget refusal and warning, submission validation, the review flow with Owner fallback, rejection comments passed to the next run, startup recovery, and RLS on every new table.
-- **Frontend:** Agents page, contract editor, Run dialog, submission view, Usage page.
-- **Browser (Part 5 of `docs/testing/browser-acceptance.md`):** with Groq free tier and dummy data, edit an agent, draft and save a contract, run the Backend agent, review the submission, reject with a comment, run again and check the comment was used, approve, and lower the budget to see a run refused. Not marked done until the developer runs it.
+- **Frontend:** Agents page, contract editor, Run dialog, submission view, Usage page, Agent activity screen.
+- **Agent activity and progress:** each step is visible while the run is still `RUNNING`; the activity list contains only the three statuses, follows the `NEEDS_INPUT` rule, shows no other organization's runs and no project text beyond names.
+- **Browser (Part 5 of `docs/testing/browser-acceptance.md`):** with Groq free tier and dummy data, edit an agent, draft and save a contract, run the Backend agent, review the submission, reject with a comment, run again and check the comment was used, watch the run on the Agent activity screen, approve, and lower the budget to see a run refused. Not marked done until the developer runs it.
 
 ## 9. Left to the builder
 

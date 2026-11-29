@@ -79,11 +79,19 @@ Parts 1 to 3 should leave this project with knowledge, an approved architecture,
 | 33 | Create a **Read only** token, run `claude mcp remove project-brain`, add the new token with its command, and ask it to create another task. | Claude Code reports that the token is read-only, and no task is created. |
 | 34 | In the app, revoke the token Claude Code is using, then ask Claude Code to list projects again. | The call fails because the token is no longer valid. The list shows **Revoked**. |
 
-## Part 5: Records
+## Part 5: Agents (Phase 6)
+
+Not ready yet: Phase 6 is still being built. More steps will be added here.
 
 | Step | Do this | Expect |
 |---|---|---|
-| 35 | Open the **Audit log**. | Entries for the upload, AI runs, story decisions, task conversion, architecture edit, rejection, and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, and the MCP task marked as coming from MCP. No document, story, note, question, answer, or token text appears in them. |
+| 35 | Start an agent run on a task, then open **Agent activity**. Click the task name. | The run shows the agent, task, project, current step, cost so far, start time and status, and updates without a reload. The task opens from the link. When the run finishes, it leaves the list. |
+
+## Part 6: Records
+
+| Step | Do this | Expect |
+|---|---|---|
+| 36 | Open the **Audit log**. | Entries for the upload, AI runs, story decisions, task conversion, architecture edit, rejection, and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, and the MCP task marked as coming from MCP. No document, story, note, question, answer, or token text appears in them. |
 
 ## If something goes wrong
 
