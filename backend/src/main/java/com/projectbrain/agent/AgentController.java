@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.projectbrain.agent.api.AgentVersion;
+import com.projectbrain.task.api.TaskContract;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -77,7 +78,7 @@ class AgentController {
 			@Min(1000) @Max(500000) Integer maxTokensPerRun,
 			@DecimalMin("0") @DecimalMax("10") @Digits(integer = 2, fraction = 4) BigDecimal maxCostUsdPerRun,
 			@Min(1) @Max(50) Integer maxSteps,
-			@NotNull @Pattern(regexp = AgentCatalog.OUTPUT_KIND_PATTERN) String outputKind) {
+			@NotNull @Pattern(regexp = TaskContract.OUTPUT_KIND_PATTERN) String outputKind) {
 	}
 
 	record AgentPatch(@Size(max = 80) @Pattern(regexp = "(?s).*\\S.*") String name,

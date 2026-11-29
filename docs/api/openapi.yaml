@@ -30,6 +30,8 @@ tags:
     description: Audit events
   - name: Agents
     description: Agent setups
+  - name: Task contracts
+    description: What a task asks for and how it is checked
   - name: Usage
     description: AI spend, budget and models
 
@@ -1732,6 +1734,62 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /organizations/{orgId}/tasks/{taskId}/contract:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Task contracts]
+      operationId: getTaskContract
+      summary: Get the task's current contract
+      responses:
+        '200':
+          description: The newest version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskContract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Task contracts]
+      operationId: saveTaskContract
+      summary: Save a new contract version (anyone who can edit tasks). Saving is the person's sign-off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskContractInput' }
+      responses:
+        '201':
+          description: The saved version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskContract' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/tasks/{taskId}/contract/versions:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Task contracts]
+      operationId: listTaskContractVersions
+      summary: List contract versions, newest first
+      responses:
+        '200':
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TaskContract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1826,6 +1884,58 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    ContractInputs:
+      type: object
+      additionalProperties: false
+      description: Links an agent reads when it runs. Stories must be approved and, like notes, belong to the task's project.
+      properties:
+        storyIds:
+          type: array
+          maxItems: 20
+          items: { type: string, format: uuid }
+        architectureSections:
+          type: array
+          maxItems: 10
+          items: { type: string, enum: [overview, data-model, api-design] }
+        noteIds:
+          type: array
+          maxItems: 20
+          items: { type: string, format: uuid }
+        searches:
+          type: array
+          maxItems: 5
+          items: { type: string, minLength: 1, maxLength: 200 }
+    TaskContractInput:
+      type: object
+      additionalProperties: false
+      required: [goal, acceptanceCriteria, outputKind]
+      properties:
+        goal: { type: string, minLength: 1, maxLength: 2000 }
+        acceptanceCriteria:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 1000 }
+        inputs: { $ref: '#/components/schemas/ContractInputs' }
+        outputKind: { $ref: '#/components/schemas/OutputKind' }
+    TaskContract:
+      type: object
+      required: [id, taskId, version, goal, acceptanceCriteria, inputs, outputKind, checks, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        taskId: { type: string, format: uuid }
+        version: { type: integer }
+        goal: { type: string }
+        acceptanceCriteria:
+          type: array
+          items: { type: string }
+        inputs: { $ref: '#/components/schemas/ContractInputs' }
+        outputKind: { $ref: '#/components/schemas/OutputKind' }
+        checks:
+          type: array
+          items: { type: string, enum: [CRITERIA_ANSWERED, SCHEMA_VALID, REQUIRED_SECTIONS, SIZE_LIMITS, SAFE_PATHS] }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
     AgentTool:
       type: string
       enum: [list_projects, search_knowledge, get_architecture, list_stories, list_tasks, list_job_roles, list_notes]

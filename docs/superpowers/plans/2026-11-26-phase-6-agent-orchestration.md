@@ -20,7 +20,7 @@
 - Output kinds: `PLAN`, `DRAFT_CODE`, `TEST_CASES`, `DESIGN_NOTES`, `RELEASE_STEPS`, `TASK_BREAKDOWN`, `DOCUMENT`.
 - Agent tools (the only values allowed): `list_projects`, `search_knowledge`, `get_architecture`, `list_stories`, `list_tasks`, `list_job_roles`, `list_notes`. Never `ask_project`, `create_task` or `add_note`.
 - Agent version limits: role prompt 1 to 20,000 characters; playbook 0 to 50,000; max tokens per run 1,000 to 500,000 (default 60,000); max cost per run $0 to $10 (default $0.50); max steps 1 to 50 (default 20).
-- Contract limits: goal 1 to 2,000 characters; 1 to 20 acceptance criteria of 1 to 500 characters each; inputs at most 20 story ids, 10 architecture section keys, 20 note ids, 5 search phrases of up to 200 characters.
+- Contract limits: goal 1 to 2,000 characters; 1 to 20 acceptance criteria of 1 to 1,000 characters each (the story limit); inputs at most 20 story ids, 10 architecture section keys, 20 note ids, 5 search phrases of up to 200 characters.
 - Contract checks: `CRITERIA_ANSWERED`, `SCHEMA_VALID`, `REQUIRED_SECTIONS`, `SIZE_LIMITS`, `SAFE_PATHS` (`DRAFT_CODE` only). New contracts get every check that applies to their output kind.
 - Run caps: time 15 minutes; run token expires 16 minutes after creation; Spring's HTTP timeout to Python 17 minutes. Token cap = min(agent max tokens, tokens the max cost buys at the model's prices, monthly tokens left).
 - Budget defaults: $5.00 and 2,000,000 tokens a month, warning at 80%. Month is the calendar month in UTC. Only the Owner changes the budget.

@@ -47,8 +47,11 @@ class TaskService implements TaskCreator {
 
 	private final JobRoleLookup jobRoles;
 
+	private final TaskContractService contracts;
+
 	TaskService(TaskRepository tasks, OrgTx orgTx, ProjectLookup projects, CurrentUserProvider currentUser,
-			AuditLog auditLog, JobRoleLookup jobRoles) {
+			AuditLog auditLog, JobRoleLookup jobRoles, TaskContractService contracts) {
+		this.contracts = contracts;
 		this.jobRoles = jobRoles;
 		this.tasks = tasks;
 		this.orgTx = orgTx;
@@ -107,11 +110,13 @@ class TaskService implements TaskCreator {
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public UUID createFromStory(UUID orgId, UUID projectId, UUID storyId, String title, String description,
-			String priority, UUID jobRoleId) {
+			String priority, UUID jobRoleId, List<String> acceptanceCriteria, UUID approvedArchitectureVersionId) {
 		Task task = new Task(UUID.randomUUID(), orgId, projectId, title, description, TaskStatus.BACKLOG,
 				TaskPriority.valueOf(priority), null, null, jobRoleId, currentUser.get().id());
 		task.setSourceStoryId(storyId);
 		tasks.saveAndFlush(task);
+		contracts.createFromStory(orgId, projectId, task.getId(), jobRoleId, storyId, title, acceptanceCriteria,
+				approvedArchitectureVersionId != null);
 		return task.getId();
 	}
 
