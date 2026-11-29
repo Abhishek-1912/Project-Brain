@@ -1194,10 +1194,477 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** AI spend against the monthly budget, by project and agent, with recent runs (owner or admin) */
+        get: operations["getUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the monthly AI budget (owner only) */
+        put: operations["updateBudget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/ai-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** List the models agents may use, with their prices */
+        get: operations["listAiModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** List the organization's agents, standard agents first */
+        get: operations["listAgents"];
+        put?: never;
+        /** Create a custom agent (owner or admin) */
+        post: operations["createAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/agents/{agentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Agent ID */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename, reassign, activate or deactivate an agent (owner or admin). Agents cannot be deleted. */
+        patch: operations["updateAgent"];
+        trace?: never;
+    };
+    "/organizations/{orgId}/agents/{agentId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Agent ID */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** List an agent's versions, newest first */
+        get: operations["listAgentVersions"];
+        put?: never;
+        /** Save a new version and make it current (owner or admin) */
+        post: operations["createAgentVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/contract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        /** Get the task's current contract */
+        get: operations["getTaskContract"];
+        /** Save a new contract version (anyone who can edit tasks). Saving is the person's sign-off. */
+        put: operations["saveTaskContract"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/contract/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        /** List contract versions, newest first */
+        get: operations["listTaskContractVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/agent-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        /** List the task's newest 20 agent runs, without steps or submissions */
+        get: operations["listAgentRuns"];
+        put?: never;
+        /** Run an agent on the task (anyone who can edit tasks) */
+        post: operations["startAgentRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/agent-runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        /** Get a run with its steps so far and its submission */
+        get: operations["getAgentRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/contract/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggest a contract with one AI call. Nothing is saved. */
+        post: operations["draftTaskContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgentRunSummary: {
+            /** Format: uuid */
+            runId: string;
+            agentName: string;
+            provider?: string | null;
+            model?: string | null;
+        };
+        CheckResult: {
+            /** @enum {string} */
+            name: "CRITERIA_ANSWERED" | "SCHEMA_VALID" | "REQUIRED_SECTIONS" | "SIZE_LIMITS" | "SAFE_PATHS";
+            passed: boolean;
+            message: string;
+        };
+        AgentRunStep: {
+            step: number;
+            /** @enum {string} */
+            kind: "MODEL" | "TOOL";
+            toolName?: string | null;
+            argumentSummary?: string | null;
+            inputTokens: number;
+            outputTokens: number;
+            durationMs: number;
+            /** @enum {string} */
+            outcome: "OK" | "ERROR" | "DENIED";
+        };
+        AgentSubmission: {
+            outputKind: components["schemas"]["OutputKind"];
+            contractVersion: number;
+            content: Record<string, never>;
+            criteriaReport: Record<string, never>[];
+            checkResults: components["schemas"]["CheckResult"][];
+        };
+        AgentRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            taskId: string;
+            /** Format: uuid */
+            agentId: string;
+            agentName: string;
+            agentVersion: number;
+            contractVersion: number;
+            /** @enum {string} */
+            status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "NEEDS_INPUT" | "LIMIT_REACHED";
+            errorCode?: string | null;
+            reason?: string | null;
+            provider?: string | null;
+            model?: string | null;
+            inputTokens: number;
+            outputTokens: number;
+            costUsd: number;
+            stepsUsed: number;
+            steps: components["schemas"]["AgentRunStep"][];
+            submission?: components["schemas"]["AgentSubmission"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt?: string | null;
+        };
+        /** @description Links an agent reads when it runs. Stories must be approved and, like notes, belong to the task's project. */
+        ContractInputs: {
+            storyIds?: string[];
+            architectureSections?: ("overview" | "data-model" | "api-design")[];
+            noteIds?: string[];
+            searches?: string[];
+        };
+        TaskContractInput: {
+            goal: string;
+            acceptanceCriteria: string[];
+            inputs?: components["schemas"]["ContractInputs"];
+            outputKind: components["schemas"]["OutputKind"];
+        };
+        TaskContract: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            taskId: string;
+            version: number;
+            goal: string;
+            acceptanceCriteria: string[];
+            inputs: components["schemas"]["ContractInputs"];
+            outputKind: components["schemas"]["OutputKind"];
+            checks: ("CRITERIA_ANSWERED" | "SCHEMA_VALID" | "REQUIRED_SECTIONS" | "SIZE_LIMITS" | "SAFE_PATHS")[];
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {string} */
+        AgentTool: "list_projects" | "search_knowledge" | "get_architecture" | "list_stories" | "list_tasks" | "list_job_roles" | "list_notes";
+        /** @enum {string} */
+        OutputKind: "PLAN" | "DRAFT_CODE" | "TEST_CASES" | "DESIGN_NOTES" | "RELEASE_STEPS" | "TASK_BREAKDOWN" | "DOCUMENT";
+        Agent: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+            description: string;
+            /** Format: uuid */
+            approverJobRoleId: string;
+            isStandard: boolean;
+            active: boolean;
+            currentVersion: components["schemas"]["AgentVersion"];
+        };
+        AgentVersion: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            agentId: string;
+            version: number;
+            rolePrompt: string;
+            playbook: string;
+            allowedTools: components["schemas"]["AgentTool"][];
+            provider: string;
+            model: string;
+            maxTokensPerRun: number;
+            maxCostUsdPerRun: number;
+            maxSteps: number;
+            outputKind: components["schemas"]["OutputKind"];
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AgentVersionInput: {
+            rolePrompt: string;
+            playbook?: string;
+            allowedTools: components["schemas"]["AgentTool"][];
+            /** @description Must be on the model list */
+            provider: string;
+            /** @description Must be on the model list */
+            model: string;
+            /** @default 60000 */
+            maxTokensPerRun: number;
+            /** @default 0.5 */
+            maxCostUsdPerRun: number;
+            /** @default 20 */
+            maxSteps: number;
+            outputKind: components["schemas"]["OutputKind"];
+        };
+        AgentCreate: {
+            key: string;
+            name: string;
+            description?: string;
+            /** Format: uuid */
+            approverJobRoleId: string;
+            version: components["schemas"]["AgentVersionInput"];
+        };
+        AgentPatch: {
+            name?: string;
+            description?: string;
+            /** Format: uuid */
+            approverJobRoleId?: string;
+            active?: boolean;
+        };
+        Budget: {
+            monthlyLimitUsd: number;
+            /** Format: int64 */
+            monthlyTokenLimit: number;
+            warnPercent: number;
+        };
+        AiModel: {
+            provider: string;
+            model: string;
+            displayName: string;
+            /** @enum {string} */
+            billingTier: "FREE" | "PAID";
+            inputUsdPerMillion: number;
+            outputUsdPerMillion: number;
+            /** @enum {string} */
+            tier: "STRONG" | "CHEAP";
+        };
+        UsageReport: {
+            month: {
+                costUsd: number;
+                /** Format: int64 */
+                tokens: number;
+            };
+            budget: components["schemas"]["Budget"];
+            /** @description Cost or tokens reached the warning percent */
+            warning: boolean;
+            /** @description New AI work is refused */
+            blocked: boolean;
+            byProject: components["schemas"]["ProjectSpend"][];
+            byAgent: components["schemas"]["AgentSpend"][];
+            recentRuns: components["schemas"]["RecentRun"][];
+        };
+        ProjectSpend: {
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            monthCostUsd: number;
+            /** Format: int64 */
+            monthTokens: number;
+            totalCostUsd: number;
+            /** Format: int64 */
+            totalTokens: number;
+        };
+        AgentSpend: {
+            /** Format: uuid */
+            agentId: string;
+            name: string;
+            monthCostUsd: number;
+            /** Format: int64 */
+            monthTokens: number;
+            totalCostUsd: number;
+            /** Format: int64 */
+            totalTokens: number;
+        };
+        RecentRun: {
+            /** Format: uuid */
+            runId: string;
+            /** @enum {string} */
+            runType: "ANALYSIS" | "STORIES" | "ARCHITECTURE" | "AGENT" | "CONTRACT_DRAFT";
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            taskId?: string | null;
+            agentName?: string | null;
+            provider?: string | null;
+            model?: string | null;
+            inputTokens: number;
+            outputTokens: number;
+            costUsd: number;
+            /** @enum {string} */
+            status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "NEEDS_INPUT" | "LIMIT_REACHED";
+            /** Format: date-time */
+            createdAt: string;
+        };
         /** @enum {string} */
         Role: "OWNER" | "ADMIN" | "MEMBER" | "VIEWER";
         /** @enum {string} */
@@ -1435,6 +1902,8 @@ export interface components {
         /** @enum {string} */
         TaskReviewAction: "SUBMITTED" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "REOPENED";
         TaskReview: {
+            /** @description Set when an agent run made the submission */
+            agentRun?: components["schemas"]["AgentRunSummary"] | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -1456,6 +1925,8 @@ export interface components {
             createdAt: string;
         };
         ReviewQueueItem: {
+            /** @description Set when an agent run made the submission */
+            agentRun?: components["schemas"]["AgentRunSummary"] | null;
             task: components["schemas"]["Task"];
             projectName: string;
             jobRoleName: string;
@@ -1477,13 +1948,13 @@ export interface components {
             id: string;
             /**
              * Format: uuid
-             * @description Null for architecture runs, which belong to a project.
+             * @description Set only for analysis and story runs.
              */
             documentId: string | null;
             /** @enum {string} */
-            runType: "ANALYSIS" | "STORIES" | "ARCHITECTURE";
+            runType: "ANALYSIS" | "STORIES" | "ARCHITECTURE" | "AGENT" | "CONTRACT_DRAFT";
             /** @enum {string} */
-            status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED";
+            status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "NEEDS_INPUT" | "LIMIT_REACHED";
             provider: string | null;
             model: string | null;
             promptVersion: string | null;
@@ -2016,6 +2487,10 @@ export interface components {
         JobRoleId: string;
         /** @description Project ID */
         ProjectId: string;
+        /** @description Agent ID */
+        AgentId: string;
+        /** @description Agent run ID */
+        RunId: string;
         /** @description Task ID */
         TaskId: string;
         /** @description Zero-based page number */
@@ -4008,6 +4483,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             /** @description Busy, or the AI service is unavailable */
             503: {
@@ -4287,6 +4763,470 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    getUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usage report. Months are calendar months in UTC. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Budget"];
+            };
+        };
+        responses: {
+            /** @description The saved budget */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budget"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listAiModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configured models */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModel"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agents with their current version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentCreate"];
+            };
+        };
+        responses: {
+            /** @description Created agent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    updateAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Agent ID */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated agent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listAgentVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Agent ID */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentVersion"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createAgentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Agent ID */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentVersionInput"];
+            };
+        };
+        responses: {
+            /** @description The new current version */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentVersion"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getTaskContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskContract"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveTaskContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskContractInput"];
+            };
+        };
+        responses: {
+            /** @description The saved version */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskContract"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listTaskContractVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskContract"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAgentRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runs, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRun"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    agentId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The accepted run */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            /** @description The AI service is unavailable or too busy */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRun"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    draftTaskContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A suggestion to edit and save */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskContractInput"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description The AI service is unavailable or too busy */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
 }
