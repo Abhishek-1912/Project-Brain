@@ -66,9 +66,12 @@ class WorkerRunService {
 
 	private final JsonMapper json;
 
+	private final WorkerTokens workerTokens;
+
 	WorkerRunService(WorkerTickets tickets, WorkerStore store, CodingRunSupport runs, GitHubAppTokens githubTokens,
 			WorkerProperties limits, OrgTx orgTx, PullRequestStore pullRequests, GitHubClient github,
-			CodingRunService coding, JsonMapper json) {
+			CodingRunService coding, JsonMapper json, WorkerTokens workerTokens) {
+		this.workerTokens = workerTokens;
 		this.pullRequests = pullRequests;
 		this.github = github;
 		this.coding = coding;
@@ -92,6 +95,7 @@ class WorkerRunService {
 		catch (RuntimeException ex) {
 			// The person lost access, the project was archived, or the run moved on.
 			runs.end(redeemed.orgId(), runId, redeemed.requestedBy(), "FAILED", "ACCESS_REVOKED");
+			coding.stopWorker(redeemed.orgId(), runId);
 			throw new WorkerAccessDenied();
 		}
 		WorkerStore.Target target = orgTx.withOrgContext(redeemed.requestedBy(), redeemed.orgId(),
@@ -102,11 +106,14 @@ class WorkerRunService {
 			if (target == null) {
 				throw new GitHubException(0, "NOT_FOUND");
 			}
-			github = githubTokens.installationToken(target.installationId(), target.repoId(), CONTENTS_WRITE);
+			// Its own token, never shared with another run, revoked when the run ends.
+			github = githubTokens.freshInstallationToken(target.installationId(), target.repoId(), CONTENTS_WRITE);
+			workerTokens.hold(runId, github);
 		}
 		catch (GitHubException ex) {
 			log.warn("Coding run {} could not get a GitHub token: {}", runId, ex.code());
 			runs.end(redeemed.orgId(), runId, redeemed.requestedBy(), "FAILED", "GITHUB_ERROR");
+			coding.stopWorker(redeemed.orgId(), runId);
 			throw new ServiceUnavailableException("GitHub did not give a token for this run.");
 		}
 		return new ClaimResponse(brief.runToken(), github.token(), github.expiresAt(),

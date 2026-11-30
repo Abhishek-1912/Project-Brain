@@ -73,6 +73,7 @@ class RepositoryService {
 		RepoInfo info = lookUp(request.installationId(), request.owner(), request.name());
 		return orgTx.inOrg(orgId, Permission.MANAGE_PROJECTS, () -> {
 			projects.requireStatus(orgId, projectId);
+			requireOwnInstallation(request.installationId());
 			store.save(orgId, projectId, request.owner(), request.name(), info.id(), request.installationId(),
 					info.defaultBranch(), actor);
 			auditLog.record(orgId, "REPOSITORY_LINKED", ENTITY_TYPE, projectId,
@@ -97,6 +98,7 @@ class RepositoryService {
 			throw new UnprocessableException("That is a different repository. Unlink this one and link the new one.");
 		}
 		return orgTx.inOrg(orgId, Permission.MANAGE_PROJECTS, () -> {
+			requireOwnInstallation(installationId);
 			store.update(orgId, projectId, owner, name, installationId, info.defaultBranch());
 			auditLog.record(orgId, "REPOSITORY_RECHECKED", ENTITY_TYPE, projectId, Map.of("owner", owner, "name", name));
 			return view(store.findLinked(orgId, projectId));
@@ -116,6 +118,13 @@ class RepositoryService {
 					Map.of("owner", current.repository().owner(), "name", current.repository().name()));
 			return null;
 		});
+	}
+
+	/** Must run inside the organization's transaction. */
+	private void requireOwnInstallation(long installationId) {
+		if (!store.claimInstallation(installationId)) {
+			throw new UnprocessableException("That GitHub app installation is already linked to another organization.");
+		}
 	}
 
 	private RepoInfo lookUp(long installationId, String owner, String name) {

@@ -47,6 +47,12 @@ interface GitHubClient {
 
 	String branchHead(InstallationToken token, RepoRef repo, String branch);
 
+	/** The open pull request whose head is this branch of the same repository, if any. */
+	java.util.Optional<PullRequest> findOpenPullRequest(InstallationToken token, RepoRef repo, String branch);
+
+	/** Ends a token before it expires. */
+	void revokeToken(InstallationToken token);
+
 	void dispatchWorkflow(InstallationToken token, RepoRef repo, String workflowFile, String ref,
 			java.util.Map<String, String> inputs);
 

@@ -73,8 +73,10 @@ class RepositoryApiTest extends TeamApiTestBase {
 			.andExpect(jsonPath("$.defaultBranch").value("main"));
 
 		assertThat(countRows("SELECT count(*) FROM brain.project_repositories WHERE project_id = ? AND github_repo_id = 42 "
-				+ "AND installation_id = 7", project)).isEqualTo(1);
-		String tokenRequest = GITHUB.requests("POST", "/app/installations/7/access_tokens").get(0).body();
+				+ "AND installation_id = ?", project, installationOf(org))).isEqualTo(1);
+		String tokenRequest = GITHUB.requests("POST", "/app/installations/" + installationOf(org) + "/access_tokens")
+			.get(0)
+			.body();
 		assertThat(JsonMapper.builder().build().readTree(tokenRequest).get("repositories").get(0).asString())
 			.isEqualTo("shop");
 		assertThat(countRows("SELECT count(*) FROM brain.audit_events WHERE organization_id = ? "
@@ -124,8 +126,11 @@ class RepositoryApiTest extends TeamApiTestBase {
 
 		link(owner, org, project, "acme", "hidden").andExpect(status().isUnprocessableEntity())
 			.andExpect(jsonPath("$.detail").value(CANNOT_SEE));
-		GITHUB.on("POST", "/app/installations/7/access_tokens", 422, "{}");
-		link(owner, org, project, "acme", "shop").andExpect(status().isUnprocessableEntity())
+		long refused = installationOf(org) + 500_000;
+		GITHUB.on("POST", "/app/installations/" + refused + "/access_tokens", 422, "{}");
+		mvc.perform(put(repoUrl(org, project)).with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"owner\":\"acme\",\"name\":\"shop\",\"installationId\":" + refused + "}"))
+			.andExpect(status().isUnprocessableEntity())
 			.andExpect(jsonPath("$.detail").value(CANNOT_SEE));
 		assertThat(countRows("SELECT count(*) FROM brain.project_repositories WHERE project_id = ?", project)).isZero();
 	}
@@ -138,6 +143,26 @@ class RepositoryApiTest extends TeamApiTestBase {
 
 		link(owner, org, project, "acme", "../shop").andExpect(status().isUnprocessableEntity());
 		assertThat(GITHUB.requests()).isEmpty();
+	}
+
+	@Test
+	void anInstallationLinkedByOneOrganizationCannotBeUsedByAnother() throws Exception {
+		UUID owner = seedProfile();
+		UUID org = seedOrg(owner);
+		UUID project = seedProject(org, owner, "ACTIVE");
+		UUID otherOwner = seedProfile();
+		UUID otherOrg = seedOrg(otherOwner);
+		UUID otherProject = seedProject(otherOrg, otherOwner, "ACTIVE");
+		long shared = installationOf(org);
+		link(owner, org, project, "acme", "shop", shared).andExpect(status().isOk());
+		UUID secondProject = seedProject(org, owner, "ACTIVE");
+
+		link(otherOwner, otherOrg, otherProject, "acme", "shop", shared).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.detail")
+				.value("That GitHub app installation is already linked to another organization."));
+		link(owner, org, secondProject, "acme", "shop", shared).andExpect(status().isOk());
+		assertThat(countRows("SELECT count(*) FROM brain.project_repositories WHERE organization_id = ?", otherOrg))
+			.isZero();
 	}
 
 	@Test
@@ -217,9 +242,26 @@ class RepositoryApiTest extends TeamApiTestBase {
 		mvc.perform(get(ORGS + "/" + org + "/worker-runner").with(as(member))).andExpect(status().isForbidden());
 	}
 
+	/** Each organization installs the app once, so each gets its own installation number here. */
 	private ResultActions link(UUID user, UUID org, UUID project, String owner, String name) throws Exception {
+		return link(user, org, project, owner, name, installationOf(org));
+	}
+
+	private ResultActions link(UUID user, UUID org, UUID project, String owner, String name, long installation)
+			throws Exception {
+		GITHUB.on("POST", "/app/installations/" + installation + "/access_tokens", 201,
+				"{\"token\":\"ghs_test\",\"expires_at\":\"2999-01-01T00:00:00Z\"}");
 		return mvc.perform(put(repoUrl(org, project)).with(as(user)).contentType(MediaType.APPLICATION_JSON)
-			.content("{\"owner\":\"" + owner + "\",\"name\":\"" + name + "\",\"installationId\":7}"));
+			.content("{\"owner\":\"" + owner + "\",\"name\":\"" + name + "\",\"installationId\":" + installation
+					+ "}"));
+	}
+
+	private final java.util.Map<UUID, Long> installations = new java.util.HashMap<>();
+
+	private static final java.util.concurrent.atomic.AtomicLong NEXT_INSTALLATION = new java.util.concurrent.atomic.AtomicLong(1000);
+
+	private long installationOf(UUID org) {
+		return installations.computeIfAbsent(org, key -> NEXT_INSTALLATION.incrementAndGet());
 	}
 
 	private static String repoUrl(UUID org, UUID project) {

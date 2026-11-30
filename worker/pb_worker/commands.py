@@ -73,13 +73,35 @@ class Runner:
             output, _ = process.communicate(timeout=self.timeout_seconds)
             timed_out = False
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
+            _stop_group(process.pid)
             output, _ = process.communicate()
             timed_out = True
+        # Nothing the command started may keep running, for example to change .git or read git's environment later.
+        _stop_group(process.pid)
+        _stop_strays()
         text = (output or b"").decode("utf-8", errors="replace")
         passed, failed, total = parse_counts(text)
         exit_code = process.returncode if not timed_out else -9
         return CommandResult(exit_code, passed, failed, total, text[-OUTPUT_TAIL:], timed_out)
+
+
+def _stop_group(group: int) -> None:
+    try:
+        os.killpg(group, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def _stop_strays() -> None:
+    """In the container the worker is process 1, so every other process was started by a command. Stop them all."""
+    if os.getpid() != 1:
+        return
+    for entry in os.listdir("/proc"):
+        if entry.isdigit() and int(entry) != 1:
+            try:
+                os.kill(int(entry), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
 
 
 _MAVEN = re.compile(r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)(?!.*--)")

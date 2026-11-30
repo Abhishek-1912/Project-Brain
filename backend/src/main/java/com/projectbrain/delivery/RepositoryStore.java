@@ -84,6 +84,14 @@ class RepositoryStore implements RepositoryReader {
 			.update();
 	}
 
+	/** True when the installation is, or now becomes, this organization's. */
+	boolean claimInstallation(long installationId) {
+		return jdbc.sql("SELECT brain.claim_github_installation(:installation)")
+			.param("installation", installationId)
+			.query(Boolean.class)
+			.single();
+	}
+
 	/** An active agent run on the project whose contract delivers a pull request. */
 	boolean hasActiveCodingRun(UUID orgId, UUID projectId) {
 		return jdbc.sql("""

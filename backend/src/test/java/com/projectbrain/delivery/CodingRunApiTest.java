@@ -157,6 +157,24 @@ class CodingRunApiTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void aBranchAndPullRequestLeftOnGitHubByAnEarlierAttemptAreReused() throws Exception {
+		Fixture f = fixture();
+		String branch = branch(f.task);
+		GITHUB.on("POST", REPO + "/git/refs", 422, "{\"message\":\"Reference already exists\"}")
+			.on("GET", REPO + "/git/ref/heads/" + branch, 200, "{\"object\":{\"sha\":\"start0\"}}")
+			.on("POST", REPO + "/pulls", 422, "{\"message\":\"A pull request already exists\"}")
+			.on("GET", REPO + "/pulls?head=" + java.net.URLEncoder.encode("acme:" + branch, java.nio.charset.StandardCharsets.UTF_8)
+					+ "&state=open", 200, "[" + pull(5, true, "start0") + "]");
+
+		UUID run = start(f, f.task).andExpect(status().isAccepted()).andReturn().runId();
+
+		assertThat(runStatus(run)).isEqualTo("QUEUED null");
+		assertThat(runner.started).hasSize(1);
+		assertThat(countRows("SELECT count(*) FROM brain.task_pull_requests WHERE task_id = ? AND number = 5 "
+				+ "AND state = 'OPEN' AND branch = ?", f.task, branch)).isEqualTo(1);
+	}
+
+	@Test
 	void anUnreachableRepositoryRefusesTheRunAndLeavesNoRun() throws Exception {
 		Fixture f = fixture();
 		GITHUB.on("GET", REPO, 404, "{}");
@@ -223,6 +241,44 @@ class CodingRunApiTest extends TeamApiTestBase {
 		UUID probe = UUID.randomUUID();
 		assertThat(slots.tryAcquire(probe)).isTrue();
 		slots.release(probe);
+	}
+
+	@Test
+	void eachClaimGetsItsOwnGitHubTokenWhichIsRevokedWhenTheRunEnds() throws Exception {
+		Fixture f = fixture();
+		GITHUB.on("DELETE", "/installation/token", 204, "");
+		UUID first = start(f, f.task).andReturn().runId();
+		claim(first);
+		finish(first, claimToken, "NEEDS_INPUT", "a1b2c3d9").andExpect(status().isNoContent());
+
+		assertThat(GITHUB.requests("DELETE", "/installation/token")).hasSize(1);
+		UUID second = start(f, f.task).andReturn().runId();
+		claim(second);
+
+		long workerTokens = GITHUB.requests("POST", "/app/installations/7/access_tokens").stream()
+			.filter(request -> request.body().contains("\"contents\":\"write\"") && !request.body().contains("pull_requests"))
+			.count();
+		assertThat(workerTokens).isEqualTo(2);
+		assertThat(second).isNotEqualTo(first);
+	}
+
+	@Test
+	void aClaimThatFailsFreesTheWorkerSlot() throws Exception {
+		Fixture f = fixture();
+		UUID run = start(f, f.task).andReturn().runId();
+		GITHUB.on("POST", "/app/installations/7/access_tokens", request -> request.body().contains("pull_requests")
+				? new FakeGitHub.Reply(201, "{\"token\":\"ghs_test\",\"expires_at\":\"2999-01-01T00:00:00Z\"}")
+				: new FakeGitHub.Reply(502, "{}"));
+		String ticket = runner.started.get(runner.started.size() - 1).ticket();
+
+		mvc.perform(post("/api/v1/worker/claim").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"runId\":\"" + run + "\",\"ticket\":\"" + ticket + "\"}"))
+			.andExpect(status().isServiceUnavailable());
+
+		assertThat(runStatus(run)).isEqualTo("FAILED GITHUB_ERROR");
+		assertThat(runner.stopped).contains("container-" + run);
+		UUID second = codingTask(f, "Another task");
+		start(f, second).andExpect(status().isAccepted());
 	}
 
 	@Test
@@ -369,8 +425,11 @@ class CodingRunApiTest extends TeamApiTestBase {
 			.content("{\"runId\":\"" + run + "\",\"ticket\":\"" + ticket + "\"}"))
 			.andExpect(status().isOk())
 			.andReturn().getResponse().getContentAsString();
-		return JsonPath.read(body, "$.runToken");
+		claimToken = JsonPath.read(body, "$.runToken");
+		return claimToken;
 	}
+
+	private String claimToken;
 
 	private ResultActions finish(UUID run, String token, String outcome, String head) throws Exception {
 		String body = """

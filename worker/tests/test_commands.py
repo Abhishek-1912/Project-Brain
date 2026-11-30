@@ -80,3 +80,27 @@ def test_counts_from_jest():
 
 def test_no_counts_when_unknown():
     assert parse_counts("BUILD SUCCESSFUL\n") == (None, None, None)
+
+
+def test_a_process_left_behind_by_a_command_is_stopped(tmp_path):
+    import os
+    import time
+
+    from pb_worker.commands import StackCommands
+
+    pid_file = tmp_path / "child.pid"
+    command = ["sh", "-c", f"sleep 30 >/dev/null 2>&1 & echo $! > {pid_file}"]
+    runner = Runner(tmp_path, StackCommands(test=command), timeout_seconds=30)
+
+    result = runner.run(command)
+
+    assert result.exit_code == 0
+    child = int(pid_file.read_text())
+    time.sleep(0.3)
+    try:
+        os.kill(child, 0)
+        alive = True
+        os.kill(child, 9)
+    except ProcessLookupError:
+        alive = False
+    assert not alive

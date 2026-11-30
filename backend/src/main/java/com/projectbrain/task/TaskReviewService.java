@@ -10,6 +10,8 @@ import java.util.UUID;
 import com.projectbrain.agent.api.AgentRunGuard;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.delivery.api.PullRequestReviews;
+import com.projectbrain.delivery.api.TaskDeliveredEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.organization.api.ApprovalSettings;
 import com.projectbrain.organization.api.OrgTx;
@@ -55,9 +57,13 @@ class TaskReviewService {
 
 	private final PullRequestReviews pullRequests;
 
+	private final ApplicationEventPublisher events;
+
 	TaskReviewService(TaskRepository tasks, OrgTx orgTx, JdbcClient jdbc, ProjectLookup projects,
 			ProjectTeamLookup team, ApprovalSettings approvalSettings, CurrentUserProvider currentUser,
-			AuditLog auditLog, AgentRunGuard agentRuns, PullRequestReviews pullRequests) {
+			AuditLog auditLog, AgentRunGuard agentRuns, PullRequestReviews pullRequests,
+			ApplicationEventPublisher events) {
+		this.events = events;
 		this.pullRequests = pullRequests;
 		this.agentRuns = agentRuns;
 		this.tasks = tasks;
@@ -101,6 +107,10 @@ class TaskReviewService {
 		TaskView view = save(orgId, taskId, action, version, clean(requestedComment), actor, approvedSha);
 		if (approvedSha != null) {
 			pullRequests.publishApproval(orgId, taskId, approvedSha);
+		}
+		else if (view.status() == TaskStatus.DONE && action == TaskReviewAction.APPROVED) {
+			// A task without a pull request is delivered at approval, so Jira hears about it now.
+			events.publishEvent(new TaskDeliveredEvent(orgId, taskId));
 		}
 		String warning = null;
 		if (action == TaskReviewAction.REJECTED) {

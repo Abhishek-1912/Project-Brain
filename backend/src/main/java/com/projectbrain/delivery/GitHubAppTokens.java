@@ -85,6 +85,11 @@ class GitHubAppTokens {
 		return fresh;
 	}
 
+	/** A new token that is never cached or shared, such as the one a worker holds for its run. */
+	InstallationToken freshInstallationToken(long installationId, long repoId, Map<String, String> permissions) {
+		return request(new Key(installationId, repoId, new TreeMap<>(permissions)));
+	}
+
 	/**
 	 * A token limited to one repository named in the installation, used only while linking, before its id is known.
 	 * Not cached.

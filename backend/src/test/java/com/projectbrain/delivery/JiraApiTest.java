@@ -178,6 +178,27 @@ class JiraApiTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void approvingATaskWithoutAPullRequestAlsoMovesItsTicketToDone() throws Exception {
+		Fixture f = connectedAndLinked();
+		UUID role = seedJobRole(f.org, "Writer", true);
+		UUID task = UUID.randomUUID();
+		execute("INSERT INTO brain.tasks (id, organization_id, project_id, title, status, created_by, "
+				+ "responsible_job_role_id, jira_issue_key) VALUES (?, ?, ?, 'Write docs', 'IN_REVIEW', ?, ?, 'SHOP-1')",
+				task, f.org, f.project, f.owner, role);
+		execute("INSERT INTO brain.task_reviews (id, organization_id, project_id, task_id, task_version, action, "
+				+ "actor_id, job_role_id) VALUES (?, ?, ?, ?, 0, 'SUBMITTED', ?, ?)", UUID.randomUUID(), f.org, f.project,
+				task, f.member, role);
+
+		mvc.perform(post(ORGS + "/" + f.org + "/tasks/" + task + "/approve").with(as(f.owner))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"version\":0}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("DONE"));
+
+		assertThat(JIRA.requests("POST", "/rest/api/3/issue/SHOP-1/transitions")).hasSize(1);
+	}
+
+	@Test
 	void withoutADoneTransitionACommentIsAddedAndAWarningShown() throws Exception {
 		Fixture f = connectedAndLinked();
 		UUID task = jiraTask(f);

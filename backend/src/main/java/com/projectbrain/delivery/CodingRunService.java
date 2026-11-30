@@ -78,11 +78,14 @@ class CodingRunService implements CodingRuns {
 
 	private final String appUrl;
 
+	private final WorkerTokens workerTokens;
+
 	CodingRunService(OrgTx orgTx, RepositoryStore repositories, PullRequestStore pullRequests, WorkerStore workers,
 			WorkerTickets tickets, WorkerSlots slots, WorkerRunner runner, WorkerProperties properties,
 			GitHubAppTokens tokens, GitHubClient github, TaskRunAccess tasks, TaskContractReader contracts,
 			CodingRunSupport runs, AuditLog auditLog, org.springframework.context.ApplicationEventPublisher events,
-			@Value("${projectbrain.app-url:http://localhost:5173}") String appUrl) {
+			@Value("${projectbrain.app-url:http://localhost:5173}") String appUrl, WorkerTokens workerTokens) {
+		this.workerTokens = workerTokens;
 		this.events = events;
 		this.orgTx = orgTx;
 		this.repositories = repositories;
@@ -175,6 +178,7 @@ class CodingRunService implements CodingRuns {
 
 	@Override
 	public void stopWorker(UUID orgId, UUID runId) {
+		workerTokens.revoke(runId);
 		try {
 			// Reads only the run's worker handle, so no person's context is needed.
 			Optional<String> handle = orgTx.withOrgContext(NO_PERSON, orgId,
@@ -190,19 +194,40 @@ class CodingRunService implements CodingRuns {
 		RunnableTask task = context.task();
 		String base = branchName(task);
 		String branch = context.sameName() == 0 ? base : base + "-" + (context.sameName() + 1);
-		String head = github.createBranchWithEmptyCommit(token, ref, context.repo().defaultBranch(), branch,
-				"Start: " + task.title());
-		PullRequest pr = github.openDraftPullRequest(token, ref, branch, context.repo().defaultBranch(),
-				cut(task.title(), 256), body(orgId, task, context.contract()));
+		// An earlier attempt may have left the branch, or its pull request, on GitHub before it could be recorded.
+		String head;
+		try {
+			head = github.createBranchWithEmptyCommit(token, ref, context.repo().defaultBranch(), branch,
+					"Start: " + task.title());
+		}
+		catch (GitHubException ex) {
+			if (!"CONFLICT".equals(ex.code())) {
+				throw ex;
+			}
+			head = github.branchHead(token, ref, branch);
+		}
+		PullRequest pr;
+		try {
+			pr = github.openDraftPullRequest(token, ref, branch, context.repo().defaultBranch(), cut(task.title(), 256),
+					body(orgId, task, context.contract()));
+		}
+		catch (GitHubException ex) {
+			if (!"CONFLICT".equals(ex.code())) {
+				throw ex;
+			}
+			pr = github.findOpenPullRequest(token, ref, branch).orElseThrow(() -> ex);
+		}
+		String startHead = head;
+		PullRequest opened = pr;
 		orgTx.withOrgContext(actor, orgId, () -> {
-			pullRequests.insert(orgId, task.projectId(), task.id(), context.repo().id(), branch, pr.number(), pr.url(),
-					head);
+			pullRequests.insert(orgId, task.projectId(), task.id(), context.repo().id(), branch, opened.number(),
+					opened.url(), startHead);
 			auditLog.recordAs(actor, orgId, "PULL_REQUEST_OPENED", "TASK", task.id(),
-					Map.of("number", pr.number(), "branch", branch));
+					Map.of("number", opened.number(), "branch", branch));
 			return null;
 		});
-		events.publishEvent(new com.projectbrain.delivery.api.PullRequestOpenedEvent(orgId, task.id(), pr.number(),
-				pr.url()));
+		events.publishEvent(new com.projectbrain.delivery.api.PullRequestOpenedEvent(orgId, task.id(), opened.number(),
+				opened.url()));
 	}
 
 	/** A later run works on the same pull request, as a draft again until it finishes. */

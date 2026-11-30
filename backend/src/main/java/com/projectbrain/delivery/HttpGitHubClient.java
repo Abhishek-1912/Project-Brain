@@ -135,6 +135,18 @@ class HttpGitHubClient implements GitHubClient {
 	}
 
 	@Override
+	public java.util.Optional<PullRequest> findOpenPullRequest(InstallationToken token, RepoRef repo, String branch) {
+		JsonNode pulls = send(token, "GET", path(repo, "/pulls?head=" + seg(repo.owner() + ":" + branch) + "&state=open"),
+				null);
+		return pulls.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(pull(pulls.get(0)));
+	}
+
+	@Override
+	public void revokeToken(InstallationToken token) {
+		send(token, "DELETE", "/installation/token", null);
+	}
+
+	@Override
 	public void dispatchWorkflow(InstallationToken token, RepoRef repo, String workflowFile, String ref,
 			java.util.Map<String, String> inputs) {
 		ObjectNode request = json.createObjectNode();

@@ -1,5 +1,13 @@
 -- Phase 7: GitHub repositories, pull requests, workers, approval at a commit, and Jira.
 
+-- Each GitHub App installation belongs to the first organization that links it, so no other organization can reach
+-- its repositories by guessing its number.
+CREATE TABLE brain.github_installations (
+    installation_id bigint PRIMARY KEY CHECK (installation_id > 0),
+    organization_id uuid NOT NULL REFERENCES brain.organizations (id),
+    claimed_at      timestamptz NOT NULL DEFAULT now()
+);
+
 -- One linked GitHub repository per project.
 CREATE TABLE brain.project_repositories (
     id              uuid PRIMARY KEY,
@@ -216,6 +224,23 @@ $$;
 REVOKE ALL ON FUNCTION brain.jira_token(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION brain.jira_token(uuid) TO brain_app;
 
+CREATE POLICY github_installations_claim_select ON brain.github_installations FOR SELECT TO brain_migrator
+    USING (true);
+CREATE POLICY github_installations_claim_insert ON brain.github_installations FOR INSERT TO brain_migrator
+    WITH CHECK (organization_id = brain.current_org_id());
+
+-- True when the installation is, or now becomes, the current organization's.
+CREATE FUNCTION brain.claim_github_installation(installation bigint) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
+    INSERT INTO brain.github_installations (installation_id, organization_id)
+    VALUES (installation, brain.current_org_id())
+    ON CONFLICT (installation_id) DO NOTHING;
+    SELECT EXISTS (SELECT 1 FROM brain.github_installations
+                   WHERE installation_id = installation AND organization_id = brain.current_org_id());
+$$;
+REVOKE ALL ON FUNCTION brain.claim_github_installation(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION brain.claim_github_installation(bigint) TO brain_app;
+
 -- Abandoned agent runs also return their worker, so the backend can stop it.
 DROP FUNCTION brain.fail_abandoned_agent_runs();
 CREATE FUNCTION brain.fail_abandoned_agent_runs()
@@ -280,6 +305,11 @@ WHERE d.organization_id = u.organization_id AND d.id = u.agent_id;
 ALTER TABLE brain.agent_definitions FORCE ROW LEVEL SECURITY;
 ALTER TABLE brain.agent_definition_versions FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE brain.github_installations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE brain.github_installations FORCE ROW LEVEL SECURITY;
+CREATE POLICY github_installations_tenant ON brain.github_installations FOR SELECT TO brain_app
+    USING (organization_id = brain.current_org_id());
+GRANT SELECT ON brain.github_installations TO brain_app;
 ALTER TABLE brain.project_repositories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE brain.project_repositories FORCE ROW LEVEL SECURITY;
 ALTER TABLE brain.task_pull_requests ENABLE ROW LEVEL SECURITY;

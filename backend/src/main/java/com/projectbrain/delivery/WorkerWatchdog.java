@@ -32,8 +32,11 @@ class WorkerWatchdog {
 
 	private final WorkerProperties properties;
 
+	private final CodingRunService coding;
+
 	WorkerWatchdog(JdbcClient jdbc, CodingRunSupport runs, WorkerRunner runner, WorkerSlots slots,
-			WorkerProperties properties) {
+			WorkerProperties properties, CodingRunService coding) {
+		this.coding = coding;
 		this.jdbc = jdbc;
 		this.runs = runs;
 		this.runner = runner;
@@ -62,15 +65,13 @@ class WorkerWatchdog {
 		for (Stale run : stale) {
 			try {
 				runs.end(run.orgId(), run.runId(), run.actor(), "FAILED", run.reason());
-				if (run.handle() != null) {
-					runner.stop(run.handle());
-				}
 			}
 			catch (RuntimeException ex) {
-				log.error("Could not stop coding run {}: {}", run.runId(), ex.getClass().getSimpleName());
+				log.error("Could not end coding run {}: {}", run.runId(), ex.getClass().getSimpleName());
 			}
 			finally {
-				slots.release(run.runId());
+				// Stops the worker, revokes its GitHub token and frees its slot.
+				coding.stopWorker(run.orgId(), run.runId());
 			}
 		}
 		return stale.size();
