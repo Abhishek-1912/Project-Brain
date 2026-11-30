@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.projectbrain.agent.api.CodingRunSupport;
 import com.projectbrain.agent.api.CodingRunSupport.Brief;
+import com.projectbrain.agent.api.CodingRunSupport.ModelRelay;
 import com.projectbrain.agent.api.CodingRunSupport.StepResult;
 import com.projectbrain.agent.api.CodingRunSupport.WorkerStep;
 import com.projectbrain.delivery.GitHubAppTokens.InstallationToken;
@@ -18,6 +19,8 @@ import com.projectbrain.identity.api.AccessTokenResolver.ResolvedToken;
 import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.ServiceUnavailableException;
+import com.projectbrain.shared.web.UnprocessableException;
+import tools.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -30,6 +33,10 @@ class WorkerRunService {
 
 	/** The worker pushes commits and nothing else. */
 	private static final Map<String, String> CONTENTS_WRITE = Map.of("contents", "write");
+
+	private static final int MAX_CALL_CHARS = 400_000;
+
+	private static final int MAX_OUTPUT_TOKENS = 32_000;
 
 	private final WorkerTickets tickets;
 
@@ -101,6 +108,25 @@ class WorkerRunService {
 		if (result == StepResult.OVER_CAP) {
 			throw new ConflictException("The run reached its step limit.");
 		}
+	}
+
+	/** The worker's model call, relayed to the AI service. The run's provider and model are added here. */
+	ModelRelay model(ResolvedToken token, UUID runId, JsonNode call) {
+		requireRun(token, runId);
+		if (call == null || !call.path("messages").isArray() || call.path("messages").isEmpty()
+				|| !call.path("maxOutputTokens").canConvertToInt() || call.path("maxOutputTokens").asInt() < 1
+				|| call.path("maxOutputTokens").asInt() > MAX_OUTPUT_TOKENS || call.has("provider")
+				|| call.has("model")) {
+			throw new UnprocessableException("A model call needs messages and maxOutputTokens from 1 to 32000.");
+		}
+		if (call.toString().length() > MAX_CALL_CHARS) {
+			throw new UnprocessableException("A model call may be at most 400 KB.");
+		}
+		ModelRelay relay = runs.relayModel(token.orgId(), runId, token.userId(), call);
+		if (relay.outcome() == ModelRelay.Outcome.RUN_ENDED) {
+			throw new WorkerAccessDenied();
+		}
+		return relay;
 	}
 
 	void heartbeat(ResolvedToken token, UUID runId) {

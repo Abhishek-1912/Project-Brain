@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.projectbrain.agent.api.CodingRunSupport.ModelRelay;
 import com.projectbrain.identity.api.AccessTokenAuthentication;
 import com.projectbrain.identity.api.AccessTokenResolver.ResolvedToken;
 import com.projectbrain.task.api.ContractInputs;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
 /** Routes for coding workers. Claim takes a one-time ticket; the rest take the run's own token. */
 @RestController
@@ -46,6 +48,16 @@ class WorkerController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void step(@PathVariable UUID runId, @Valid @RequestBody StepRequest request, Authentication authentication) {
 		workers.step(token(authentication), runId, request);
+	}
+
+	@PostMapping("/runs/{runId}/model")
+	ResponseEntity<Object> model(@PathVariable UUID runId, @RequestBody JsonNode call, Authentication authentication) {
+		ModelRelay relay = workers.model(token(authentication), runId, call);
+		return switch (relay.outcome()) {
+			case OK -> ResponseEntity.ok(relay.reply());
+			case REFUSED -> ResponseEntity.status(HttpStatus.CONFLICT).body(java.util.Map.of("code", relay.code()));
+			default -> ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(java.util.Map.of("code", relay.code()));
+		};
 	}
 
 	@PostMapping("/runs/{runId}/heartbeat")

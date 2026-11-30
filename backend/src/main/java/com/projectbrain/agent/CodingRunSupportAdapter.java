@@ -6,6 +6,12 @@ import java.util.List;
 import java.util.UUID;
 
 import com.projectbrain.agent.AgentAiClient.Step;
+import com.projectbrain.agent.AgentAiClient.Usage;
+import com.projectbrain.agent.AgentRunStore.TokenTotals;
+import com.projectbrain.agent.api.SpendGuard;
+import com.projectbrain.shared.web.ConflictException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.projectbrain.agent.AgentRunCompletion.RunRef;
 import com.projectbrain.agent.api.AgentVersion;
 import com.projectbrain.agent.api.CodingRunSupport;
@@ -25,6 +31,8 @@ class CodingRunSupportAdapter implements CodingRunSupport {
 	/** The token outlives the run's time cap by a minute. */
 	private static final int TOKEN_GRACE_SECONDS = 60;
 
+	private static final String RELAY_PROMPT_VERSION = "worker-relay-1";
+
 	private final OrgTx orgTx;
 
 	private final AgentRunStore runs;
@@ -43,9 +51,15 @@ class CodingRunSupportAdapter implements CodingRunSupport {
 
 	private final AgentRunCompletion completion;
 
+	private final AgentAiClient ai;
+
+	private final SpendGuard spend;
+
 	CodingRunSupportAdapter(OrgTx orgTx, AgentRunStore runs, AgentStore agents, TaskContractReader contracts,
 			TaskRunAccess tasks, ProjectLookup projects, RunTokenIssuer tokens, AgentRunWorker worker,
-			AgentRunCompletion completion) {
+			AgentRunCompletion completion, AgentAiClient ai, SpendGuard spend) {
+		this.ai = ai;
+		this.spend = spend;
 		this.orgTx = orgTx;
 		this.runs = runs;
 		this.agents = agents;
@@ -100,6 +114,62 @@ class CodingRunSupportAdapter implements CodingRunSupport {
 			completion.endUnfinished(new RunRef(runId, orgId, actor), "LIMIT_REACHED", "STEP_CAP", null);
 		}
 		return result;
+	}
+
+	@Override
+	public ModelRelay relayModel(UUID orgId, UUID runId, UUID actor, JsonNode call) {
+		record Prepared(AgentVersion version, String refusal) {
+		}
+		Prepared prepared = orgTx.withOrgContext(actor, orgId, () -> {
+			if (runs.lockActive(orgId, runId).isEmpty() || !runs.isRunning(orgId, runId)) {
+				return null;
+			}
+			AgentVersion version = version(orgId, runId);
+			try {
+				spend.requireAvailable(orgId);
+			}
+			catch (ConflictException ex) {
+				return new Prepared(version, "BUDGET");
+			}
+			TokenTotals used = runs.tokens(orgId, runId);
+			long spent = (long) used.input() + used.output();
+			// What is left for the run: its own limit, and what this month's budget still allows.
+			long cap = Math.min(worker.agentCap(version), spent + spend.tokensLeft(orgId));
+			long estimate = call.path("messages").toString().length() / 4 + call.path("maxOutputTokens").asLong(0);
+			return new Prepared(version, spent + estimate > cap ? "TOKEN_CAP" : null);
+		});
+		if (prepared == null) {
+			return new ModelRelay(ModelRelay.Outcome.RUN_ENDED, null, null);
+		}
+		if (prepared.refusal() != null) {
+			return new ModelRelay(ModelRelay.Outcome.REFUSED, null, prepared.refusal());
+		}
+		ObjectNode request = ((ObjectNode) call.deepCopy());
+		request.put("provider", prepared.version().provider());
+		request.put("model", prepared.version().model());
+		try {
+			JsonNode reply = ai.modelCall(request);
+			JsonNode usage = reply.path("usage");
+			record(orgId, runId, actor, prepared.version(), usage.path("inputTokens").asInt(0),
+					usage.path("outputTokens").asInt(0));
+			return new ModelRelay(ModelRelay.Outcome.OK, reply, null);
+		}
+		catch (AgentAiException ex) {
+			if (ex.usage() != null) {
+				record(orgId, runId, actor, prepared.version(), ex.usage().inputTokens(), ex.usage().outputTokens());
+			}
+			return new ModelRelay(ModelRelay.Outcome.FAILED, null, ex.code());
+		}
+	}
+
+	/** Adds one call's tokens to the run's totals and prices them, whether or not the run is still active. */
+	private void record(UUID orgId, UUID runId, UUID actor, AgentVersion version, int input, int output) {
+		orgTx.withOrgContext(actor, orgId, () -> {
+			TokenTotals used = runs.tokens(orgId, runId);
+			runs.recordUsage(orgId, runId, new Usage(version.provider(), version.model(), RELAY_PROMPT_VERSION,
+					used.input() + Math.max(0, input), used.output() + Math.max(0, output)));
+			return null;
+		});
 	}
 
 	@Override

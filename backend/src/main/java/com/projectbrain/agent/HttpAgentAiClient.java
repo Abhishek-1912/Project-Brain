@@ -41,6 +41,8 @@ class HttpAgentAiClient implements AgentAiClient {
 
 	private static final Duration DRAFT_TIMEOUT = Duration.ofSeconds(60);
 
+	private static final Duration MODEL_CALL_TIMEOUT = Duration.ofSeconds(120);
+
 	private final HttpClient http = HttpClient.newBuilder()
 		.version(HttpClient.Version.HTTP_1_1)
 		.connectTimeout(Duration.ofSeconds(5))
@@ -128,6 +130,21 @@ class HttpAgentAiClient implements AgentAiClient {
 			return new ContractDraft(draft.required("goal").asString(), strings(draft.required("acceptanceCriteria")),
 					draft.required("outputKind").asString(), strings(draft.required("searches")),
 					usage(answer.required("usage")));
+		}
+		catch (IOException | JacksonException ex) {
+			throw new AgentAiException("PROVIDER_ERROR");
+		}
+	}
+
+	@Override
+	public JsonNode modelCall(JsonNode request) {
+		HttpResponse<InputStream> response = send("/v1/model/call", request, MODEL_CALL_TIMEOUT);
+		try (InputStream body = response.body()) {
+			byte[] bytes = body.readAllBytes();
+			if (response.statusCode() != 200) {
+				throw failure(bytes);
+			}
+			return json.readTree(bytes);
 		}
 		catch (IOException | JacksonException ex) {
 			throw new AgentAiException("PROVIDER_ERROR");

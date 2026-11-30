@@ -304,3 +304,33 @@ class AgentRunRequest(ApiModel):
     mcp_url: str = Field(min_length=1, max_length=500, pattern=r"^https?://")
     # Never printed, logged or returned.
     mcp_token: SecretStr = Field(min_length=1, max_length=200)
+
+
+# One model call for a coding worker, relayed by Spring.
+class ModelToolCall(ApiModel):
+    id: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=100)
+    arguments: dict[str, Any]
+
+
+class ModelMessage(ApiModel):
+    role: Literal["system", "user", "assistant", "tool"]
+    content: str = Field(max_length=200_000)
+    tool_calls: list[ModelToolCall] = Field(default_factory=list, max_length=20)
+    tool_call_id: str | None = Field(default=None, max_length=200)
+    # The provider's own form of an earlier reply, passed back unchanged.
+    provider_data: dict[str, Any] | None = None
+
+
+class ModelTool(ApiModel):
+    name: str = Field(min_length=1, max_length=100)
+    description: str = Field(max_length=2000)
+    parameters: dict[str, Any]
+
+
+class ModelCallRequest(ApiModel):
+    provider: str = Field(min_length=1, max_length=60)
+    model: str = Field(min_length=1, max_length=200)
+    messages: list[ModelMessage] = Field(min_length=1, max_length=400)
+    tools: list[ModelTool] = Field(default_factory=list, max_length=40)
+    max_output_tokens: int = Field(ge=1, le=32_000)

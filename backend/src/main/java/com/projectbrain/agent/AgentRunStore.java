@@ -221,6 +221,25 @@ class AgentRunStore implements AgentRunGuard {
 			.single();
 	}
 
+	boolean isRunning(UUID orgId, UUID runId) {
+		return jdbc.sql("SELECT status = 'RUNNING' FROM brain.ai_runs WHERE organization_id = :orgId AND id = :id")
+			.param("orgId", orgId)
+			.param("id", runId)
+			.query(Boolean.class)
+			.single();
+	}
+
+	record TokenTotals(int input, int output) {
+	}
+
+	TokenTotals tokens(UUID orgId, UUID runId) {
+		return jdbc.sql("SELECT input_tokens, output_tokens FROM brain.ai_runs WHERE organization_id = :orgId AND id = :id")
+			.param("orgId", orgId)
+			.param("id", runId)
+			.query((row, n) -> new TokenTotals(row.getInt("input_tokens"), row.getInt("output_tokens")))
+			.single();
+	}
+
 	UUID agentVersionId(UUID orgId, UUID runId) {
 		return jdbc.sql("SELECT agent_version_id FROM brain.ai_runs WHERE organization_id = :orgId AND id = :id")
 			.param("orgId", orgId)

@@ -168,7 +168,12 @@ class AgentRunWorker {
 	 * cost limit is divided by the dearer price, so the run cannot cost more whatever the mix of tokens.
 	 */
 	long tokenCap(UUID orgId, AgentVersion version) {
-		long cap = Math.min(version.maxTokensPerRun(), spend.tokensLeft(orgId));
+		return Math.min(agentCap(version), spend.tokensLeft(orgId));
+	}
+
+	/** The agent's own limit: its token limit, and what its cost limit buys at the dearer price. */
+	long agentCap(AgentVersion version) {
+		long cap = version.maxTokensPerRun();
 		BigDecimal price = pricing.find(version.provider(), version.model())
 			.map(model -> model.inputUsdPerMillion().max(model.outputUsdPerMillion()))
 			.orElse(BigDecimal.ZERO);
