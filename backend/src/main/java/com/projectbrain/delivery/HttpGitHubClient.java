@@ -199,6 +199,55 @@ class HttpGitHubClient implements GitHubClient {
 		return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
 	}
 
+	@Override
+	public List<ChangedFile> compare(InstallationToken token, RepoRef repo, String baseSha, String headSha) {
+		JsonNode files = send(token, "GET", path(repo, "/compare/" + seg(baseSha) + "..." + seg(headSha)), null)
+			.path("files");
+		List<ChangedFile> changed = new ArrayList<>();
+		for (JsonNode file : files) {
+			if (changed.size() < MAX_CHANGED_FILES) {
+				changed.add(new ChangedFile(file.get("filename").asString(), file.get("status").asString(),
+						file.path("additions").asInt(), file.path("deletions").asInt()));
+			}
+		}
+		return changed;
+	}
+
+	@Override
+	public TagResult createTag(InstallationToken token, RepoRef repo, String tag, String sha) {
+		ObjectNode request = json.createObjectNode().put("ref", "refs/tags/" + tag).put("sha", sha);
+		try {
+			send(token, "POST", path(repo, "/git/refs"), request);
+			return TagResult.CREATED;
+		}
+		catch (GitHubException ex) {
+			if (!"CONFLICT".equals(ex.code())) {
+				throw ex;
+			}
+			String existing = send(token, "GET", path(repo, "/git/ref/tags/" + seg(tag)), null).get("object")
+				.get("sha")
+				.asString();
+			if (!existing.equals(sha)) {
+				throw new GitHubException(409, "CONFLICT");
+			}
+			return TagResult.EXISTED;
+		}
+	}
+
+	@Override
+	public String createRelease(InstallationToken token, RepoRef repo, String tag, String name, String body) {
+		try {
+			return send(token, "GET", path(repo, "/releases/tags/" + seg(tag)), null).get("html_url").asString();
+		}
+		catch (GitHubException ex) {
+			if (!"NOT_FOUND".equals(ex.code())) {
+				throw ex;
+			}
+		}
+		ObjectNode request = json.createObjectNode().put("tag_name", tag).put("name", name).put("body", body);
+		return send(token, "POST", path(repo, "/releases"), request).get("html_url").asString();
+	}
+
 	private JsonNode send(InstallationToken token, String method, String path, JsonNode body) {
 		HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(properties.apiUrl() + path))
 			.timeout(Duration.ofSeconds(30))

@@ -23,6 +23,10 @@ interface GitHubClient {
 	record WorkflowRun(long id, String status) {
 	}
 
+	enum TagResult {
+		CREATED, EXISTED
+	}
+
 	RepoInfo repo(InstallationToken token, String owner, String name);
 
 	String createBranchWithEmptyCommit(InstallationToken token, RepoRef repo, String fromBranch, String newBranch,
@@ -61,5 +65,14 @@ interface GitHubClient {
 			String title);
 
 	void cancelWorkflowRun(InstallationToken token, RepoRef repo, long runId);
+
+	/** Files changed between two commits, at most 300. */
+	List<ChangedFile> compare(InstallationToken token, RepoRef repo, String baseSha, String headSha);
+
+	/** A lightweight tag. A tag already at this commit is EXISTED; one at another commit throws CONFLICT. */
+	TagResult createTag(InstallationToken token, RepoRef repo, String tag, String sha);
+
+	/** The release's page; an existing release for the tag is reused. */
+	String createRelease(InstallationToken token, RepoRef repo, String tag, String name, String body);
 
 }

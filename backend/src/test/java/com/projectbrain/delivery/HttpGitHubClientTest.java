@@ -20,6 +20,7 @@ import com.projectbrain.delivery.GitHubClient.ChangedFile;
 import com.projectbrain.delivery.GitHubClient.PullRequest;
 import com.projectbrain.delivery.GitHubClient.RepoInfo;
 import com.projectbrain.delivery.GitHubClient.RepoRef;
+import com.projectbrain.delivery.GitHubClient.TagResult;
 import com.projectbrain.delivery.GitHubAppTokens.InstallationToken;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -125,6 +126,60 @@ class HttpGitHubClientTest {
 	@Test
 	void theTokenIsNeverPrinted() {
 		assertThat(token.toString()).doesNotContain("ghs_secret");
+	}
+
+	@Test
+	void comparesTwoCommits() {
+		github.on("GET", "/repos/acme/shop/compare/aaa1111...bbb2222", 200,
+				"{\"files\":[{\"filename\":\"src/test/ATest.java\",\"status\":\"added\",\"additions\":5,"
+						+ "\"deletions\":0}]}");
+		assertThat(client.compare(token, REPO, "aaa1111", "bbb2222"))
+			.containsExactly(new ChangedFile("src/test/ATest.java", "added", 5, 0));
+	}
+
+	@Test
+	void createsATag() throws Exception {
+		github.on("POST", "/repos/acme/shop/git/refs", 201, "{\"ref\":\"refs/tags/v1\"}");
+		assertThat(client.createTag(token, REPO, "v1", "abc1234")).isEqualTo(TagResult.CREATED);
+		JsonNode body = json.readTree(github.requests("POST", "/repos/acme/shop/git/refs").get(0).body());
+		assertThat(body.get("ref").asString()).isEqualTo("refs/tags/v1");
+		assertThat(body.get("sha").asString()).isEqualTo("abc1234");
+	}
+
+	@Test
+	void anExistingTagAtTheSameCommitCountsAsDone() {
+		github.on("POST", "/repos/acme/shop/git/refs", 422, "{\"message\":\"Reference already exists\"}")
+			.on("GET", "/repos/acme/shop/git/ref/tags/v1", 200, "{\"object\":{\"sha\":\"abc1234\"}}");
+		assertThat(client.createTag(token, REPO, "v1", "abc1234")).isEqualTo(TagResult.EXISTED);
+	}
+
+	@Test
+	void anExistingTagAtAnotherCommitIsAConflict() {
+		github.on("POST", "/repos/acme/shop/git/refs", 422, "{\"message\":\"Reference already exists\"}")
+			.on("GET", "/repos/acme/shop/git/ref/tags/v1", 200, "{\"object\":{\"sha\":\"fff9999\"}}");
+		assertThatThrownBy(() -> client.createTag(token, REPO, "v1", "abc1234"))
+			.isInstanceOfSatisfying(GitHubException.class, ex -> assertThat(ex.code()).isEqualTo("CONFLICT"));
+	}
+
+	@Test
+	void createsARelease() throws Exception {
+		github.on("GET", "/repos/acme/shop/releases/tags/v1", 404, "{}")
+			.on("POST", "/repos/acme/shop/releases", 201, "{\"html_url\":\"https://github.com/acme/shop/releases/tag/v1\"}");
+		assertThat(client.createRelease(token, REPO, "v1", "Version 1", "Notes"))
+			.isEqualTo("https://github.com/acme/shop/releases/tag/v1");
+		JsonNode body = json.readTree(github.requests("POST", "/repos/acme/shop/releases").get(0).body());
+		assertThat(body.get("tag_name").asString()).isEqualTo("v1");
+		assertThat(body.get("name").asString()).isEqualTo("Version 1");
+		assertThat(body.get("body").asString()).isEqualTo("Notes");
+	}
+
+	@Test
+	void anExistingReleaseIsReused() {
+		github.on("GET", "/repos/acme/shop/releases/tags/v1", 200,
+				"{\"html_url\":\"https://github.com/acme/shop/releases/tag/v1\"}");
+		assertThat(client.createRelease(token, REPO, "v1", "Version 1", "Notes"))
+			.isEqualTo("https://github.com/acme/shop/releases/tag/v1");
+		assertThat(github.requests("POST", "/repos/acme/shop/releases")).isEmpty();
 	}
 
 	@Test
