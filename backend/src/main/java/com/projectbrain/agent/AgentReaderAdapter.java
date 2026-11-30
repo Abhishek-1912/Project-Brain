@@ -24,8 +24,11 @@ class AgentReaderAdapter implements AgentReader {
 	public List<AgentSummary> activeForJobRole(UUID orgId, UUID jobRoleId) {
 		return store.activeForJobRole(orgId, jobRoleId)
 			.stream()
-			.map(agent -> new AgentSummary(agent.id(), agent.key(), agent.name(), agent.isStandard(),
-					version(orgId, agent.currentVersionId()).outputKind(), agent.currentVersionId()))
+			.map(agent -> {
+				AgentVersion version = version(orgId, agent.currentVersionId());
+				return new AgentSummary(agent.id(), agent.key(), agent.name(), agent.isStandard(), version.outputKind(),
+						version.outputKinds(), agent.currentVersionId());
+			})
 			.toList();
 	}
 

@@ -78,7 +78,8 @@ class AgentController {
 			@Min(1000) @Max(500000) Integer maxTokensPerRun,
 			@DecimalMin("0") @DecimalMax("10") @Digits(integer = 2, fraction = 4) BigDecimal maxCostUsdPerRun,
 			@Min(1) @Max(50) Integer maxSteps,
-			@NotNull @Pattern(regexp = TaskContract.OUTPUT_KIND_PATTERN) String outputKind) {
+			@NotNull @Pattern(regexp = TaskContract.OUTPUT_KIND_PATTERN) String outputKind,
+			@Size(min = 1, max = 8) List<@NotNull @Pattern(regexp = TaskContract.OUTPUT_KIND_PATTERN) String> outputKinds) {
 	}
 
 	record AgentPatch(@Size(max = 80) @Pattern(regexp = "(?s).*\\S.*") String name,

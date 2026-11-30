@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.projectbrain.agent.api.AgentReader;
 import com.projectbrain.audit.api.AuditLog;
+import com.projectbrain.delivery.api.RepositoryReader;
 import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.knowledge.api.NoteLinks;
 import com.projectbrain.organization.api.OrgTx;
@@ -35,6 +36,8 @@ class TaskContractService {
 
 	private static final int MAX_CRITERION_CHARS = 1000;
 
+	private static final String CODE_CHANGE = "CODE_CHANGE";
+
 	private final OrgTx orgTx;
 
 	private final TaskRepository tasks;
@@ -49,13 +52,15 @@ class TaskContractService {
 
 	private final AgentReader agents;
 
+	private final RepositoryReader repositories;
+
 	private final CurrentUserProvider currentUser;
 
 	private final AuditLog auditLog;
 
 	TaskContractService(OrgTx orgTx, TaskRepository tasks, TaskContractStore store, ProjectLookup projects,
-			StoryLinks stories, NoteLinks notes, AgentReader agents, CurrentUserProvider currentUser,
-			AuditLog auditLog) {
+			StoryLinks stories, NoteLinks notes, AgentReader agents, RepositoryReader repositories,
+			CurrentUserProvider currentUser, AuditLog auditLog) {
 		this.orgTx = orgTx;
 		this.tasks = tasks;
 		this.store = store;
@@ -63,6 +68,7 @@ class TaskContractService {
 		this.stories = stories;
 		this.notes = notes;
 		this.agents = agents;
+		this.repositories = repositories;
 		this.currentUser = currentUser;
 		this.auditLog = auditLog;
 	}
@@ -101,6 +107,11 @@ class TaskContractService {
 			if (!notes.allInProject(orgId, task.getProjectId(), inputs.noteIds())) {
 				throw new UnprocessableException("Link only notes of this project.");
 			}
+			if (CODE_CHANGE.equals(request.outputKind())
+					&& repositories.find(orgId, task.getProjectId()).isEmpty()) {
+				throw new UnprocessableException(
+						"Link a GitHub repository to this project before choosing Code change.");
+			}
 			return add(orgId, task.getProjectId(), taskId, request.goal().strip(),
 					request.acceptanceCriteria().stream().map(String::strip).toList(), inputs, request.outputKind(),
 					actor, "EDITOR");
@@ -123,11 +134,13 @@ class TaskContractService {
 		}
 		ContractInputs inputs = new ContractInputs(List.of(storyId),
 				hasApprovedArchitecture ? ARCHITECTURE_SECTIONS : List.of(), List.of(), List.of());
-		// The output of the agent that works for this role, standard agents first.
+		// The output of the agent that works for this role, standard agents first. With a linked repository, an agent
+		// that can open pull requests delivers one.
+		boolean linked = repositories.find(orgId, projectId).isPresent();
 		String outputKind = agents.activeForJobRole(orgId, jobRoleId)
 			.stream()
 			.findFirst()
-			.map(agent -> agent.outputKind())
+			.map(agent -> linked && agent.outputKinds().contains(CODE_CHANGE) ? CODE_CHANGE : agent.outputKind())
 			.orElse("DOCUMENT");
 		add(orgId, projectId, taskId, title.strip(), criteria, inputs, outputKind, currentUser.get().id(), "STORY");
 	}
@@ -143,6 +156,10 @@ class TaskContractService {
 
 	/** Every check that applies. Nothing is run, so they are checks on the written result. */
 	private static List<String> checks(String outputKind) {
+		if (CODE_CHANGE.equals(outputKind)) {
+			// A pull request is checked by its own tests in the worker, and by the reviewer.
+			return List.of();
+		}
 		List<String> checks = new ArrayList<>(
 				List.of("CRITERIA_ANSWERED", "SCHEMA_VALID", "REQUIRED_SECTIONS", "SIZE_LIMITS"));
 		if ("DRAFT_CODE".equals(outputKind)) {

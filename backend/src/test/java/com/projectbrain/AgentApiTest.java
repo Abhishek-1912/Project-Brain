@@ -1,6 +1,7 @@
 package com.projectbrain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -55,6 +56,10 @@ class AgentApiTest extends TeamApiTestBase {
 		List<String> outputs = JsonPath.read(body, "$[*].currentVersion.outputKind");
 		assertThat(outputs).containsExactly("TASK_BREAKDOWN", "DESIGN_NOTES", "DRAFT_CODE", "DRAFT_CODE", "TEST_CASES",
 				"RELEASE_STEPS");
+		List<List<String>> kindSets = JsonPath.read(body, "$[*].currentVersion.outputKinds");
+		assertThat(kindSets).containsExactly(List.of("TASK_BREAKDOWN"), List.of("DESIGN_NOTES"),
+				List.of("DRAFT_CODE", "CODE_CHANGE"), List.of("DRAFT_CODE", "CODE_CHANGE"),
+				List.of("TEST_CASES", "CODE_CHANGE"), List.of("RELEASE_STEPS", "CODE_CHANGE"));
 		List<String> models = JsonPath.read(body, "$[*].currentVersion.model");
 		assertThat(models).containsExactly("openai/gpt-oss-120b", "openai/gpt-oss-120b", "openai/gpt-oss-20b",
 				"openai/gpt-oss-20b", "openai/gpt-oss-20b", "openai/gpt-oss-20b");
@@ -172,6 +177,31 @@ class AgentApiTest extends TeamApiTestBase {
 		update(f, f.owner, agent, "{\"name\":\"  \"}").andExpect(status().isUnprocessableContent());
 		versions(f, f.owner, agent).andExpect(jsonPath("$.length()").value(1));
 		agents(f, f.owner).andExpect(jsonPath("$.length()").value(6));
+	}
+
+	@Test
+	void aVersionKeepsASetOfOutputKinds() throws Exception {
+		Fixture f = fixture();
+		UUID agent = standardAgent(f, "BACKEND");
+
+		addVersion(f, f.owner, agent, version().replace("\"outputKind\":\"DOCUMENT\"",
+				"\"outputKind\":\"DOCUMENT\",\"outputKinds\":[\"PLAN\",\"DOCUMENT\",\"PLAN\"]"))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.outputKind").value("DOCUMENT"))
+			.andExpect(jsonPath("$.outputKinds", contains("PLAN", "DOCUMENT")));
+		addVersion(f, f.owner, agent, version())
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.outputKinds", contains("DOCUMENT")));
+		addVersion(f, f.owner, agent, version().replace("\"outputKind\":\"DOCUMENT\"",
+				"\"outputKind\":\"DOCUMENT\",\"outputKinds\":[\"PLAN\"]"))
+			.andExpect(status().isUnprocessableContent());
+		addVersion(f, f.owner, agent, version().replace("\"outputKind\":\"DOCUMENT\"",
+				"\"outputKind\":\"DOCUMENT\",\"outputKinds\":[\"DOCUMENT\",\"PULL_REQUEST\"]"))
+			.andExpect(status().isUnprocessableContent());
+		addVersion(f, f.owner, agent, version().replace("\"outputKind\":\"DOCUMENT\"",
+				"\"outputKind\":\"CODE_CHANGE\""))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.outputKinds", contains("CODE_CHANGE")));
 	}
 
 	@Test

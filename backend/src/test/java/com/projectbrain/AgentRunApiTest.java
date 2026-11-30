@@ -309,6 +309,16 @@ class AgentRunApiTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void anAgentRunsAnyKindInItsSet() throws Exception {
+		Fixture f = fixture();
+		UUID writer = createAgent(f, "CUSTOM_WRITER", "\"outputKind\":\"DOCUMENT\",\"outputKinds\":[\"DOCUMENT\",\"DRAFT_CODE\"]");
+		UUID planner = createAgent(f, "CUSTOM_PLANNER", "\"outputKind\":\"PLAN\"");
+
+		start(f, f.owner, f.task, planner).andExpect(status().isUnprocessableContent());
+		start(f, f.owner, f.task, writer).andExpect(status().isAccepted());
+	}
+
+	@Test
 	void anAgentWhoseModelIsNoLongerListedCannotRun() throws Exception {
 		Fixture f = fixture();
 		// A saved version naming a model that has since been removed from the configured list.
@@ -519,6 +529,17 @@ class AgentRunApiTest extends TeamApiTestBase {
 			.content("{\"goal\":\"Let guests book\",\"acceptanceCriteria\":[\"A booking is saved\"],\"outputKind\":\""
 					+ outputKind + "\"}"))
 			.andExpect(status().isCreated());
+	}
+
+	private UUID createAgent(Fixture f, String key, String kinds) throws Exception {
+		String body = mvc.perform(post(ORGS + "/" + f.org + "/agents").with(as(f.owner))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"key\":\"" + key + "\",\"name\":\"" + key + "\",\"approverJobRoleId\":\"" + f.backend
+					+ "\",\"version\":{\"rolePrompt\":\"Agent\",\"allowedTools\":[\"list_tasks\"],"
+					+ "\"provider\":\"groq\",\"model\":\"cheap\"," + kinds + "}}"))
+			.andExpect(status().isCreated())
+			.andReturn().getResponse().getContentAsString();
+		return UUID.fromString(JsonPath.read(body, "$.id"));
 	}
 
 	private void addVersion(Fixture f, UUID agent, String maxCost) throws Exception {

@@ -135,9 +135,9 @@ class AgentRunService {
 			throw new UnprocessableException(
 					"This agent's model is no longer available. Edit the agent to choose one.");
 		}
-		if (!version.outputKind().equals(contract.outputKind())) {
+		if (!version.outputKinds().contains(contract.outputKind())) {
 			throw new UnprocessableException("The contract asks for " + contract.outputKind()
-					+ ", but this agent produces " + version.outputKind() + ".");
+					+ ", but this agent produces " + String.join(", ", version.outputKinds()) + ".");
 		}
 		return version;
 	}

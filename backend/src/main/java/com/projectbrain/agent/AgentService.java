@@ -125,12 +125,17 @@ class AgentService {
 		if (models.find(input.provider(), input.model()).isEmpty()) {
 			throw new UnprocessableException("Choose a model from the model list.");
 		}
+		List<String> kinds = input.outputKinds() == null ? List.of(input.outputKind())
+				: input.outputKinds().stream().distinct().toList();
+		if (!kinds.contains(input.outputKind())) {
+			throw new UnprocessableException("The default output kind must be one of the agent's output kinds.");
+		}
 		return new Setup(input.rolePrompt().strip(), input.playbook() == null ? "" : input.playbook().strip(), tools,
 				input.provider(), input.model(),
 				input.maxTokensPerRun() == null ? AgentCatalog.DEFAULT_MAX_TOKENS : input.maxTokensPerRun(),
 				input.maxCostUsdPerRun() == null ? new BigDecimal(AgentCatalog.DEFAULT_MAX_COST_USD)
 						: input.maxCostUsdPerRun(),
-				input.maxSteps() == null ? AgentCatalog.DEFAULT_MAX_STEPS : input.maxSteps(), input.outputKind());
+				input.maxSteps() == null ? AgentCatalog.DEFAULT_MAX_STEPS : input.maxSteps(), input.outputKind(), kinds);
 	}
 
 	private AgentView view(UUID orgId, AgentDefinition agent) {
@@ -150,7 +155,7 @@ class AgentService {
 	/** Never includes the role prompt or playbook. */
 	private static Map<String, Object> metadata(AgentVersion version, String name, String value) {
 		return Map.of(name, value, "version", version.version(), "provider", version.provider(), "model",
-				version.model(), "outputKind", version.outputKind(), "allowedTools", version.allowedTools());
+				version.model(), "outputKind", version.outputKind(), "outputKinds", version.outputKinds(), "allowedTools", version.allowedTools());
 	}
 
 	private static List<String> changedFields(AgentDefinition old, AgentDefinition changed) {
