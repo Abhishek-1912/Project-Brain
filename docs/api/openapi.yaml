@@ -565,6 +565,150 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /organizations/{orgId}/tasks/{taskId}/test-rounds:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Testing]
+      operationId: listTestRounds
+      summary: A task's testing rounds, newest first, and whether the caller can sign off
+      responses:
+        '200':
+          description: Rounds
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestRounds' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organizations/{orgId}/tasks/{taskId}/test-rounds/current/cases:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    post:
+      tags: [Testing]
+      operationId: addTestCase
+      summary: Add a test case to the open round (owner, admin or member). At most 50 per round.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TestCaseCreate' }
+      responses:
+        '200':
+          description: The open round
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestRound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /organizations/{orgId}/tasks/{taskId}/test-rounds/current/cases/{caseId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+      - name: caseId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Testing]
+      operationId: updateTestCase
+      summary: Edit or move a test case in the open round (owner, admin or member)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TestCasePatch' }
+      responses:
+        '200':
+          description: The open round
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestRound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Testing]
+      operationId: deleteTestCase
+      summary: Delete a test case from the open round (owner, admin or member)
+      responses:
+        '200':
+          description: The open round
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestRound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /organizations/{orgId}/tasks/{taskId}/test-rounds/current/cases/{caseId}/result:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+      - name: caseId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Testing]
+      operationId: setTestCaseResult
+      summary: Record a test case result (people who can sign off testing)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TestCaseResult' }
+      responses:
+        '200':
+          description: The open round
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestRound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /organizations/{orgId}/tasks/{taskId}/test-rounds/current/sign-off:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    post:
+      tags: [Testing]
+      operationId: signOffTesting
+      summary: Pass or fail the open round (people who can sign off testing)
+      description: >
+        Signers are holders of the active QA job role on the project, with the Owner fallback and the
+        organization's self-approval setting. Passed moves the task to In review; Failed moves it to In progress
+        and sends the failed cases to the next developer run and the pull request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TestSignOff' }
+      responses:
+        '200':
+          description: The signed-off round
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestRound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
   /organizations/{orgId}/tasks/{taskId}:
     parameters:
       - $ref: '#/components/parameters/OrgId'
@@ -2431,6 +2575,89 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    TestRounds:
+      type: object
+      required: [rounds, canSignOff]
+      properties:
+        rounds:
+          type: array
+          items: { $ref: '#/components/schemas/TestRound' }
+        canSignOff: { type: boolean }
+    TestRound:
+      type: object
+      required: [id, number, status, cases, version, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+        status: { type: string, enum: [OPEN, PASSED, FAILED, CANCELLED] }
+        testedSha: { type: [string, 'null'] }
+        startSha: { type: [string, 'null'] }
+        qaRunId: { type: [string, 'null'], format: uuid }
+        testsPassed: { type: [integer, 'null'] }
+        testsFailed: { type: [integer, 'null'] }
+        testsSkipped: { type: [integer, 'null'] }
+        lintPassed: { type: [boolean, 'null'] }
+        outputTail: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
+        signedOffBy: { type: [string, 'null'], format: uuid }
+        signedOffAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+        cases:
+          type: array
+          items: { $ref: '#/components/schemas/TestCase' }
+    TestCase:
+      type: object
+      required: [id, position, title, result, source]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer }
+        title: { type: string }
+        steps: { type: [string, 'null'] }
+        expectedResult: { type: [string, 'null'] }
+        result: { type: string, enum: [PENDING, PASS, FAIL, SKIP] }
+        resultNote: { type: [string, 'null'] }
+        source: { type: string, enum: [AGENT, PERSON] }
+        updatedBy: { type: [string, 'null'], format: uuid }
+        updatedAt: { type: string, format: date-time }
+    TestCaseCreate:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        steps: { type: [string, 'null'], maxLength: 4000 }
+        expectedResult: { type: [string, 'null'], maxLength: 4000 }
+    TestCasePatch:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        steps: { type: [string, 'null'], maxLength: 4000 }
+        expectedResult: { type: [string, 'null'], maxLength: 4000 }
+        position: { type: integer, minimum: 0 }
+    TestCaseResult:
+      type: object
+      additionalProperties: false
+      required: [result]
+      properties:
+        result: { type: string, enum: [PENDING, PASS, FAIL, SKIP] }
+        note: { type: [string, 'null'], maxLength: 4000 }
+    TestSignOff:
+      type: object
+      additionalProperties: false
+      required: [outcome, version]
+      properties:
+        outcome: { type: string, enum: [PASSED, FAILED] }
+        note:
+          type: [string, 'null']
+          maxLength: 4000
+          description: Needed to pass with failing automated tests, or to fail with no failed case
+        headSha:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{7,64}$'
+          description: Required when the task has an open pull request; must still be its head on GitHub
+        version: { type: integer, format: int64, description: The round's version }
     JiraConnection:
       type: object
       properties:
