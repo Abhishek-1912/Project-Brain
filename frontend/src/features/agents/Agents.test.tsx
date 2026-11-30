@@ -236,6 +236,7 @@ describe('agents', () => {
       maxCostUsdPerRun: 0.5,
       maxSteps: 20,
       outputKind: 'DRAFT_CODE',
+      outputKinds: ['DRAFT_CODE'],
     })
     // Name, description and role are unchanged, so the agent itself is not patched.
     expect(calls.some((call) => call.key.startsWith('PATCH'))).toBe(false)
@@ -287,6 +288,29 @@ describe('agents', () => {
     expect(alert).toHaveTextContent('Validation failed.')
     expect(alert).toHaveTextContent('maxSteps: must be less than or equal to 50')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('lets an agent also produce pull requests', async () => {
+    const calls = serve({
+      [`POST ${API}/agents/a-BACKEND/versions`]: () => json(201, version({ version: 2 })),
+    })
+    renderPage()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Backend agent' }))
+    const kinds = await screen.findByRole('group', { name: 'Can also produce' })
+    expect(within(kinds).getByRole('checkbox', { name: 'Draft code' })).toBeChecked()
+    expect(within(kinds).getByRole('checkbox', { name: 'Draft code' })).toBeDisabled()
+    await user.click(within(kinds).getByRole('checkbox', { name: 'Code change (pull request)' }))
+    await user.click(screen.getByRole('button', { name: 'Save agent' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const posted = calls.find((call) => call.key === `POST ${API}/agents/a-BACKEND/versions`)!.body as {
+      outputKind: string
+      outputKinds: string[]
+    }
+    expect(posted.outputKind).toBe('DRAFT_CODE')
+    expect(posted.outputKinds).toEqual(['DRAFT_CODE', 'CODE_CHANGE'])
   })
 
   it('offers only the seven read tools and shows model prices', async () => {

@@ -45,6 +45,7 @@ function startingSetup(agent: Agent | undefined, models: AiModel[]): AgentVersio
       maxCostUsdPerRun: current.maxCostUsdPerRun,
       maxSteps: current.maxSteps,
       outputKind: current.outputKind,
+      outputKinds: current.outputKinds ?? [current.outputKind],
     }
   }
   const model = models.find((candidate) => candidate.tier === 'CHEAP') ?? models[0]
@@ -58,6 +59,7 @@ function startingSetup(agent: Agent | undefined, models: AiModel[]): AgentVersio
     maxCostUsdPerRun: 0.5,
     maxSteps: 20,
     outputKind: 'DOCUMENT',
+    outputKinds: ['DOCUMENT'],
   }
 }
 
@@ -235,7 +237,11 @@ export function AgentForm({ orgId, agent, models, onClose }: AgentFormProps) {
             id="agent-output"
             className={fieldClass}
             value={setup.outputKind}
-            onChange={(event) => change({ outputKind: event.target.value as OutputKind })}
+            onChange={(event) => {
+              const outputKind = event.target.value as OutputKind
+              const kinds = setup.outputKinds ?? [setup.outputKind]
+              change({ outputKind, outputKinds: kinds.includes(outputKind) ? kinds : [outputKind, ...kinds] })
+            }}
           >
             {Object.entries(OUTPUT_KINDS).map(([value, label]) => (
               <option key={value} value={value}>
@@ -244,6 +250,30 @@ export function AgentForm({ orgId, agent, models, onClose }: AgentFormProps) {
             ))}
           </select>
         </div>
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="text-sm font-medium text-text-primary">Can also produce</legend>
+          {(Object.keys(OUTPUT_KINDS) as OutputKind[]).map((kind) => {
+            const kinds = setup.outputKinds ?? [setup.outputKind]
+            return (
+              <label key={kind} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  value={kind}
+                  checked={kinds.includes(kind)}
+                  disabled={kind === setup.outputKind}
+                  onChange={(event) =>
+                    change({
+                      outputKinds: (Object.keys(OUTPUT_KINDS) as OutputKind[]).filter((other) =>
+                        other === kind ? event.target.checked : kinds.includes(other),
+                      ),
+                    })
+                  }
+                />
+                {OUTPUT_KINDS[kind]}
+              </label>
+            )
+          })}
+        </fieldset>
         {numberField('agent-tokens', 'Token limit per run', setup.maxTokensPerRun, (maxTokensPerRun) =>
           change({ maxTokensPerRun }),
         )}

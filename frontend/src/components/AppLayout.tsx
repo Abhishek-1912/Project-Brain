@@ -31,6 +31,7 @@ function OrganizationNav() {
   const agentsPath = `/orgs/${org.id}/agents`
   const activityPath = `/orgs/${org.id}/agent-activity`
   const usagePath = `/orgs/${org.id}/usage`
+  const integrationsPath = `/orgs/${org.id}/integrations`
   const section =
     pathname === auditPath
       ? 'audit'
@@ -42,6 +43,8 @@ function OrganizationNav() {
         ? 'activity'
       : pathname === usagePath
         ? 'usage'
+      : pathname === integrationsPath
+        ? 'integrations'
       : pathname === teamPath
         ? 'team'
         : pathname === reviewsPath
@@ -89,6 +92,11 @@ function OrganizationNav() {
       {can('VIEW_AUDIT') && (
         <Link to={usagePath} {...itemProps('usage')}>
           Usage
+        </Link>
+      )}
+      {can('VIEW_AUDIT') && (
+        <Link to={integrationsPath} {...itemProps('integrations')}>
+          Integrations
         </Link>
       )}
       {can('VIEW_AUDIT') && (

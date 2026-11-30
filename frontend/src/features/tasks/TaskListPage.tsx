@@ -251,6 +251,7 @@ function ProjectTasks({ projectId }: { projectId: string }) {
           <Link to={`${projectsPath}/projects/${projectId}/architecture`}>Architecture</Link>
           <Link to={`${projectsPath}/projects/${projectId}/knowledge`}>Knowledge</Link>
           <Link to={`${projectsPath}/projects/${projectId}/team`}>Project team</Link>
+          <Link to={`${projectsPath}/projects/${projectId}/delivery`}>Code and Jira</Link>
         </span>
       </div>
       <div className="mt-3 mb-4 flex min-h-9 flex-wrap items-center justify-between gap-3">

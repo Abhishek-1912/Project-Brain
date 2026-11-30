@@ -110,7 +110,7 @@ function toPanelErrors(error: unknown): PanelErrors {
 }
 
 function isReviewControlled(status: TaskStatus) {
-  return status === 'IN_REVIEW' || status === 'DONE'
+  return status === 'IN_REVIEW' || status === 'APPROVED' || status === 'DONE'
 }
 
 function assigneeLabel(assigneeId: string | null, members?: Member[]) {
@@ -261,7 +261,7 @@ function TaskEditor({
   const hasSavedRole = Boolean(baseline?.responsibleJobRoleId)
   const locked = hasSavedRole && baseline?.status === 'DONE'
   const statusLocked = hasSavedRole && Boolean(baseline && isReviewControlled(baseline.status))
-  const roleLocked = baseline?.status === 'IN_REVIEW' || locked
+  const roleLocked = baseline?.status === 'IN_REVIEW' || baseline?.status === 'APPROVED' || locked
   const usesReview = !baseline || Boolean(form.responsibleJobRoleId)
   const statusOptions = TASK_STATUSES.filter(
     (status) => !usesReview || !isReviewControlled(status) || status === baseline?.status,

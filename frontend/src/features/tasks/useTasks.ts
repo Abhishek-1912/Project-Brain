@@ -20,6 +20,7 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   TODO: 'To do',
   IN_PROGRESS: 'In progress',
   IN_REVIEW: 'In review',
+  APPROVED: 'Approved, waiting for merge',
   DONE: 'Done',
 }
 

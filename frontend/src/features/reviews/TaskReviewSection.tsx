@@ -29,6 +29,7 @@ const ACTION_VERBS: Record<TaskReview['action'], string> = {
   REJECTED: 'rejected',
   WITHDRAWN: 'withdrew',
   REOPENED: 'reopened',
+  STALE: 'approved earlier, but new commits arrived after',
 }
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })

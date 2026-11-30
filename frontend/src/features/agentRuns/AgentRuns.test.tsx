@@ -243,6 +243,30 @@ describe('agent runs on a task', () => {
     })
   })
 
+  it('offers Code change only when the project has a linked repository', async () => {
+    serve()
+    renderPanel()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Edit contract' }))
+    expect(await screen.findByRole('option', { name: 'Code change (pull request)' })).toBeDisabled()
+    expect(screen.getByText('Link a GitHub repository to this project to choose Code change.')).toBeInTheDocument()
+  })
+
+  it('allows Code change with a linked repository', async () => {
+    serve({
+      [`GET ${BASE}/projects/${PROJECT}/repository`]: () =>
+        json(200, { configured: true, linked: true, owner: 'acme', name: 'shop', defaultBranch: 'main' }),
+    })
+    renderPanel()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Edit contract' }))
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: 'Code change (pull request)' })).not.toBeDisabled(),
+    )
+  })
+
   it('offers the standard agent first and starts the chosen run', async () => {
     const calls = serve({
       [`POST ${TASK_PATH}/agent-runs`]: () => json(202, run({ status: 'QUEUED' })),

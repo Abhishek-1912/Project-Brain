@@ -2249,6 +2249,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organizations/{orgId}/worker-runner:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Delivery]
+      operationId: getWorkerRunner
+      summary: Which worker runner this server uses, and whether GitHub is set up (owner or admin)
+      responses:
+        '200':
+          description: The runner
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  runner: { type: string, enum: [docker, github-actions] }
+                  configured: { type: boolean }
+                  githubConfigured: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3097,15 +3119,15 @@ components:
         comment:
           type: [string, 'null']
           maxLength: 2000
+          description: Required and non-blank when rejecting
         headSha:
           type: [string, 'null']
           pattern: '^[0-9a-f]{7,64}$'
           description: Approve only. The pull request commit the reviewer approved; required when the task has an open pull request, and it must still be the head on GitHub.
-          description: Required and non-blank when rejecting
 
     TaskReviewAction:
       type: string
-      enum: [SUBMITTED, APPROVED, REJECTED, WITHDRAWN, REOPENED]
+      enum: [SUBMITTED, APPROVED, REJECTED, WITHDRAWN, REOPENED, STALE]
     TaskReview:
       type: object
       required: [id, taskId, taskVersion, action, actorId, actorName, jobRoleId, jobRoleName, approvalBasis, selfApproved, comment, createdAt]

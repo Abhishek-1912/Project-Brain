@@ -203,6 +203,20 @@ class RepositoryApiTest extends TeamApiTestBase {
 		assertThat(GITHUB.requests()).isEmpty();
 	}
 
+	@Test
+	void ownersAndAdminsSeeWhichWorkerRunnerIsSetUp() throws Exception {
+		UUID owner = seedProfile();
+		UUID org = seedOrg(owner);
+		UUID member = seedMember(org, "MEMBER");
+
+		mvc.perform(get(ORGS + "/" + org + "/worker-runner").with(as(owner)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.runner").value("docker"))
+			.andExpect(jsonPath("$.configured").value(true))
+			.andExpect(jsonPath("$.githubConfigured").value(true));
+		mvc.perform(get(ORGS + "/" + org + "/worker-runner").with(as(member))).andExpect(status().isForbidden());
+	}
+
 	private ResultActions link(UUID user, UUID org, UUID project, String owner, String name) throws Exception {
 		return mvc.perform(put(repoUrl(org, project)).with(as(user)).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"owner\":\"" + owner + "\",\"name\":\"" + name + "\",\"installationId\":7}"));
