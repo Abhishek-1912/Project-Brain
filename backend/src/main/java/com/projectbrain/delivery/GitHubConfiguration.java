@@ -4,7 +4,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-@EnableConfigurationProperties(GitHubProperties.class)
+@EnableConfigurationProperties({ GitHubProperties.class, WorkerProperties.class })
 class GitHubConfiguration {
 
 }

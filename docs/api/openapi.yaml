@@ -1971,6 +1971,54 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
+  /worker/claim:
+    post:
+      tags: [Workers]
+      operationId: claimWorkerRun
+      summary: A coding worker exchanges its one-time ticket for its run's credentials and brief
+      description: Takes no bearer token. The ticket works once, within two minutes, while the run is queued. Every refusal is the same 401.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkerClaim' }
+      responses:
+        '200':
+          description: The run token, a one-repository GitHub token, the branch, the contract and the caps
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkerClaimResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /worker/runs/{runId}/steps:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      tags: [Workers]
+      operationId: reportWorkerStep
+      summary: Record one step of a coding run (the run's own token only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkerStep' }
+      responses:
+        '204': { description: Saved }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /worker/runs/{runId}/heartbeat:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      tags: [Workers]
+      operationId: workerHeartbeat
+      summary: Tell Project Brain the worker is alive (the run's own token only)
+      responses:
+        '204': { description: Recorded }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2076,6 +2124,57 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    WorkerClaim:
+      type: object
+      required: [runId, ticket]
+      properties:
+        runId: { type: string, format: uuid }
+        ticket: { type: string, maxLength: 200 }
+    WorkerClaimResult:
+      type: object
+      properties:
+        runToken: { type: string, description: The run's MCP token. Shown only here. }
+        githubToken: { type: string, description: Contents write on the run's repository only }
+        githubTokenExpiresAt: { type: string, format: date-time }
+        repo:
+          type: object
+          properties:
+            owner: { type: string }
+            name: { type: string }
+            cloneUrl: { type: string }
+        branch: { type: string }
+        contract:
+          type: object
+          properties:
+            goal: { type: string }
+            acceptanceCriteria: { type: array, items: { type: string } }
+            inputs: { $ref: '#/components/schemas/ContractInputs' }
+        rolePrompt: { type: string }
+        playbook: { type: string }
+        rejectionComments: { type: array, items: { type: string } }
+        caps:
+          type: object
+          properties:
+            timeSeconds: { type: integer }
+            maxSteps: { type: integer }
+            commandSeconds: { type: integer }
+        tokenCap: { type: integer, format: int64 }
+        allowedTools: { type: array, items: { $ref: '#/components/schemas/AgentTool' } }
+        provider: { type: string }
+        model: { type: string }
+    WorkerStep:
+      type: object
+      required: [step, kind, summary, outcome]
+      properties:
+        step: { type: integer, minimum: 1 }
+        kind: { type: string, enum: [MODEL, TOOL, FILE_WRITE, FILE_DELETE, COMMAND, COMMIT, CHECK] }
+        toolName: { type: string, maxLength: 100, nullable: true }
+        summary: { type: string, maxLength: 300, description: 'Written from facts, such as "wrote src/a.ts"' }
+        link: { type: string, maxLength: 500, pattern: '^https://github\.com/', nullable: true }
+        inputTokens: { type: integer, minimum: 0 }
+        outputTokens: { type: integer, minimum: 0 }
+        durationMs: { type: integer, minimum: 0 }
+        outcome: { type: string, enum: [OK, ERROR, DENIED] }
     ProjectRepository:
       type: object
       required: [configured, linked]

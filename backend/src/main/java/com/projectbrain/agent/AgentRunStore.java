@@ -35,7 +35,10 @@ class AgentRunStore implements AgentRunGuard {
 			WHERE r.organization_id = :orgId AND r.run_type = 'AGENT'
 			""";
 
-	private static final Set<String> STEP_KINDS = Set.of("MODEL", "TOOL");
+	private static final Set<String> STEP_KINDS = Set.of("MODEL", "TOOL", "FILE_WRITE", "FILE_DELETE", "COMMAND",
+			"COMMIT", "CHECK");
+
+	private static final String GITHUB = "https://github.com/";
 
 	private static final Set<String> STEP_OUTCOMES = Set.of("OK", "ERROR", "DENIED");
 
@@ -120,8 +123,9 @@ class AgentRunStore implements AgentRunGuard {
 		}
 		jdbc.sql("""
 				INSERT INTO brain.agent_run_steps (id, organization_id, ai_run_id, step, kind, tool_name,
-				    argument_summary, input_tokens, output_tokens, duration_ms, outcome)
-				VALUES (:id, :orgId, :runId, :step, :kind, :toolName, :summary, :input, :output, :duration, :outcome)
+				    argument_summary, input_tokens, output_tokens, duration_ms, outcome, summary, link)
+				VALUES (:id, :orgId, :runId, :step, :kind, :toolName, :argumentSummary, :input, :output, :duration,
+				        :outcome, :summary, :link)
 				ON CONFLICT (organization_id, ai_run_id, step) DO NOTHING
 				""")
 			.param("id", UUID.randomUUID())
@@ -130,7 +134,10 @@ class AgentRunStore implements AgentRunGuard {
 			.param("step", step.step())
 			.param("kind", step.kind())
 			.param("toolName", cut(step.toolName(), 100), Types.VARCHAR)
-			.param("summary", cut(step.argumentSummary(), 300), Types.VARCHAR)
+			.param("argumentSummary", cut(step.argumentSummary(), 300), Types.VARCHAR)
+			.param("summary", cut(step.summary(), 300), Types.VARCHAR)
+			.param("link", step.link() != null && step.link().startsWith(GITHUB) && step.link().length() <= 500
+					? step.link() : null, Types.VARCHAR)
 			.param("input", Math.max(0, step.inputTokens()))
 			.param("output", Math.max(0, step.outputTokens()))
 			.param("duration", Math.max(0, step.durationMs()))
@@ -159,6 +166,19 @@ class AgentRunStore implements AgentRunGuard {
 			.query((row, rowNumber) -> new Totals(row.getInt("input_tokens"), row.getInt("output_tokens")))
 			.single();
 		price(orgId, runId, usage.provider(), usage.model(), totals.input(), totals.output());
+	}
+
+	/** Counts the run's saved steps and notes that its worker is alive. */
+	void touch(UUID orgId, UUID runId) {
+		jdbc.sql("""
+				UPDATE brain.ai_runs SET last_heartbeat_at = now(),
+				    steps_used = (SELECT count(*) FROM brain.agent_run_steps s
+				                  WHERE s.organization_id = :orgId AND s.ai_run_id = :id)
+				WHERE organization_id = :orgId AND id = :id
+				""")
+			.param("orgId", orgId)
+			.param("id", runId)
+			.update();
 	}
 
 	void finish(UUID orgId, UUID runId, String status, String errorCode, String reason) {
@@ -201,6 +221,14 @@ class AgentRunStore implements AgentRunGuard {
 			.single();
 	}
 
+	UUID agentVersionId(UUID orgId, UUID runId) {
+		return jdbc.sql("SELECT agent_version_id FROM brain.ai_runs WHERE organization_id = :orgId AND id = :id")
+			.param("orgId", orgId)
+			.param("id", runId)
+			.query(UUID.class)
+			.single();
+	}
+
 	void insertSubmission(UUID orgId, UUID runId, UUID projectId, UUID taskId, TaskContract contract,
 			JsonNode content, List<SubmissionChecks.CheckResult> checks) {
 		jdbc.sql("""
@@ -233,7 +261,8 @@ class AgentRunStore implements AgentRunGuard {
 
 	Optional<RunView> find(UUID orgId, UUID runId) {
 		List<Step> steps = jdbc.sql("""
-				SELECT step, kind, tool_name, argument_summary, input_tokens, output_tokens, duration_ms, outcome
+				SELECT step, kind, tool_name, argument_summary, input_tokens, output_tokens, duration_ms, outcome,
+				    summary, link
 				FROM brain.agent_run_steps
 				WHERE organization_id = :orgId AND ai_run_id = :runId
 				ORDER BY step
@@ -242,7 +271,7 @@ class AgentRunStore implements AgentRunGuard {
 			.param("runId", runId)
 			.query((row, rowNumber) -> new Step(row.getInt("step"), row.getString("kind"), row.getString("tool_name"),
 					row.getString("argument_summary"), row.getInt("input_tokens"), row.getInt("output_tokens"),
-					row.getInt("duration_ms"), row.getString("outcome")))
+					row.getInt("duration_ms"), row.getString("outcome"), row.getString("summary"), row.getString("link")))
 			.list();
 		Optional<SubmissionView> submission = jdbc.sql("""
 				SELECT output_kind, contract_version, content::text AS content, criteria_report::text AS criteria,

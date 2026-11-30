@@ -34,8 +34,15 @@ public interface AgentAiClient {
 	record Usage(String provider, String model, String promptVersion, int inputTokens, int outputTokens) {
 	}
 
+	/** summary and link are set only by coding workers: a fact-based line such as "wrote src/a.ts" and a GitHub link. */
 	record Step(int step, String kind, String toolName, String argumentSummary, int inputTokens, int outputTokens,
-			int durationMs, String outcome) {
+			int durationMs, String outcome, String summary, String link) {
+
+		public Step(int step, String kind, String toolName, String argumentSummary, int inputTokens, int outputTokens,
+				int durationMs, String outcome) {
+			this(step, kind, toolName, argumentSummary, inputTokens, outputTokens, durationMs, outcome, null, null);
+		}
+
 	}
 
 	/** usage holds the run's totals so far. */

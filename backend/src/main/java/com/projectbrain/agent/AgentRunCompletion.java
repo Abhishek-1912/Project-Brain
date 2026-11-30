@@ -156,6 +156,11 @@ class AgentRunCompletion {
 				Map.of("runId", run.runId().toString(), "tokens", spent.tokens(), "costUsd", spent.costUsd()));
 	}
 
+	/** Ends a run that did not submit, such as a coding run past its caps, and gives its task back. */
+	void endUnfinished(RunRef run, String status, String code, String reason) {
+		end(run, status, code, reason, List.of(), null);
+	}
+
 	void fail(RunRef run, String code, Usage usage) {
 		end(run, "FAILED", code, null, List.of(), usage);
 	}

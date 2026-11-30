@@ -50,7 +50,7 @@ class AgentRunWorker {
 	private static final int TOKEN_MINUTES = 16;
 
 	/** The AI service accepts this many rejection comments; the newest matter most. */
-	private static final int MAX_COMMENTS = 100;
+	static final int MAX_COMMENTS = 100;
 
 	private final OrgTx orgTx;
 
@@ -167,7 +167,7 @@ class AgentRunWorker {
 	 * The smallest of the agent's token limit, what its cost limit buys, and what is left of the monthly budget. The
 	 * cost limit is divided by the dearer price, so the run cannot cost more whatever the mix of tokens.
 	 */
-	private long tokenCap(UUID orgId, AgentVersion version) {
+	long tokenCap(UUID orgId, AgentVersion version) {
 		long cap = Math.min(version.maxTokensPerRun(), spend.tokensLeft(orgId));
 		BigDecimal price = pricing.find(version.provider(), version.model())
 			.map(model -> model.inputUsdPerMillion().max(model.outputUsdPerMillion()))

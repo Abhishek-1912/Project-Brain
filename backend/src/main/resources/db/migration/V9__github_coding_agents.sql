@@ -58,6 +58,26 @@ CREATE TABLE brain.worker_tickets (
         REFERENCES brain.ai_runs (organization_id, id)
 );
 
+-- A worker has no session, so it redeems its ticket through this function. It works once, before expiry, while the
+-- run is still queued.
+-- RETURNING also checks the updated row against this, so it covers recent tickets, used or not. Only hashes are stored.
+CREATE POLICY worker_tickets_redeem_select ON brain.worker_tickets FOR SELECT TO brain_migrator
+    USING (expires_at > now() - interval '10 minutes');
+CREATE POLICY worker_tickets_redeem_update ON brain.worker_tickets FOR UPDATE TO brain_migrator
+    USING (used_at IS NULL) WITH CHECK (used_at IS NOT NULL);
+
+CREATE FUNCTION brain.redeem_worker_ticket(presented bytea)
+    RETURNS TABLE (org_id uuid, run_id uuid, requested_by uuid)
+    LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
+    UPDATE brain.worker_tickets t SET used_at = now()
+    FROM brain.ai_runs r
+    WHERE t.ticket_hash = presented AND t.used_at IS NULL AND t.expires_at > now()
+      AND r.organization_id = t.organization_id AND r.id = t.ai_run_id AND r.status = 'QUEUED'
+    RETURNING t.organization_id, t.ai_run_id, r.requested_by
+$$;
+REVOKE ALL ON FUNCTION brain.redeem_worker_ticket(bytea) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION brain.redeem_worker_ticket(bytea) TO brain_app;
+
 ALTER TABLE brain.ai_runs ADD COLUMN worker_handle text CHECK (char_length(worker_handle) <= 200);
 ALTER TABLE brain.ai_runs ADD COLUMN last_heartbeat_at timestamptz;
 ALTER TABLE brain.ai_runs ADD COLUMN worker_seconds integer NOT NULL DEFAULT 0 CHECK (worker_seconds >= 0);
