@@ -1,15 +1,15 @@
 # Project Status
 
-Branch: phase-6-agent-orchestration
+Branch: main
 Phase 1: Complete
 Phase 1.5: Complete and merged into `main` through PR #2
 Phase 2: Working model complete for dummy data only, and merged into `main` through PR #4
 Phase 3: Working model complete for dummy data only, and merged into `main` through PR #6
 Phase 4: Working model complete for dummy data only, and merged into `main` through PR #8. The browser check has not been done yet.
 Phase 5: Working model complete for dummy data only, and merged into `main` through PR #10. The browser and Claude Code checks have not been done yet.
-Phase 6: Working model built for dummy data only on branch `phase-6-agent-orchestration`, not merged. The final review is done. Applying `V8` to Supabase and the browser check have not been done.
-Finished: Phase 1 Tasks 0 through 14, Phase 1.5 Tasks 1 through 12, Phase 2 Tasks 1 through 10, Phase 3 Tasks 1 through 8, Phase 4 Tasks 1 through 9, Phase 5 Tasks 1 through 7, Phase 6 Tasks 1 through 13
-Current task: Fresh browser test of the whole app, Phase 1 to Phase 6
+Phase 6: Working model complete for dummy data only, and merged into `main` through PR #12. The browser test was started, then paused by the developer, to be run fresh for the whole app after all phases are built. No browser step is recorded as passed.
+Finished: Phase 1 Tasks 0 through 14, Phase 1.5 Tasks 1 through 12, Phase 2 Tasks 1 through 10, Phase 3 Tasks 1 through 8, Phase 4 Tasks 1 through 9, Phase 5 Tasks 1 through 7, Phase 6 Tasks 1 through 14
+Current task: Plan Phase 7
 Blockers: none
 Phase 1 acceptance: On 2026-11-23, 135 backend tests, 83 frontend tests and the production build passed. The developer confirmed the browser flow against Supabase and the running backend.
 Phase 1.5 acceptance: On 2026-11-23, 236 backend tests, 134 frontend tests, the production build and lint passed. A fresh review found no Critical issues, and its Important findings were fixed. The developer confirmed the two-user browser flow against Supabase and the running backend.
@@ -18,9 +18,9 @@ Phase 3 acceptance: On 2026-11-24, the developer confirmed the architecture brow
 Phase 4 acceptance: On 2026-11-26, 107 AI service tests, 458 backend tests, 191 frontend tests, the production build and lint passed. The developer enabled pgvector on Supabase, `V6` was applied, and the real embedding route returned 384-dimension vectors. The browser check, Part 5 of `docs/testing/browser-acceptance.md`, has not been done yet. A fresh review then found two Critical and three Important issues. Both Critical issues and two Important ones were fixed, and the HNSW recall issue is deferred as a known gap. After the fixes, 107 AI service tests, 463 backend tests and 191 frontend tests passed.
 Phase 5 acceptance: On 2026-11-26, 107 AI service tests, 498 backend tests, 197 frontend tests, the production build and lint passed. `V7` was applied to Supabase, and `/mcp` refuses requests without a personal access token. The browser and Claude Code checks, Part 6 of `docs/testing/browser-acceptance.md`, have not been done yet. A fresh review then found one Critical and one Important issue, both fixed with tests: tasks created through MCP are now audited, and a removed member's tokens stay dead after they rejoin. After the fixes, 107 AI service tests, 499 backend tests and 197 frontend tests passed.
 Phase 6 acceptance: On 2026-11-29, 202 AI service tests, 604 backend tests, 241 frontend tests, the production build and lint passed. The tests use fake model replies. One-off checks showed the real Python agent client works against the real `/mcp`, and the real backend client against the real AI service without provider keys. No agent has run with a real model. The browser check, Part 7 of `docs/testing/browser-acceptance.md`, has not been done yet.
-Phase 6 review: On 2026-11-30 a fresh review of the whole branch found no Critical issues and one Important issue (an agent whose model had been removed from the list could run with no cost limit), fixed with a test. 605 backend tests then passed. Eight minor findings are deferred.
+Phase 6 review: On 2026-11-30 a fresh review of the whole branch found no Critical issues and one Important issue (an agent whose model had been removed from the list could run with no cost limit), fixed with a test. Eight minor findings are deferred. Download as ZIP for draft files was added afterwards. On the same day, before the merge, 202 AI service tests, 605 backend tests, 272 frontend tests, the production build and lint passed.
 AI provider: `AI_PROVIDER` chooses `groq` or `gemini` (default). Local development currently uses Groq's free tier.
-Database: Migrations through `V7` and pgvector 0.8.2 are applied to Supabase, and `V7` is included in `main`. `V8` (Phase 6) is not applied yet.
+Database: Migrations through `V7` and pgvector 0.8.2 are applied to Supabase. `V8` (Phase 6) was applied when the Phase 6 backend started against Supabase on 2026-11-30; this is taken from the backend starting successfully, not read from `brain.flyway_schema_history`. Do not edit `V8`; later changes go in a new migration.
 MCP: The backend serves MCP at `/mcp` for personal access tokens created on the Access tokens page, and for short-lived read-only agent run tokens.
 Agents: A person runs a role-based agent on a task with a contract. LangGraph runs in the AI service and reads only through `/mcp`. Submissions go through the normal review.
 Embeddings: The AI service uses local `BAAI/bge-small-en-v1.5` through `fastembed`. Start it with `FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed`, or it downloads the model again into a temporary folder.
@@ -61,7 +61,8 @@ Decisions: `docs/decisions/0001-auth-and-tenant-isolation.md`, `docs/decisions/0
 - Story and clarification citations link to the project's requirements list, not to the exact item.
 - Test database pools are limited to 6 connections each, because cached Spring test contexts otherwise exhaust PostgreSQL's connection limit.
 - Architecture output is a design document only. It does not generate code, migrations, or diagrams, and is not checked against real code.
-- Phase 6 has not been checked in a browser or with a real model. Its screens have only automated tests.
+- Phase 6 is not checked in a browser: the test was paused. No agent run with a real model is recorded. Its steps are in Part 7 of `docs/testing/browser-acceptance.md`.
+- Download as ZIP gives untested draft files. Read them before running anything.
 - Agent runs, the run queue and run recovery assume one backend instance, like the MCP rate limit.
 - A running agent cannot be cancelled. The 15 minute time limit ends it.
 - A saved agent version is live at once. The benchmark gate and grouping rejections into proposed lessons are deferred.
