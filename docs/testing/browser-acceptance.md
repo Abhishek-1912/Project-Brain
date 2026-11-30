@@ -1,15 +1,15 @@
 # Browser Acceptance Test
 
-Use this checklist to test the whole app from the beginning, Phase 1 to Phase 6, in a real browser and in Claude Code. Run it top to bottom on a clean start. It uses made-up data only.
+Use this checklist to test the whole app from the beginning, Phase 1 to Phase 7, in a real browser and in Claude Code. Run it top to bottom on a clean start. It uses made-up data only.
 
 ## Before you start
 
-Until Phase 6 is merged, run everything from the branch folder, `.superpowers/worktrees/phase-6`.
+Until Phase 7 is merged, run everything from the branch folder, `.superpowers/worktrees/phase-7`.
 
 - The branch folder has no settings file. Copy your root `.env` into it. Git ignores it there too. Never commit it or paste its values anywhere.
 
 ```bash
-cp .env .superpowers/worktrees/phase-6/.env
+cp .env .superpowers/worktrees/phase-7/.env
 ```
 
 - The `.env` has the AI settings.
@@ -17,7 +17,8 @@ cp .env .superpowers/worktrees/phase-6/.env
   - Gemini: `AI_PROVIDER=gemini` (or unset) and `GEMINI_API_KEY`.
   - Both need `AI_SERVICE_TOKEN`.
 - Supabase has pgvector enabled (`backend/db/bootstrap/enable_vector.sql`).
-- Starting the backend from this folder applies the Phase 6 database change (`V8`) to Supabase. It cannot be edited afterwards, so start it only when the branch's review is finished.
+- Starting the backend from this folder applies the Phase 7 database change (`V9`) to Supabase. It cannot be edited afterwards, so start it only when the branch's review is finished.
+- For Part 8: the GitHub App is set up (`docs/setup/github-app.md`), a made-up private test repository with one commit exists, local workers are ready (`docs/setup/local-worker.md`), and `JIRA_TOKEN_KEY` is set with a Jira test site and account (`docs/setup/jira.md`). Use a throwaway Jira project with two made-up tickets.
 - Three services are running, each from the branch folder:
   - Backend on port 8080, started with the `local` profile (in `backend`: `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`).
   - AI service on `127.0.0.1:8090`, started with only its own settings and `FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed`, using `ai-service/.venv` in this folder.
@@ -163,17 +164,43 @@ Sign in as the **Owner**. Use Groq's free tier and dummy data. The project needs
 | 82 | Sign in as the **Member** and open the organization menu, then a task with a contract. | **Agent activity** is there, **Agents** and **Usage** are not. The Member can edit the contract and press **Run agent**. |
 | 83 | Sign in as the **Viewer** and open the same task and **Agent activity**. | The contract and agent results are readable. There is no **Edit contract**, **Draft contract** or **Run agent**. **Agents** and **Usage** are not in the menu. |
 
-## Part 8: Records
+## Part 8: GitHub, coding agents and Jira (Phase 7)
+
+Use the made-up test repository and Jira project only. A free model is slow and may stop on its limits; if a run ends with **Limit reached**, note it and run it again.
 
 | Step | Do this | Expect |
 |---|---|---|
-| 84 | As the Owner, open the **Audit log**. | Entries for the organization, invites, job roles, projects, tasks and reviews, the upload, AI runs, story decisions, task conversion, architecture edit, rejection and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, the MCP task marked as coming from MCP, agent versions, contracts saved, agent runs started and ended, tasks submitted and budget changes. No document, story, note, question, answer, prompt, contract, submission or token text appears in them. |
+| 84 | As the Owner, open the project, then **Code and Jira**. | The GitHub section shows **Install the Project Brain GitHub app** and a form. The Jira section says Jira is not connected. |
+| 85 | Enter the test repository's owner, name and installation id, and link it. Then press **Re-check**. | The repository and its default branch show. Linking a public repository, or one the app is not installed on, is refused with a plain message. |
+| 86 | As the Member, open the same page. | The repository is shown, with no form, **Re-check** or **Unlink**. |
+| 87 | As the Owner, open **Agents**, edit the Backend agent, and look at **Can also produce**. | **Code change (pull request)** is ticked. |
+| 88 | Make a task for the Backend role, open **Edit contract**, and choose **Code change (pull request)** with one small criterion, for example "Add a README section that says hello". | Code change can be chosen now that a repository is linked. In a project without one, it is greyed out with a note. |
+| 89 | Press **Run agent** with the Backend agent. Open the repository on GitHub. | Within seconds a branch `pb/<task id>-<title>` with a "Start: …" commit and a **draft** pull request appear. The task shows the **Pull request** card marked **Draft**. |
+| 90 | Watch the task and **Agent activity** while it runs. | Steps appear one by one, such as "wrote README.md", "committed …" with a link to the commit, and "ran test: …". Agent activity shows the latest step and a **Pull request** link. Commits appear on GitHub as they are made. |
+| 91 | Start a run on a second Code change task while the first runs. | It is refused: "A coding agent is already running. Try again when it finishes." |
+| 92 | When the run ends, read the result. | The task is **In review** and the pull request is ready for review. The result shows test results (failed ones first), the criteria, the summary, the changed files and **Review on GitHub**. |
+| 93 | As the Member, reject it with a comment. Then, as the Owner, run the agent again. | The comment appears on the pull request, which goes back to draft. The new run works on the **same** pull request and its result responds to the comment. |
+| 94 | Before approving, push a small commit to the pull request's branch on GitHub. Then, as the Member, approve. | Approval is refused: the pull request changed. After reloading, approving works and the task shows **Approved, waiting for merge**. On GitHub the commit shows the **project-brain/approval** check as passed. |
+| 95 | Merge the pull request on GitHub. Wait up to two minutes. | The task becomes **Done** and the card shows **Merged**. |
+| 96 | Start a coding run on another task and press **Stop agent** while it works. Sign in as the Viewer and open the task. | The run ends as stopped, its commits stay on the branch, and the task goes back. The Viewer sees the steps and the card but no **Stop agent**. |
+| 97 | As the Owner, open **Integrations**. Connect the test Jira site with its account email and API token. | It shows "Connected to … as …". The token box is empty again. The Admin sees the status but no form. |
+| 98 | Open the project's **Code and Jira**, link the Jira project key, and press **Import from Jira** twice. | First "Imported 2, skipped 0", then "Imported 0, skipped 2". The tickets are Backlog tasks with no job role or contract. |
+| 99 | Give one imported task the Backend role and a Code change contract, run it, approve it and merge it on GitHub. | The ticket in Jira gets a "Pull request #…" link, then moves to Done. If the Jira workflow has no Done step, a comment is added and the task shows a warning with **Retry Jira**. |
+| 99a | As the Owner, open **Usage**. | The coding runs show tokens, cost and **Worker time**. |
+
+## Part 9: Records
+
+| Step | Do this | Expect |
+|---|---|---|
+| 100 | As the Owner, open the **Audit log**. | Entries for the organization, invites, job roles, projects, tasks and reviews, the upload, AI runs, story decisions, task conversion, architecture edit, rejection and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, the MCP task marked as coming from MCP, agent versions, contracts saved, agent runs started and ended, tasks submitted, budget changes, the repository linked, the pull request opened, the run stopped, the approval and merge (marked as coming from GitHub), the Jira connection, the Jira project linked and the import. No document, story, note, question, answer, prompt, contract, submission, token, ticket or GitHub key appears in them. |
 
 ## If something goes wrong
 
 - **"Approve at least one user story before generating the architecture":** approve a story in this project's **Requirements**, then try again.
 - **Approve button missing:** another person may hold the required job role, or self-approval may be off in the organization settings.
 - **An agent run fails or waits:** read the reason on the task. Groq's free tier may refuse large requests; setting `AGENT_MAX_OUTPUT_TOKENS` lower for the AI service can help.
+- **A coding run fails to start:** read the reason. The worker network may be missing (`docs/setup/local-worker.md`), Docker may not be running, or the repository may need **Re-check**.
+- **A merged pull request does not make the task Done:** wait two minutes; the backend asks GitHub every two minutes.
 - **Rate limit or timeout:** wait a minute, then click **Try again**. Finished architecture steps are reused.
 - **AI service unavailable:** check that the AI service is running on port 8090 and that `AI_SERVICE_TOKEN` matches for both services.
 - **Claude Code can't connect:** check that the backend is running on port 8080, the token is active and not expired, and the command uses the `/mcp` address.

@@ -4,6 +4,7 @@ Status: Accepted for dummy data only
 Date: 2026-11-29
 Builds on: ADR 0001 to ADR 0005, `docs/superpowers/specs/2026-11-26-phase-6-agent-orchestration-design.md`
 Updates: ADR 0003 (the AI service may now call tools, in the one way described here)
+Updated by: ADR 0007 (coding agents change files in isolated workers)
 
 ## Context
 

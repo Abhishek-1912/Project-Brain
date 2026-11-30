@@ -1,6 +1,6 @@
 # Project Status
 
-Branch: main
+Branch: phase-7-github-coding-agents
 Phase 1: Complete
 Phase 1.5: Complete and merged into `main` through PR #2
 Phase 2: Working model complete for dummy data only, and merged into `main` through PR #4
@@ -8,8 +8,9 @@ Phase 3: Working model complete for dummy data only, and merged into `main` thro
 Phase 4: Working model complete for dummy data only, and merged into `main` through PR #8. The browser check has not been done yet.
 Phase 5: Working model complete for dummy data only, and merged into `main` through PR #10. The browser and Claude Code checks have not been done yet.
 Phase 6: Working model complete for dummy data only, and merged into `main` through PR #12. The browser test was started, then paused by the developer, to be run fresh for the whole app after all phases are built. No browser step is recorded as passed.
-Finished: Phase 1 Tasks 0 through 14, Phase 1.5 Tasks 1 through 12, Phase 2 Tasks 1 through 10, Phase 3 Tasks 1 through 8, Phase 4 Tasks 1 through 9, Phase 5 Tasks 1 through 7, Phase 6 Tasks 1 through 14
-Current task: Plan Phase 7
+Phase 7: Working model built for dummy data only on branch `phase-7-github-coding-agents`, not merged and not pushed. A fresh review of the whole branch found one Critical and five Important issues, all fixed with tests; seven minor findings are deferred. Applying `V9` to Supabase, the one real end-to-end coding run and the browser check have not been done.
+Finished: Phase 1 Tasks 0 through 14, Phase 1.5 Tasks 1 through 12, Phase 2 Tasks 1 through 10, Phase 3 Tasks 1 through 8, Phase 4 Tasks 1 through 9, Phase 5 Tasks 1 through 7, Phase 6 Tasks 1 through 14, Phase 7 Tasks 1 through 15
+Current task: Phase 7 Task 16 (records, final review, real end-to-end run)
 Blockers: none
 Phase 1 acceptance: On 2026-11-23, 135 backend tests, 83 frontend tests and the production build passed. The developer confirmed the browser flow against Supabase and the running backend.
 Phase 1.5 acceptance: On 2026-11-23, 236 backend tests, 134 frontend tests, the production build and lint passed. A fresh review found no Critical issues, and its Important findings were fixed. The developer confirmed the two-user browser flow against Supabase and the running backend.
@@ -19,12 +20,15 @@ Phase 4 acceptance: On 2026-11-26, 107 AI service tests, 458 backend tests, 191 
 Phase 5 acceptance: On 2026-11-26, 107 AI service tests, 498 backend tests, 197 frontend tests, the production build and lint passed. `V7` was applied to Supabase, and `/mcp` refuses requests without a personal access token. The browser and Claude Code checks, Part 6 of `docs/testing/browser-acceptance.md`, have not been done yet. A fresh review then found one Critical and one Important issue, both fixed with tests: tasks created through MCP are now audited, and a removed member's tokens stay dead after they rejoin. After the fixes, 107 AI service tests, 499 backend tests and 197 frontend tests passed.
 Phase 6 acceptance: On 2026-11-29, 202 AI service tests, 604 backend tests, 241 frontend tests, the production build and lint passed. The tests use fake model replies. One-off checks showed the real Python agent client works against the real `/mcp`, and the real backend client against the real AI service without provider keys. No agent has run with a real model. The browser check, Part 7 of `docs/testing/browser-acceptance.md`, has not been done yet.
 Phase 6 review: On 2026-11-30 a fresh review of the whole branch found no Critical issues and one Important issue (an agent whose model had been removed from the list could run with no cost limit), fixed with a test. Eight minor findings are deferred. Download as ZIP for draft files was added afterwards. On the same day, before the merge, 202 AI service tests, 605 backend tests, 272 frontend tests, the production build and lint passed.
+Phase 7 acceptance: On 2026-11-30, after the review fixes, 209 AI service tests, 51 worker tests, 723 backend tests, 292 frontend tests, the production build and lint passed. Tests use a fake GitHub, a fake Jira and fake model replies. The real Docker runner was checked once with the worker limits, and the worker image builds and runs read-only as a non-root user (1.46 GB on disk, about 57 MB of memory at idle). No coding agent has run against a real GitHub repository or a real model yet. The browser check, Part 8 of `docs/testing/browser-acceptance.md`, has not been done.
 AI provider: `AI_PROVIDER` chooses `groq` or `gemini` (default). Local development currently uses Groq's free tier.
-Database: Migrations through `V7` and pgvector 0.8.2 are applied to Supabase. `V8` (Phase 6) was applied when the Phase 6 backend started against Supabase on 2026-11-30; this is taken from the backend starting successfully, not read from `brain.flyway_schema_history`. Do not edit `V8`; later changes go in a new migration.
+Database: Migrations through `V7` and pgvector 0.8.2 are applied to Supabase. `V8` (Phase 6) was applied when the Phase 6 backend started against Supabase on 2026-11-30; this is taken from the backend starting successfully, not read from `brain.flyway_schema_history`. Do not edit `V8`. `V9` (Phase 7) is not applied yet; it is applied when the Phase 7 backend first starts against Supabase.
 MCP: The backend serves MCP at `/mcp` for personal access tokens created on the Access tokens page, and for short-lived read-only agent run tokens.
-Agents: A person runs a role-based agent on a task with a contract. LangGraph runs in the AI service and reads only through `/mcp`. Submissions go through the normal review.
+Agents: A person runs a role-based agent on a task with a contract. LangGraph runs in the AI service and reads only through `/mcp`. Submissions go through the normal review. A Code change task runs in an isolated worker (local Docker or GitHub Actions) that commits to a branch of the project's linked GitHub repository and opens a pull request; a person approves it at a commit in Project Brain and merges it on GitHub, and the task becomes Done at merge.
+GitHub: One Project Brain GitHub App, installed per repository, with short-lived tokens per repository. Set up with `docs/setup/github-app.md`; workers with `docs/setup/local-worker.md`.
+Jira: The Owner connects Jira Cloud with an encrypted API token; tickets import as Backlog tasks and hear about the pull request and Done. Set up with `docs/setup/jira.md`.
 Embeddings: The AI service uses local `BAAI/bge-small-en-v1.5` through `fastembed`. Start it with `FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed`, or it downloads the model again into a temporary folder.
-Decisions: `docs/decisions/0001-auth-and-tenant-isolation.md`, `docs/decisions/0002-team-and-approval-model.md`, `docs/decisions/0003-ai-service-boundary.md`, `docs/decisions/0004-knowledge-engine.md`, `docs/decisions/0005-universal-mcp.md` and `docs/decisions/0006-agent-orchestration.md`.
+Decisions: `docs/decisions/0001-auth-and-tenant-isolation.md`, `docs/decisions/0002-team-and-approval-model.md`, `docs/decisions/0003-ai-service-boundary.md`, `docs/decisions/0004-knowledge-engine.md`, `docs/decisions/0005-universal-mcp.md`, `docs/decisions/0006-agent-orchestration.md` and `docs/decisions/0007-github-workers-jira.md`.
 
 ## Known gaps
 
@@ -73,7 +77,21 @@ Decisions: `docs/decisions/0001-auth-and-tenant-isolation.md`, `docs/decisions/0
 - Tasks created before Phase 6 have no contract until someone adds or drafts one.
 - Changing a task's job role during a run is allowed, and the new role then approves.
 - The backend refuses submissions over 300 KB.
-- Agents write text only. No code is run, and nothing reaches a repository (Phase 7).
+- Phase 7 has not run against real GitHub, a real model or real Jira; only fakes. Its browser steps are Part 8 of `docs/testing/browser-acceptance.md`.
+- A GitHub installation token with contents write can push to any branch of its one repository. Each worker gets its own token, revoked when its run ends. The worker pushes only its own branch, restores git's settings and removes hooks before every git call, and stops every process a command leaves behind; branch protection on the default branch (requiring `project-brain/approval`) is the backstop.
+- A GitHub App installation belongs to the first organization that links it. An organization could still claim another one's installation by entering its number first; proper proof of ownership (signing in with GitHub) is planned for Phase 10, agreed with the developer on 2026-11-30.
+- Local Docker does not cap a worker's disk space. Memory, CPU and processes are capped.
+- The allowlist proxy for local workers is described in `docs/setup/local-worker.md` but not shipped as a ready container.
+- The GitHub Actions runner needs a backend address GitHub can reach, so on a laptop it works only through a tunnel. It is tested with a fake GitHub only.
+- The worker's MCP project lookups (`SyncToolbox`) have no automated test; the coder still works with files alone if they fail.
+- The watchdog, the merge watcher and worker slots assume one backend instance, like the other background jobs. Only one coding run runs at a time by default.
+- A merge or close is noticed within about two minutes, because GitHub cannot call a laptop. Audit records of those changes name the person who started the task's newest agent run, marked as coming from GitHub.
+- "Draft" and "Ready for review" on the pull request card are worked out from the task, because GitHub's draft flag is not stored.
+- Jira updates run when the event happens, with a 15 second limit per call, so a slow Jira can delay the merge watcher or a run's start.
+- Free models are weak at coding; realistic tasks are small. No paid model is on the model list.
+- There is no Create repo button and no Claude Code coder yet.
+- The worker image is 1.46 GB on disk, above the 900 MB the plan aimed for.
+- Seven minor Phase 7 review findings are deferred: a pull request is marked ready before the submission is saved, so a failed save leaves it ready; parallel model calls could each pass the cap check (the worker calls one at a time); the Approve button does not show or wait for the commit it approves; Stop answers "only a running coding agent" during the seconds a run is starting; the two-minute ticket may be short for a cold GitHub Actions start; a GitHub outage during Run reads as "cannot reach the linked repository"; and the disk limit is not enforced.
 - Analysis, stories, architecture and Ask use the model set on the AI service. One that is not on the backend's model list is recorded as costing $0.
 - Eight minor Phase 6 review findings are deferred: a manual status change can slip in while a run starts; startup recovery could fail a run started in the first moment after boot; tokens of a model call cut off by the time limit are not recorded; one reply can pass the token cap slightly; the backend prices a run from the model the AI service reports; a refused tool name chosen by a model can show on Agent activity; the Run dialog shows the agent's limits even when the monthly budget leaves less; and the free model prices were not checked on the providers' pricing pages.
 
