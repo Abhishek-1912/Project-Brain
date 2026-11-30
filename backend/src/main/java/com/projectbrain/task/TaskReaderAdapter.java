@@ -1,7 +1,11 @@
 package com.projectbrain.task;
 
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.organization.api.Permission;
@@ -9,6 +13,7 @@ import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.UnprocessableException;
 import com.projectbrain.task.api.TaskReader;
 import com.projectbrain.team.api.JobRoleLookup;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -20,7 +25,10 @@ class TaskReaderAdapter implements TaskReader {
 
 	private final JobRoleLookup jobRoles;
 
-	TaskReaderAdapter(TaskService tasks, OrgTx orgTx, JobRoleLookup jobRoles) {
+	private final JdbcClient jdbc;
+
+	TaskReaderAdapter(TaskService tasks, OrgTx orgTx, JobRoleLookup jobRoles, JdbcClient jdbc) {
+		this.jdbc = jdbc;
 		this.tasks = tasks;
 		this.orgTx = orgTx;
 		this.jobRoles = jobRoles;
@@ -29,6 +37,23 @@ class TaskReaderAdapter implements TaskReader {
 	@Override
 	public List<String> activeJobRoles(UUID orgId) {
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> jobRoles.activeNames(orgId));
+	}
+
+	@Override
+	public Map<UUID, TaskHeading> headings(UUID orgId, Collection<UUID> taskIds) {
+		if (taskIds.isEmpty()) {
+			return Map.of();
+		}
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> jdbc.sql("""
+				SELECT id, title, status FROM brain.tasks WHERE organization_id = :orgId AND id IN (:ids)
+				""")
+			.param("orgId", orgId)
+			.param("ids", new HashSet<>(taskIds))
+			.query((row, rowNumber) -> Map.entry(row.getObject("id", UUID.class),
+					new TaskHeading(row.getString("title"), row.getString("status"))))
+			.list()
+			.stream()
+			.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
 	}
 
 	@Override

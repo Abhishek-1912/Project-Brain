@@ -1,7 +1,7 @@
 import re
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 from pydantic.alias_generators import to_camel
 
 from .config import MAX_TEXT_CHARACTERS
@@ -232,3 +232,75 @@ class ArchitectureDataModelRequest(ArchitectureOverviewRequest):
 
 class ArchitectureApiDesignRequest(ArchitectureDataModelRequest):
     data_model: ArchitectureDataModel
+
+
+OutputKind = Literal[
+    "PLAN", "DRAFT_CODE", "TEST_CASES", "DESIGN_NOTES", "RELEASE_STEPS", "TASK_BREAKDOWN", "DOCUMENT"
+]
+ContractCriterion = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+ContractSearch = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class ContractTask(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=10_000)
+
+
+class ContractStory(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    acceptance_criteria: list[Annotated[str, Field(max_length=1000)]] = Field(max_length=20)
+
+
+class ContractDraftRequest(ApiModel):
+    provider: str = Field(min_length=1, max_length=60)
+    model: str = Field(min_length=1, max_length=200)
+    task: ContractTask
+    job_role: str = Field(min_length=1, max_length=60)
+    output_kinds: list[OutputKind] = Field(min_length=1, max_length=7)
+    stories: list[ContractStory] = Field(default_factory=list, max_length=20)
+
+
+class ContractDraft(ApiModel):
+    goal: str = Field(min_length=1, max_length=2000)
+    acceptance_criteria: list[ContractCriterion] = Field(min_length=1, max_length=20)
+    # Narrowed to the request's kinds when the draft is generated.
+    output_kind: str
+    searches: list[ContractSearch] = Field(default_factory=list, max_length=5)
+
+
+AgentCriterion = Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+Id = Annotated[str, StringConstraints(min_length=1, max_length=60)]
+
+
+class AgentInputs(ApiModel):
+    story_ids: list[Id] = Field(default_factory=list, max_length=20)
+    architecture_sections: list[Literal["overview", "data-model", "api-design"]] = Field(
+        default_factory=list, max_length=10
+    )
+    note_ids: list[Id] = Field(default_factory=list, max_length=20)
+    searches: list[ContractSearch] = Field(default_factory=list, max_length=5)
+
+
+class AgentContract(ApiModel):
+    goal: str = Field(min_length=1, max_length=2000)
+    acceptance_criteria: list[AgentCriterion] = Field(min_length=1, max_length=20)
+    inputs: AgentInputs = Field(default_factory=AgentInputs)
+
+
+class AgentRunRequest(ApiModel):
+    run_id: Id
+    project_id: Id
+    provider: str = Field(min_length=1, max_length=60)
+    model: str = Field(min_length=1, max_length=200)
+    role_prompt: str = Field(min_length=1, max_length=20_000)
+    playbook: str = Field(default="", max_length=50_000)
+    allowed_tools: list[Id] = Field(max_length=20)
+    output_kind: OutputKind
+    contract: AgentContract
+    rejection_comments: list[Annotated[str, Field(max_length=2000)]] = Field(default_factory=list, max_length=100)
+    token_cap: int = Field(ge=0)
+    step_cap: int = Field(ge=1, le=50)
+    time_cap_seconds: int = Field(ge=1, le=3600)
+    mcp_url: str = Field(min_length=1, max_length=500, pattern=r"^https?://")
+    # Never printed, logged or returned.
+    mcp_token: SecretStr = Field(min_length=1, max_length=200)

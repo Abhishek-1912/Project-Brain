@@ -177,6 +177,7 @@ class StoryReviewService {
 						json.readTree(row.getString("criteria")), row.getString("priority"),
 						row.getObject("job_role_id", UUID.class)))
 				.list();
+			UUID architecture = approvedArchitecture(orgId, document.projectId());
 			List<CreatedTask> created = new ArrayList<>();
 			for (ApprovedStory story : approved) {
 				requireActiveRole(orgId, story);
@@ -186,7 +187,7 @@ class StoryReviewService {
 							"\"" + story.title() + "\" is too long to become a task. Shorten it and approve it again.");
 				}
 				UUID taskId = taskCreator.createFromStory(orgId, document.projectId(), story.id(), story.title(),
-						description, story.priority(), story.jobRoleId());
+						description, story.priority(), story.jobRoleId(), strings(story.criteria()), architecture);
 				jdbc.sql("""
 						UPDATE brain.story_drafts
 						SET status = 'CONVERTED', task_id = :taskId, updated_at = now(), version = version + 1
@@ -201,6 +202,25 @@ class StoryReviewService {
 			}
 			return new CreateTasksResult(created);
 		});
+	}
+
+	/** Null when the project has no approved architecture. */
+	private UUID approvedArchitecture(UUID orgId, UUID projectId) {
+		return jdbc.sql("""
+				SELECT id FROM brain.architecture_versions
+				WHERE organization_id = :orgId AND project_id = :projectId AND status = 'APPROVED'
+				""")
+			.param("orgId", orgId)
+			.param("projectId", projectId)
+			.query(UUID.class)
+			.optional()
+			.orElse(null);
+	}
+
+	private static List<String> strings(JsonNode array) {
+		List<String> values = new ArrayList<>();
+		array.forEach(item -> values.add(item.asString()));
+		return values;
 	}
 
 	private void requireActiveRole(UUID orgId, ApprovedStory story) {

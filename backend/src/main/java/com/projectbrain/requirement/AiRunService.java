@@ -3,6 +3,7 @@ package com.projectbrain.requirement;
 import java.util.Map;
 import java.util.UUID;
 
+import com.projectbrain.agent.api.SpendGuard;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.organization.api.OrgTx;
@@ -44,9 +45,13 @@ class AiRunService {
 
 	private final JobRoleLookup jobRoles;
 
+	private final SpendGuard spend;
+
 	AiRunService(OrgTx orgTx, JdbcClient jdbc, AiRunStore store, AiRunWorker worker, ProjectLookup projects,
 			CurrentUserProvider currentUser, AuditLog auditLog, AnalysisService analyses,
-			ArchitectureInputService architectureInputs, ArchitectureVersionStore versions, JobRoleLookup jobRoles) {
+			ArchitectureInputService architectureInputs, ArchitectureVersionStore versions, JobRoleLookup jobRoles,
+			SpendGuard spend) {
+		this.spend = spend;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.store = store;
@@ -72,6 +77,7 @@ class AiRunService {
 			if (projects.requireStatus(orgId, projectId) == ProjectStatus.ARCHIVED) {
 				throw new ConflictException("The project is archived.");
 			}
+			spend.requireAvailable(orgId);
 			ArchitectureInput input = architectureInputs.load(orgId, projectId);
 			if (!store.insertArchitecture(runId, orgId, projectId, actor, input.fingerprint())) {
 				throw new ConflictException("An architecture is already being generated for this project.");
@@ -100,6 +106,7 @@ class AiRunService {
 			if (projects.requireStatus(orgId, project) == ProjectStatus.ARCHIVED) {
 				throw new ConflictException("The project is archived.");
 			}
+			spend.requireAvailable(orgId);
 			if ("STORIES".equals(runType)) {
 				analyses.storyBasis(orgId, documentId);
 			}

@@ -3,6 +3,7 @@
 Status: Accepted for dummy data only
 Date: 2026-11-23
 Builds on: ADR 0001, ADR 0002, `docs/superpowers/specs/2026-11-23-phase-2-requirement-intelligence-design.md`
+Updated by ADR 0006
 
 ## Context
 

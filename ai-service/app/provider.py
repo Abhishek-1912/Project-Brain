@@ -1,5 +1,5 @@
-from dataclasses import dataclass
-from typing import Any, Protocol
+from dataclasses import dataclass, field
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
 
@@ -34,7 +34,41 @@ class ProviderResult:
     output_tokens: int
 
 
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ChatMessage:
+    role: Literal["system", "user", "assistant", "tool"]
+    content: str
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    tool_call_id: str | None = None
+    # The provider's own form of a reply, sent back unchanged on the next turn. Only that provider reads it.
+    provider_data: Any = field(default=None, repr=False, compare=False)
+
+
+@dataclass(frozen=True)
+class ChatResult:
+    message: ChatMessage
+    model: str
+    input_tokens: int
+    output_tokens: int
+
+
 class AiProvider(Protocol):
     name: str
 
     def generate_json(self, system: str, document: str, schema: type[BaseModel]) -> ProviderResult: ...
+
+    def chat(self, messages: list[ChatMessage], tools: list[ToolSpec], max_output_tokens: int) -> ChatResult: ...

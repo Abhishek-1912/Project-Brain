@@ -76,14 +76,22 @@ public class OrgTx {
 	}
 
 	/**
-	 * Skips the membership check, so a background job can record that it failed after the user lost access. Never use
-	 * it to read or change business data.
+	 * Skips the membership check, so a background job can record what it spent and that it ended after the user lost
+	 * access. Never use it to read business data for anyone, or to change it beyond undoing the job's own change.
 	 */
 	public <T> T withOrgContext(UUID userId, UUID orgId, Supplier<T> work) {
 		return transactions.execute(status -> {
 			setContext(userId, orgId.toString());
 			return work.get();
 		});
+	}
+
+	/**
+	 * For startup maintenance that has no signed-in user, such as upgrading or recovering what a migration or a stopped
+	 * server left behind. Skips the membership check, so never use it for anything a request asks for.
+	 */
+	public <T> T forMaintenance(UUID userId, UUID orgId, Supplier<T> work) {
+		return withOrgContext(userId, orgId, work);
 	}
 
 	/** Must run inside inOrg for the same organization, because row-level security limits what it can see. */

@@ -84,15 +84,22 @@ class ArchitectureRunner {
 				return null;
 			});
 			GeneratedResult generated = ai.architectureStep(step, request(step, input, done));
-			JsonNode output = write(job, () -> {
-				if (!ArchitecturePrompts.VERSIONS.get(step).equals(generated.usage().promptVersion())) {
-					throw new InvalidAiOutputException();
-				}
-				check(step, generated.result(), input.storyIdsByKey());
-				versions.insertStep(job.orgId(), job.runId(), step, generated.result(), generated.usage());
-				runs.addUsage(job.orgId(), job.runId(), generated.usage());
-				return generated.result();
-			});
+			JsonNode output;
+			try {
+				output = write(job, () -> {
+					if (!ArchitecturePrompts.VERSIONS.get(step).equals(generated.usage().promptVersion())) {
+						throw new InvalidAiOutputException();
+					}
+					check(step, generated.result(), input.storyIdsByKey());
+					versions.insertStep(job.orgId(), job.runId(), step, generated.result(), generated.usage());
+					runs.addUsage(job.orgId(), job.runId(), generated.usage());
+					return generated.result();
+				});
+			}
+			catch (InvalidAiOutputException ex) {
+				// A rejected step was still paid for.
+				throw new AiServiceException("INVALID_OUTPUT", generated.usage());
+			}
 			done.put(step, output);
 		}
 		write(job, () -> {

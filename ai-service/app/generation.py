@@ -1,6 +1,6 @@
-from typing import TypeVar
+from typing import Literal, TypeVar
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, create_model
 
 from .prompts import (
     ANALYSIS_SYSTEM,
@@ -13,11 +13,14 @@ from .prompts import (
     ARCHITECTURE_DATA_MODEL_VERSION,
     ARCHITECTURE_OVERVIEW_SYSTEM,
     ARCHITECTURE_OVERVIEW_VERSION,
+    CONTRACT_DRAFT_SYSTEM,
+    CONTRACT_DRAFT_VERSION,
     KNOWLEDGE_ANSWER_SYSTEM,
     KNOWLEDGE_ANSWER_VERSION,
     analysis_payload,
     answer_payload,
     architecture_payload,
+    contract_draft_payload,
     stories_payload,
 )
 from .provider import AiProvider, ProviderError
@@ -28,6 +31,8 @@ from .schemas import (
     ArchitectureApiDesign,
     ArchitectureDataModel,
     ArchitectureOverview,
+    ContractDraft,
+    ContractDraftRequest,
     StoriesRequest,
     KnowledgeAnswer,
     StoriesResult,
@@ -69,6 +74,18 @@ def answer_question(provider: AiProvider, request: AnswerRequest) -> tuple[Knowl
         answer_payload(request),
         KnowledgeAnswer,
         KNOWLEDGE_ANSWER_VERSION,
+    )
+
+
+def draft_contract(provider: AiProvider, request: ContractDraftRequest) -> tuple[ContractDraft, Usage]:
+    # The schema names only the kinds this task may use, so another one fails validation like any bad output.
+    schema = create_model(
+        "ContractDraft",
+        __base__=ContractDraft,
+        output_kind=(Literal[tuple(request.output_kinds)], ...),
+    )
+    return _generate(
+        provider, CONTRACT_DRAFT_SYSTEM, contract_draft_payload(request), schema, CONTRACT_DRAFT_VERSION
     )
 
 

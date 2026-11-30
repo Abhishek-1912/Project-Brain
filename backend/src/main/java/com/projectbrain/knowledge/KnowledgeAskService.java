@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 
+import com.projectbrain.agent.api.SpendGuard;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.knowledge.KnowledgeAiClient.GeneratedAnswer;
@@ -57,8 +58,12 @@ class KnowledgeAskService {
 
 	private final Semaphore asking = new Semaphore(2);
 
+	private final SpendGuard spend;
+
 	KnowledgeAskService(OrgTx orgTx, JdbcClient jdbc, ProjectLookup projects, KnowledgeSearch search,
-			KnowledgeAiClient ai, CurrentUserProvider currentUser, AuditLog auditLog, JsonMapper json) {
+			KnowledgeAiClient ai, CurrentUserProvider currentUser, AuditLog auditLog, JsonMapper json,
+			SpendGuard spend) {
+		this.spend = spend;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.projects = projects;
@@ -86,7 +91,11 @@ class KnowledgeAskService {
 	AnswerView ask(UUID orgId, UUID projectId, String rawQuestion) {
 		String question = clean(rawQuestion, "Question");
 		UUID actor = currentUser.get().id();
-		requireAccess(orgId, projectId);
+		orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			projects.requireStatus(orgId, projectId);
+			spend.requireAvailable(orgId);
+			return null;
+		});
 		if (!asking.tryAcquire()) {
 			throw new ServiceUnavailableException("Busy, try again.");
 		}

@@ -292,7 +292,11 @@ class ArchitectureGenerationApiTest extends TeamApiTestBase {
 		UUID mismatch = generate(f, f.owner);
 		awaitRun(f, mismatch, "FAILED");
 
-		mvc.perform(get(runUrl(f, invalid)).with(as(f.owner))).andExpect(jsonPath("$.errorCode").value("INVALID_OUTPUT"));
+		mvc.perform(get(runUrl(f, invalid)).with(as(f.owner)))
+			.andExpect(jsonPath("$.errorCode").value("INVALID_OUTPUT"))
+			// The accepted overview and the rejected data model were both paid for.
+			.andExpect(jsonPath("$.inputTokens").value(20))
+			.andExpect(jsonPath("$.outputTokens").value(10));
 		mvc.perform(get(runUrl(f, mismatch)).with(as(f.owner))).andExpect(jsonPath("$.errorCode").value("INVALID_OUTPUT"));
 		assertThat(versions(f)).isZero();
 	}

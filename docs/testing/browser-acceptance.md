@@ -1,94 +1,179 @@
 # Browser Acceptance Test
 
-Use this checklist to confirm Phase 2 (requirements and stories), Phase 3 (architecture), Phase 4 (knowledge), and Phase 5 (MCP access) work end to end in a real browser and in Claude Code. It uses dummy data only.
+Use this checklist to test the whole app from the beginning, Phase 1 to Phase 6, in a real browser and in Claude Code. Run it top to bottom on a clean start. It uses made-up data only.
 
 ## Before you start
 
-- Supabase has pgvector enabled (`backend/db/bootstrap/enable_vector.sql`) and migrations through `V7` applied.
-- The root `.env` has the AI settings. Never commit it or paste its values anywhere.
+Until Phase 6 is merged, run everything from the branch folder, `.superpowers/worktrees/phase-6`.
+
+- The branch folder has no settings file. Copy your root `.env` into it. Git ignores it there too. Never commit it or paste its values anywhere.
+
+```bash
+cp .env .superpowers/worktrees/phase-6/.env
+```
+
+- The `.env` has the AI settings.
   - Groq: `AI_PROVIDER=groq` and `GROQ_API_KEY`.
   - Gemini: `AI_PROVIDER=gemini` (or unset) and `GEMINI_API_KEY`.
   - Both need `AI_SERVICE_TOKEN`.
-- Three services are running:
-  - Backend on port 8080, started with the `local` profile.
-  - AI service on `127.0.0.1:8090`, started with only its own settings and `FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed`.
-  - Frontend on [http://localhost:5173](http://localhost:5173).
-- You are signed in as an Owner of a test organization with an active project.
+- Supabase has pgvector enabled (`backend/db/bootstrap/enable_vector.sql`).
+- Starting the backend from this folder applies the Phase 6 database change (`V8`) to Supabase. It cannot be edited afterwards, so start it only when the branch's review is finished.
+- Three services are running, each from the branch folder:
+  - Backend on port 8080, started with the `local` profile (in `backend`: `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`).
+  - AI service on `127.0.0.1:8090`, started with only its own settings and `FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed`, using `ai-service/.venv` in this folder.
+  - Frontend on [http://localhost:5173](http://localhost:5173) (in `frontend`: `npm run dev`).
 - You have the fake document `docs/test-data/dummy-prd.md`.
-- For Part 4, Claude Code is installed on this computer.
+- For Part 6, Claude Code is installed on this computer.
 
 If a step shows a rate-limit message, wait a minute and click **Try again**. Groq's free tier allows about 8,000 tokens per minute.
 
-## Part 1: Requirements and stories (Phase 2)
+## Fresh start
+
+- In the Supabase Dashboard, under **Authentication**, add three new users with **Auto Confirm User** ticked, using made-up addresses you have not used before, for example one each for **Owner**, **Member** and **Viewer**. Keep their passwords to yourself, not in this file.
+- Keep **Confirm email** switched on, because invites need it.
+- Create a brand-new organization in step 4. Do not reuse an old organization, project or document.
+- Use a separate private browser window for each user, so you stay signed in as all three.
+
+## Part 1: Foundation (Phase 1)
 
 | Step | Do this | Expect |
 |---|---|---|
-| 1 | Open the project and click **Requirements**. | The yellow "Use dummy data only" banner. |
-| 2 | Click **Upload document**, choose `dummy-prd.md`, tick the dummy-data box, and upload. | The document page opens. Upload stays disabled until the box is ticked. |
-| 3 | Click **Analyze document**. | Progress, then a summary, features, users, gaps, and risks. Quotes show **Source verified** or **Source not found in document**. Usage shows the model and "Free tier". |
-| 4 | Answer one clarification question and mark another **Mark not needed**. | The answer is saved, and the other question shows **Not needed**. |
-| 5 | Click **Update analysis**. | The analysis becomes Version 2. |
-| 6 | Click **Generate stories**. | Story drafts appear. All are **Draft**, even though the document says "approve all stories". |
-| 7 | Open one story and reject it with a comment. | The story shows **Rejected**, and the comment is in its review history. |
-| 8 | Open another story, make sure it has a job role, and click **Approve story**. | The story shows **Approved**. |
-| 9 | Click **Create 1 task**, then go back to the project's tasks. | One new task in **Backlog**. The story shows **Task created**. |
-| 10 | Look for **Create tasks** again. | It is not offered, and no duplicate task appears. |
+| 1 | Open the app while signed out. | The **Sign in** page, with links to **Create account** and **Forgot password?**. |
+| 2 | Sign in as the Owner with a wrong password. | An error message, and you stay on **Sign in**. |
+| 3 | Sign in as the Owner with the right password. | **Create your organization**, because this user has none yet. |
+| 4 | Enter an organization name and short name, then click **Create organization**. | The organization opens on **Projects** with "No projects yet" and "Your role: Owner". |
+| 5 | Click **Create organization** in the menu and try the same short name again, then go back. | "That short name is already in use. Try another." Only one organization is made. |
+| 6 | Look at the pages, then narrow the window to phone width. | A dark theme everywhere with readable text. There is no theme switch. The menu moves above the page, and only tables scroll sideways. |
+| 7 | Click **Create project**, name it "Table booking", add a description, and save. | The project is listed as **Active**. |
+| 8 | Create another project with the same name. | "A project with that name already exists." Then cancel. |
+| 9 | Click **Edit** on the project, change the description, and save. | The change is saved. |
+| 10 | Open the project, click **New task**, enter a title, and save without a role. Then choose **Backend**, priority **High** and a due date, and save. | First "Choose a responsible role." Then the task appears in **Backlog**. |
+| 11 | Open the task, change its status to **To do**, set an assignee, and save. | The changes show in the list. The status choices do not include **In review** or **Done**. |
+| 12 | Use **Filter by status** and **Filter by assignee**, then **Clear filters**. | Only matching tasks show, then all tasks again. |
+| 13 | Create a task called "Delete me", open it, click **Delete task**, then **Delete permanently**. | The task is gone. |
+| 14 | Create a second project, "Old project", with one task. Back on **Projects**, click **Archive** and **Archive project**, then open it. | It shows **Archived**. Its page says its tasks are read-only. There is no restore button (a known gap). |
+| 15 | Open **Audit log**. | Entries for the organization, the projects (created, changed, archived) and tasks created and deleted. Ordinary task edits are not listed (a known gap). |
+| 16 | Click **Sign out**, then open a project address from your history. | The **Sign in** page. Nothing from the project shows. |
 
-## Part 2: Architecture (Phase 3)
-
-Part 1 must leave at least one story **Approved** or **Task created** in this project.
-
-| Step | Do this | Expect |
-|---|---|---|
-| 11 | Click **Architecture**, then **Generate architecture**. | "Step 1 of 3", then 2, then 3. Then a draft and its usage with "Free tier". |
-| 12 | Open the draft. | Overview, tables with columns, and endpoints. Each table and endpoint lists its stories or shows **Not linked to a story**. |
-| 13 | Click **Edit data model**, change a table description, and click **Save data model**. | The new description shows on the page. |
-| 14 | Reject the draft with a comment, such as "Rename the bookings table". | The version shows **Rejected**, and the comment is in review history. |
-| 15 | Go back and click **Update architecture**. | A new draft that responds to the comment. The old draft stays in history. |
-| 16 | Approve the new draft. | It becomes the current architecture. Any earlier approved version shows **Superseded**. |
-| 17 | Click **Download Markdown** and open the file. | The overview, tables, endpoints, story names, and review history. |
-
-## Part 3: Knowledge (Phase 4)
-
-Parts 1 and 2 should leave this project with an uploaded document, answered questions, approved stories, and an approved architecture.
+## Part 2: Team and approvals (Phase 1.5)
 
 | Step | Do this | Expect |
 |---|---|---|
-| 18 | Go back to the project's tasks and click **Knowledge**. | The yellow banner, an **Ask this project** box with a disabled **Ask** button, and **Indexed sources**. |
-| 19 | Click **Rebuild index**. | "Queued N items for indexing." Sources show **Waiting** or **Indexing**, then **Ready** within a minute, without reloading. |
-| 20 | Ask each question in `docs/test-data/knowledge-questions.md` and fill in its Result table. | Questions 1 to 8 answer correctly with numbered sources that link to the document, a story, or the architecture. Questions 9 and 10 say "Not found in this project's knowledge." |
-| 21 | Click **New note**, add a note with a made-up fact, such as "Pelicans nest near the harbour", and save it. | The note appears under **Notes**, and a **Note** source becomes **Ready**. |
-| 22 | Ask about the note's fact. | The answer cites the note, and the link scrolls to it. |
-| 23 | Edit the note to a different fact, then ask about the old fact. | The edit is saved. The old fact is no longer found once the source is **Ready** again. |
-| 24 | Delete the note and confirm. | The note is gone, and asking about its fact says not found. |
-| 25 | Sign in as a Member or Viewer of the same organization and open **Knowledge**. | You can ask questions and read notes, but **Rebuild index**, **New note**, **Edit**, and **Delete** are hidden. |
+| 17 | As the Owner, open **Team**, click **Invite person**, enter the Member's address with access role **Member**, and click **Create invite link**. Copy the link and click **Done**. | The invite appears under **Pending invites**. |
+| 18 | Create a second invite for the Viewer's address with access role **Viewer**, and copy that link. | Two pending invites. |
+| 19 | In the Member's window, open the Member's link, sign in, and click **Accept invite**. If signing in does not bring you back, open the link again. | The organization opens with "Your role: Member". |
+| 20 | Still as the Member, open the Viewer's link and click **Accept invite**. | "This invite isn’t valid", naming the account you are signed in with. Nothing changes. |
+| 21 | In the Viewer's window, open the Viewer's link, sign in, and accept. | "Your role: Viewer". |
+| 22 | As the Owner, open **Team**. Under **Job roles**, add a role called "Data", then deactivate it. | Three members, no pending invites, the six standard job roles, and **Data** shown as inactive. |
+| 23 | Open the "Table booking" project, click **Project team**, and tick **Backend** for the Member. | It saves. The **Who approves** row shows **Role holder** under Backend and **Owner** under the other roles. |
+| 24 | As the Member, open the Backend task and click **Submit for review**. | The task is **In review**, its history shows who submitted it, and its status cannot be changed by hand. |
+| 25 | Open **My reviews** as the Member, then as the Owner. | The Member sees the task marked **Self-approval**. The Owner does not see it, because someone holds the role. |
+| 26 | As the Owner, switch **Allow self-approval** off under **Team**. Open **My reviews** as both. | It leaves the Member's list. The Owner now has it, marked **Owner fallback**. |
+| 27 | As the Owner, open the task, click **Reject** with no comment, then write a comment and reject. | First "Enter what needs to change." Then the task is **In progress**, with the comment in its history. |
+| 28 | Switch **Allow self-approval** back on. As the Member, submit the task again and click **Approve**. | The task is **Done**, marked **Self-approved** in its history. |
+| 29 | As the Member, click **Reopen**. | The task is **In progress** again. |
+| 30 | Create a task with the **QA** role. As the Member, submit it. Open **My reviews** as both. | Only the Owner has it, marked **Owner fallback**. |
+| 31 | As the Owner, approve it. | **Done**, with **Owner fallback** in its history. |
+| 32 | As the Owner, create a **Backend** task and submit it. Open **My reviews** as the Member and approve it. | The menu shows a count, the item is marked **Role holder**, and approving makes it **Done**. |
+| 33 | Submit the reopened task again, then click **Withdraw**. | It returns to **In progress**, and the history shows the withdrawal. |
+| 34 | As the Viewer, open **Projects**, a project, a task, **Project team** and **Team**. | No **Create project**, **New task** or **Invite person**. The task opens read-only, the job role boxes cannot be ticked, and **Audit log** is not in the menu. |
 
-## Part 4: Access tokens and MCP (Phase 5)
+## Part 3: Requirements and stories (Phase 2)
 
-Parts 1 to 3 should leave this project with knowledge, an approved architecture, and an active job role in the organization.
-
-| Step | Do this | Expect |
-|---|---|---|
-| 26 | Click **Access tokens** in the organization menu. | The page explains what tokens are for, with **Create token**. |
-| 27 | Create a token named "Claude Code", choose **Read and write** and 7 days, then click **Create token**. | The secret is shown once, with a `claude mcp add` command that contains it. After **Done**, the secret is gone and the list shows the token as **Active**. |
-| 28 | Copy the command and run it in a terminal, then run `claude mcp list`. | `project-brain` is listed as connected. |
-| 29 | In Claude Code, ask: "Use project-brain to list my projects." | It names this organization's projects and no others. |
-| 30 | Ask it a question from `docs/test-data/knowledge-questions.md` using project-brain. | A short answer with cited sources, the same as the Knowledge tab gives. |
-| 31 | Ask it to show this project's current architecture. | The approved architecture as Markdown. |
-| 32 | Ask it to create a Backlog task for this project, using one of the job roles from `list_job_roles`. | The task appears in the project's Backlog in the app, created by you. |
-| 33 | Create a **Read only** token, run `claude mcp remove project-brain`, add the new token with its command, and ask it to create another task. | Claude Code reports that the token is read-only, and no task is created. |
-| 34 | In the app, revoke the token Claude Code is using, then ask Claude Code to list projects again. | The call fails because the token is no longer valid. The list shows **Revoked**. |
-
-## Part 5: Records
+Sign in as the **Owner** and use the active project from Part 1.
 
 | Step | Do this | Expect |
 |---|---|---|
-| 35 | Open the **Audit log**. | Entries for the upload, AI runs, story decisions, task conversion, architecture edit, rejection, and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, and the MCP task marked as coming from MCP. No document, story, note, question, answer, or token text appears in them. |
+| 35 | Open the project and click **Requirements**. | The yellow "Use dummy data only" banner. |
+| 36 | Click **Upload document**, choose `dummy-prd.md`, tick the dummy-data box, and upload. | The document page opens. Upload stays disabled until the box is ticked. |
+| 37 | Click **Analyze document**. | Progress, then a summary, features, users, gaps, and risks. Quotes show **Source verified** or **Source not found in document**. Usage shows the model and "Free tier". |
+| 38 | Answer one clarification question and mark another **Mark not needed**. | The answer is saved, and the other question shows **Not needed**. |
+| 39 | Click **Update analysis**. | The analysis becomes Version 2. |
+| 40 | Click **Generate stories**. | Story drafts appear. All are **Draft**, even though the document says "approve all stories". |
+| 41 | Open one story and reject it with a comment. | The story shows **Rejected**, and the comment is in its review history. |
+| 42 | Open another story, set its job role to **Backend**, and click **Approve story**. | The story shows **Approved**. |
+| 43 | Click **Create 1 task**, then go back to the project's tasks. | One new task in **Backlog**. The story shows **Task created**. |
+| 44 | Look for **Create tasks** again. | It is not offered, and no duplicate task appears. |
+
+## Part 4: Architecture (Phase 3)
+
+Part 3 must leave at least one story **Approved** or **Task created** in this project.
+
+| Step | Do this | Expect |
+|---|---|---|
+| 45 | Click **Architecture**, then **Generate architecture**. | "Step 1 of 3", then 2, then 3. Then a draft and its usage with "Free tier". |
+| 46 | Open the draft. | Overview, tables with columns, and endpoints. Each table and endpoint lists its stories or shows **Not linked to a story**. |
+| 47 | Click **Edit data model**, change a table description, and click **Save data model**. | The new description shows on the page. |
+| 48 | Reject the draft with a comment, such as "Rename the bookings table". | The version shows **Rejected**, and the comment is in review history. |
+| 49 | Go back and click **Update architecture**. | A new draft that responds to the comment. The old draft stays in history. |
+| 50 | Approve the new draft. | It becomes the current architecture. Any earlier approved version shows **Superseded**. |
+| 51 | Click **Download Markdown** and open the file. | The overview, tables, endpoints, story names, and review history. |
+
+## Part 5: Knowledge (Phase 4)
+
+Parts 3 and 4 should leave this project with an uploaded document, answered questions, approved stories, and an approved architecture.
+
+| Step | Do this | Expect |
+|---|---|---|
+| 52 | Go back to the project's tasks and click **Knowledge**. | The yellow banner, an **Ask this project** box with a disabled **Ask** button, and **Indexed sources**. |
+| 53 | Click **Rebuild index**. | "Queued N items for indexing." Sources show **Waiting** or **Indexing**, then **Ready** within a minute, without reloading. |
+| 54 | Ask each question in `docs/test-data/knowledge-questions.md` and fill in its Result table. | Questions 1 to 8 answer correctly with numbered sources that link to the document, a story, or the architecture. Questions 9 and 10 say "Not found in this project's knowledge." |
+| 55 | Click **New note**, add a note with a made-up fact, such as "Pelicans nest near the harbour", and save it. | The note appears under **Notes**, and a **Note** source becomes **Ready**. |
+| 56 | Ask about the note's fact. | The answer cites the note, and the link scrolls to it. |
+| 57 | Edit the note to a different fact, then ask about the old fact. | The edit is saved. The old fact is no longer found once the source is **Ready** again. |
+| 58 | Delete the note and confirm. | The note is gone, and asking about its fact says not found. |
+| 59 | Sign in as a Member or Viewer of the same organization and open **Knowledge**. | You can ask questions and read notes, but **Rebuild index**, **New note**, **Edit**, and **Delete** are hidden. |
+
+## Part 6: Access tokens and MCP (Phase 5)
+
+Parts 3 to 5 should leave this project with knowledge, an approved architecture, and an active job role in the organization.
+
+| Step | Do this | Expect |
+|---|---|---|
+| 60 | Click **Access tokens** in the organization menu. | The page explains what tokens are for, with **Create token**. |
+| 61 | Create a token named "Claude Code", choose **Read and write** and 7 days, then click **Create token**. | The secret is shown once, with a `claude mcp add` command that contains it. After **Done**, the secret is gone and the list shows the token as **Active**. |
+| 62 | Copy the command and run it in a terminal, then run `claude mcp list`. | `project-brain` is listed as connected. |
+| 63 | In Claude Code, ask: "Use project-brain to list my projects." | It names this organization's projects and no others. |
+| 64 | Ask it a question from `docs/test-data/knowledge-questions.md` using project-brain. | A short answer with cited sources, the same as the Knowledge tab gives. |
+| 65 | Ask it to show this project's current architecture. | The approved architecture as Markdown. |
+| 66 | Ask it to create a Backlog task for this project, using one of the job roles from `list_job_roles`. | The task appears in the project's Backlog in the app, created by you. |
+| 67 | Create a **Read only** token, run `claude mcp remove project-brain`, add the new token with its command, and ask it to create another task. | Claude Code reports that the token is read-only, and no task is created. |
+| 68 | In the app, revoke the token Claude Code is using, then ask Claude Code to list projects again. | The call fails because the token is no longer valid. The list shows **Revoked**. |
+
+## Part 7: Agents (Phase 6)
+
+Sign in as the **Owner**. Use Groq's free tier and dummy data. The project needs an approved story (Part 3), an approved architecture (Part 4), and an active **Backend** job role held by the Member (Part 2).
+
+| Step | Do this | Expect |
+|---|---|---|
+| 69 | Open **Agents**. | Six standard agents, each with its job role, model, output and version. |
+| 70 | Edit the **Backend agent**: add a line to its playbook and save. Open **History**. | The agent shows version 2, and both versions are listed. |
+| 71 | Open a **Backend** task that came from a story. | Its contract is filled in with the story's criteria. |
+| 72 | Create a new Backend task by hand, open it, and click **Draft contract**. Change something, then **Save contract**. | A suggestion appears in the editor, and nothing is saved until you click Save. |
+| 73 | Click **Run agent**, keep the standard agent, then **Start run**. | The dialog showed the limits. The task moves to In progress, review buttons are hidden, and steps appear without a reload. |
+| 74 | While it runs, open **Agent activity** and click the task name. | The run shows the agent, task, project, current step, cost so far, start time and status, and updates without a reload. The task opens from the link. When it succeeds or fails, it leaves the list. A run that needs input stays. |
+| 75 | When the run ends, read the result. If it stopped instead, note the reason, and run it again after a minute. | The task is In review. Checks come first, then the criteria, plan and draft files. **Copy** and **Download** work. |
+| 75a | Under **Files**, click **Download as ZIP**, and unzip the file. | A zip named `task-…-run-….zip` holds every draft file in its folders, with the same text. If a file was left out, the page names it. The button is only there when there are draft files. |
+| 76 | As the **Member**, open **My reviews**. | The task is listed with the agent’s name and model, marked **Role holder**. The Owner, who pressed Run, does not have it, because someone else holds the role. |
+| 77 | As the Member, reject it with a comment. Then, as the Owner, run the agent again. | The task returns to **In progress**. The new result responds to the comment. |
+| 78 | As the Member, approve the new result. | The task is **Done**, with the approval in its history. |
+| 79 | As the Owner, open **Usage**. | This month's tokens and cost, spend by project and by agent, and the recent runs. |
+| 80 | Set the monthly token limit just above the tokens already used, then lower it below them. | A warning shows first, then "used up". |
+| 81 | Try to run an agent on another task, and ask a question in **Knowledge**. | Both are refused with the budget message. Raise the limit again afterwards. |
+| 82 | Sign in as the **Member** and open the organization menu, then a task with a contract. | **Agent activity** is there, **Agents** and **Usage** are not. The Member can edit the contract and press **Run agent**. |
+| 83 | Sign in as the **Viewer** and open the same task and **Agent activity**. | The contract and agent results are readable. There is no **Edit contract**, **Draft contract** or **Run agent**. **Agents** and **Usage** are not in the menu. |
+
+## Part 8: Records
+
+| Step | Do this | Expect |
+|---|---|---|
+| 84 | As the Owner, open the **Audit log**. | Entries for the organization, invites, job roles, projects, tasks and reviews, the upload, AI runs, story decisions, task conversion, architecture edit, rejection and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, the MCP task marked as coming from MCP, agent versions, contracts saved, agent runs started and ended, tasks submitted and budget changes. No document, story, note, question, answer, prompt, contract, submission or token text appears in them. |
 
 ## If something goes wrong
 
 - **"Approve at least one user story before generating the architecture":** approve a story in this project's **Requirements**, then try again.
 - **Approve button missing:** another person may hold the required job role, or self-approval may be off in the organization settings.
+- **An agent run fails or waits:** read the reason on the task. Groq's free tier may refuse large requests; setting `AGENT_MAX_OUTPUT_TOKENS` lower for the AI service can help.
 - **Rate limit or timeout:** wait a minute, then click **Try again**. Finished architecture steps are reused.
 - **AI service unavailable:** check that the AI service is running on port 8090 and that `AI_SERVICE_TOKEN` matches for both services.
 - **Claude Code can't connect:** check that the backend is running on port 8080, the token is active and not expired, and the command uses the `/mcp` address.

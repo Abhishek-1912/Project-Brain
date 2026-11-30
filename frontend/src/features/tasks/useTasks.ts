@@ -149,6 +149,23 @@ export function useDeleteTask(orgId: string, projectId: string) {
   })
 }
 
+/** The task named in the address, if any. Loaded once, so an open panel is not replaced while it is edited. */
+export function useLinkedTask(orgId: string, taskId: string | null) {
+  return useQuery({
+    queryKey: ['linked-task', orgId, taskId],
+    enabled: Boolean(taskId),
+    gcTime: 0,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      const { data } = await api.GET('/organizations/{orgId}/tasks/{taskId}', {
+        params: { path: { orgId, taskId: taskId! } },
+      })
+      return data!
+    },
+  })
+}
+
 export function useReloadTask(orgId: string) {
   return useMutation({
     mutationFn: async (taskId: string) => {

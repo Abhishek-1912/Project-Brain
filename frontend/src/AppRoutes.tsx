@@ -14,6 +14,9 @@ import { ArchitecturePage } from './features/architecture/ArchitecturePage'
 import { ArchitectureVersionView } from './features/architecture/ArchitectureVersionView'
 import { KnowledgePage } from './features/knowledge/KnowledgePage'
 import { AuditLogPage } from './features/audit/AuditLogPage'
+import { AgentActivityPage } from './features/agentActivity/AgentActivityPage'
+import { UsagePage } from './features/usage/UsagePage'
+import { AgentsPage } from './features/agents/AgentsPage'
 import { AccessTokensPage } from './features/tokens/AccessTokensPage'
 import { CreateOrganizationPage } from './features/organizations/CreateOrganizationPage'
 import { useOrganizations } from './features/organizations/useOrganizations'
@@ -120,6 +123,9 @@ export function AppRoutes() {
           <Route path="team" element={<TeamPage />} />
           <Route path="audit" element={<AuditLogPage />} />
           <Route path="access-tokens" element={<AccessTokensPage />} />
+          <Route path="agents" element={<AgentsPage />} />
+          <Route path="agent-activity" element={<AgentActivityPage />} />
+          <Route path="usage" element={<UsagePage />} />
         </Route>
         <Route path="*" element={<PageNotFound />} />
       </Route>

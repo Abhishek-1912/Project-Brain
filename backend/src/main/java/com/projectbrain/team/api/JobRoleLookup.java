@@ -15,4 +15,7 @@ public interface JobRoleLookup {
 	/** Must run inside an organization transaction. */
 	List<String> activeNames(UUID orgId);
 
+	/** Must run inside an organization transaction. Throws 404 when the role is not in the organization. */
+	String name(UUID orgId, UUID jobRoleId);
+
 }

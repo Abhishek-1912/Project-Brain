@@ -17,6 +17,7 @@ import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.PageResponse;
 import com.projectbrain.shared.web.UnprocessableException;
 import com.projectbrain.team.api.JobRoleLookup;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Order(1)
 class JobRoleService implements JobRoleLookup, OrganizationInitializer {
 
 	private static final String ENTITY_TYPE = "JOB_ROLE";
@@ -80,6 +82,17 @@ class JobRoleService implements JobRoleLookup, OrganizationInitializer {
 		if (!active) {
 			throw new UnprocessableException("The job role is not active in this organization.");
 		}
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public String name(UUID orgId, UUID jobRoleId) {
+		return jdbc.sql("SELECT name FROM brain.job_roles WHERE organization_id = :orgId AND id = :id")
+			.param("orgId", orgId)
+			.param("id", jobRoleId)
+			.query(String.class)
+			.optional()
+			.orElseThrow(() -> new NotFoundException("Job role not found."));
 	}
 
 	@Override

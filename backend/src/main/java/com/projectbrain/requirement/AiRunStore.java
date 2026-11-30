@@ -6,6 +6,8 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.projectbrain.agent.api.ModelInfo;
+import com.projectbrain.agent.api.ModelPricing;
 import com.projectbrain.requirement.AiServiceClient.AiUsage;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -30,8 +32,23 @@ class AiRunStore {
 
 	private final JdbcClient jdbc;
 
-	AiRunStore(JdbcClient jdbc) {
+	private final ModelPricing pricing;
+
+	AiRunStore(JdbcClient jdbc, ModelPricing pricing) {
 		this.jdbc = jdbc;
+		this.pricing = pricing;
+	}
+
+	private BigDecimal cost(AiUsage usage) {
+		return usage == null ? BigDecimal.ZERO
+				: pricing.cost(usage.provider(), usage.model(), usage.inputTokens(), usage.outputTokens());
+	}
+
+	private String billingTier(AiUsage usage) {
+		return pricing.find(usage.provider(), usage.model())
+			.map(ModelInfo::billingTier)
+			.orElse(ModelInfo.BillingTier.FREE)
+			.name();
 	}
 
 	/** Returns false when the document already has an active run. */
@@ -101,9 +118,12 @@ class AiRunStore {
 		jdbc.sql("""
 				UPDATE brain.ai_runs
 				SET provider = :provider, model = :model, prompt_version = :promptVersion,
-				    input_tokens = input_tokens + :inputTokens, output_tokens = output_tokens + :outputTokens
+				    input_tokens = input_tokens + :inputTokens, output_tokens = output_tokens + :outputTokens,
+				    cost_usd = cost_usd + :cost, billing_tier = :billingTier
 				WHERE organization_id = :orgId AND id = :id
 				""")
+			.param("cost", cost(usage))
+			.param("billingTier", billingTier(usage))
 			.param("provider", usage.provider())
 			.param("model", usage.model())
 			.param("promptVersion", usage.promptVersion())
@@ -151,9 +171,12 @@ class AiRunStore {
 		return jdbc.sql("""
 				UPDATE brain.ai_runs
 				SET status = 'SUCCEEDED', provider = :provider, model = :model, prompt_version = :promptVersion,
-				    input_tokens = :inputTokens, output_tokens = :outputTokens, finished_at = now()
+				    input_tokens = :inputTokens, output_tokens = :outputTokens, cost_usd = :cost,
+				    billing_tier = :billingTier, finished_at = now()
 				WHERE organization_id = :orgId AND id = :id AND status = 'RUNNING'
 				""")
+			.param("cost", cost(usage))
+			.param("billingTier", billingTier(usage))
 			.param("provider", usage.provider())
 			.param("model", usage.model())
 			.param("promptVersion", usage.promptVersion())
@@ -170,9 +193,12 @@ class AiRunStore {
 				SET status = 'FAILED', error_code = :errorCode, finished_at = now(),
 				    provider = COALESCE(:provider, provider), model = COALESCE(:model, model),
 				    prompt_version = COALESCE(:promptVersion, prompt_version),
-				    input_tokens = input_tokens + :inputTokens, output_tokens = output_tokens + :outputTokens
+				    input_tokens = input_tokens + :inputTokens, output_tokens = output_tokens + :outputTokens,
+				    cost_usd = cost_usd + :cost, billing_tier = COALESCE(:billingTier, billing_tier)
 				WHERE organization_id = :orgId AND id = :id AND status IN ('QUEUED', 'RUNNING')
 				""")
+			.param("cost", cost(usage))
+			.param("billingTier", usage == null ? null : billingTier(usage), Types.VARCHAR)
 			.param("errorCode", errorCode)
 			.param("provider", usage == null ? null : usage.provider(), Types.VARCHAR)
 			.param("model", usage == null ? null : usage.model(), Types.VARCHAR)

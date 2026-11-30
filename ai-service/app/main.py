@@ -1,23 +1,27 @@
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import Depends, FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
+from .agent.runner import stream_run, toolbox_factory
 from .config import MAX_FILE_BYTES, MAX_TEXT_CHARACTERS
 from .extract import ExtractionError, extract_text
-from .providers import get_provider
+from .providers import get_provider, provider_factory
 from .generation import analyze as run_analysis
 from .embeddings import DIMENSIONS, MODEL_NAME, Embedder, EmbeddingUnavailable, embed_texts, get_embedder
-from .generation import answer_question, generate_stories, run_architecture_step
+from .generation import answer_question, draft_contract, generate_stories, run_architecture_step
 from .provider import AiProvider, ProviderError
 from .prompts import architecture_payload
 from .schemas import (
+    AgentRunRequest,
     AnalyzeRequest,
     AnswerRequest,
     ArchitectureApiDesignRequest,
     ArchitectureDataModelRequest,
     ArchitectureOverviewRequest,
+    ContractDraftRequest,
     EmbedRequest,
     StoriesRequest,
 )
@@ -89,6 +93,24 @@ def embed(request: EmbedRequest, embedder: Embedder = Depends(get_embedder)) -> 
 def answer(request: AnswerRequest, provider: AiProvider = Depends(get_provider)) -> dict[str, Any]:
     result, usage = answer_question(provider, request)
     return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
+
+
+@app.post("/v1/contract-draft")
+def contract_draft(
+    request: ContractDraftRequest,
+    factory: Callable[[str, str], AiProvider] = Depends(provider_factory),
+) -> dict[str, Any]:
+    result, usage = draft_contract(factory(request.provider, request.model), request)
+    return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
+
+
+@app.post("/v1/agent/run")
+async def agent_run(
+    request: AgentRunRequest,
+    factory: Callable[[str, str], AiProvider] = Depends(provider_factory),
+    toolboxes: Callable = Depends(toolbox_factory),
+) -> StreamingResponse:
+    return StreamingResponse(stream_run(request, factory, toolboxes), media_type="application/x-ndjson")
 
 
 def _architecture(step: str, request, provider: AiProvider) -> dict[str, Any]:

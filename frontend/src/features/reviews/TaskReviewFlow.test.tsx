@@ -578,4 +578,18 @@ describe('task review flow', () => {
       version: 4,
     })
   })
+
+  it('names the agent and model behind a submission in the review queue', async () => {
+    serve({
+      [MINE]: () =>
+        page([
+          queueItem({
+            agentRun: { runId: 'run-1', agentName: 'Backend agent', provider: 'groq', model: 'openai/gpt-oss-20b' },
+          }),
+        ]),
+    })
+    renderApp(`/orgs/${ORG}/reviews`)
+
+    expect(await screen.findByText('Backend agent, openai/gpt-oss-20b')).toBeInTheDocument()
+  })
 })

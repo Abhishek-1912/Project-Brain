@@ -39,8 +39,14 @@ class AuditWriter implements AuditLog {
 			Map<String, Object> metadata) {
 		Map<String, Object> recorded = currentUser.accessToken().<Map<String, Object>>map(token -> {
 			Map<String, Object> withChannel = new LinkedHashMap<>(metadata);
-			withChannel.put("via", "MCP");
-			withChannel.put("tokenId", token.tokenId().toString());
+			if (token.isAgentRun()) {
+				withChannel.put("via", "AGENT");
+				withChannel.put("runId", token.runId().toString());
+			}
+			else {
+				withChannel.put("via", "MCP");
+				withChannel.put("tokenId", token.tokenId().toString());
+			}
 			return withChannel;
 		}).orElse(metadata);
 		jdbc.sql("""

@@ -107,17 +107,21 @@ class AiRunWorker {
 			}
 		}
 		catch (RuntimeException ex) {
-			String code = errorCode(ex);
-			if ("INTERNAL_ERROR".equals(code)) {
-				log.error("AI run {} failed: {}", job.runId(), ex.getClass().getSimpleName());
-			}
-			fail(job, code, ex instanceof AiServiceException service ? service.usage() : null);
+			failed(job, ex, ex instanceof AiServiceException service ? service.usage() : null);
 		}
 		catch (Throwable ex) {
 			// An Error must not leave the document blocked by a run that can never finish.
 			log.error("AI run {} failed: {}", job.runId(), ex.getClass().getSimpleName());
 			fail(job, "INTERNAL_ERROR", null);
 		}
+	}
+
+	private void failed(Job job, RuntimeException ex, AiUsage usage) {
+		String code = errorCode(ex);
+		if ("INTERNAL_ERROR".equals(code)) {
+			log.error("AI run {} failed: {}", job.runId(), ex.getClass().getSimpleName());
+		}
+		fail(job, code, usage);
 	}
 
 	private <I> void execute(Job job, Supplier<I> load, Function<I, GeneratedResult> call,
@@ -130,6 +134,16 @@ class AiRunWorker {
 			return load.get();
 		});
 		GeneratedResult generated = call.apply(input);
+		try {
+			save(job, input, generated, save);
+		}
+		catch (RuntimeException ex) {
+			// The model was already paid for, so a result that cannot be saved still records what it spent.
+			failed(job, ex, generated.usage());
+		}
+	}
+
+	private <I> void save(Job job, I input, GeneratedResult generated, BiConsumer<I, GeneratedResult> save) {
 		orgTx.inOrgAs(job.actor(), job.orgId(), Permission.MANAGE_PROJECTS, () -> {
 			requireWritable(job);
 			save.accept(input, generated);

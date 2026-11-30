@@ -78,6 +78,11 @@ function OrganizationReviews({ orgId }: { orgId: string }) {
                     <td className="px-4 py-3 whitespace-nowrap">{item.jobRoleName}</td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span className="block">{item.submittedByName ?? 'Former member'}</span>
+                      {item.agentRun && (
+                        <span className="block text-xs text-text-meta">
+                          {item.agentRun.agentName}, {item.agentRun.model}
+                        </span>
+                      )}
                       <time dateTime={item.submittedAt} className="font-mono text-xs text-text-meta">
                         {dateFormat.format(new Date(item.submittedAt))}
                       </time>
