@@ -11,4 +11,13 @@ public interface TaskApprovals {
 	 */
 	void approvalStale(UUID orgId, UUID taskId);
 
+	/** The task's pull request was merged: the task is Done, whatever its status. Must run inside an organization transaction. */
+	void delivered(UUID orgId, UUID taskId);
+
+	/**
+	 * The task's pull request was closed without a merge: a task in review or approved goes back to In progress. Must
+	 * run inside an organization transaction.
+	 */
+	void closedUnmerged(UUID orgId, UUID taskId);
+
 }

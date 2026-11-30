@@ -194,6 +194,16 @@ class CodingRunSupportAdapter implements CodingRunSupport {
 	}
 
 	@Override
+	public java.util.Optional<ActiveRun> activeRun(UUID orgId, UUID taskId) {
+		return runs.activeForTask(orgId, taskId);
+	}
+
+	@Override
+	public java.util.Optional<UUID> lastRequester(UUID orgId, UUID taskId) {
+		return runs.lastRequester(orgId, taskId);
+	}
+
+	@Override
 	public void attachWorker(UUID orgId, UUID runId, UUID actor, String handle) {
 		orgTx.withOrgContext(actor, orgId, () -> {
 			runs.attachWorker(orgId, runId, handle);

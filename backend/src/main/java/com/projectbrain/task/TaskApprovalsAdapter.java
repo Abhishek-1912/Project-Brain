@@ -24,6 +24,26 @@ class TaskApprovalsAdapter implements TaskApprovals {
 	}
 
 	@Override
+	public void delivered(UUID orgId, UUID taskId) {
+		tasks.lockByOrganizationIdAndId(orgId, taskId)
+			.filter(task -> task.getStatus() != TaskStatus.DONE)
+			.ifPresent(task -> {
+				task.setStatus(TaskStatus.DONE);
+				tasks.saveAndFlush(task);
+			});
+	}
+
+	@Override
+	public void closedUnmerged(UUID orgId, UUID taskId) {
+		tasks.lockByOrganizationIdAndId(orgId, taskId)
+			.filter(task -> task.getStatus() == TaskStatus.IN_REVIEW || task.getStatus() == TaskStatus.APPROVED)
+			.ifPresent(task -> {
+				task.setStatus(TaskStatus.IN_PROGRESS);
+				tasks.saveAndFlush(task);
+			});
+	}
+
+	@Override
 	public void approvalStale(UUID orgId, UUID taskId) {
 		tasks.lockByOrganizationIdAndId(orgId, taskId)
 			.filter(task -> task.getStatus() == TaskStatus.APPROVED)

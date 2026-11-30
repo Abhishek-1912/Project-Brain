@@ -231,6 +231,31 @@ class AgentRunStore implements AgentRunGuard {
 			.single();
 	}
 
+	java.util.Optional<com.projectbrain.agent.api.CodingRunSupport.ActiveRun> activeForTask(UUID orgId, UUID taskId) {
+		return jdbc.sql("""
+				SELECT id, requested_by FROM brain.ai_runs
+				WHERE organization_id = :orgId AND task_id = :taskId AND run_type = 'AGENT'
+				  AND status IN ('QUEUED', 'RUNNING')
+				""")
+			.param("orgId", orgId)
+			.param("taskId", taskId)
+			.query((row, n) -> new com.projectbrain.agent.api.CodingRunSupport.ActiveRun(row.getObject("id", UUID.class),
+					row.getObject("requested_by", UUID.class)))
+			.optional();
+	}
+
+	java.util.Optional<UUID> lastRequester(UUID orgId, UUID taskId) {
+		return jdbc.sql("""
+				SELECT requested_by FROM brain.ai_runs
+				WHERE organization_id = :orgId AND task_id = :taskId AND run_type = 'AGENT'
+				ORDER BY created_at DESC, id LIMIT 1
+				""")
+			.param("orgId", orgId)
+			.param("taskId", taskId)
+			.query(UUID.class)
+			.optional();
+	}
+
 	void attachWorker(UUID orgId, UUID runId, String handle) {
 		jdbc.sql("UPDATE brain.ai_runs SET worker_handle = :handle WHERE organization_id = :orgId AND id = :id")
 			.param("handle", handle)

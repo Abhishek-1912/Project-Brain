@@ -66,6 +66,15 @@ public interface CodingRunSupport {
 	/** Saves a finished coding run's submission and puts its task in review. False if the run had to fail instead. */
 	boolean submit(UUID orgId, UUID runId, UUID actor, JsonNode content);
 
+	record ActiveRun(UUID runId, UUID requestedBy) {
+	}
+
+	/** The task's active agent run, if any. Must run inside an organization transaction. */
+	java.util.Optional<ActiveRun> activeRun(UUID orgId, UUID taskId);
+
+	/** The person who started the task's newest agent run. Must run inside an organization transaction. */
+	java.util.Optional<UUID> lastRequester(UUID orgId, UUID taskId);
+
 	/** Notes the worker that runs this run, so it can be stopped later. */
 	void attachWorker(UUID orgId, UUID runId, UUID actor, String handle);
 

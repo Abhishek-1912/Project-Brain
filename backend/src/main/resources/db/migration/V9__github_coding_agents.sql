@@ -230,6 +230,26 @@ $$;
 REVOKE ALL ON FUNCTION brain.fail_abandoned_agent_runs() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION brain.fail_abandoned_agent_runs() TO brain_app;
 
+-- The merge watcher crosses organizations, so it reads only open pull requests and where their repositories are.
+CREATE POLICY task_pull_requests_watch_select ON brain.task_pull_requests FOR SELECT TO brain_migrator
+    USING (state = 'OPEN');
+CREATE POLICY project_repositories_watch_select ON brain.project_repositories FOR SELECT TO brain_migrator
+    USING (true);
+
+CREATE FUNCTION brain.open_pull_requests()
+    RETURNS TABLE (org_id uuid, task_id uuid, pull_request_id uuid, number integer, head_sha text, approved_sha text,
+        github_owner text, github_repo text, github_repo_id bigint, installation_id bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+    SELECT p.organization_id, p.task_id, p.id, p.number, p.head_sha, p.approved_sha, r.github_owner, r.github_repo,
+        r.github_repo_id, r.installation_id
+    FROM brain.task_pull_requests p
+    JOIN brain.project_repositories r ON r.organization_id = p.organization_id AND r.id = p.repository_id
+    WHERE p.state = 'OPEN'
+    ORDER BY p.organization_id, p.created_at
+$$;
+REVOKE ALL ON FUNCTION brain.open_pull_requests() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION brain.open_pull_requests() TO brain_app;
+
 -- Standard coding agents already on a repository prompt get a new version that can also open pull requests.
 -- Agents still on the V8 placeholder are left alone: the backend replaces them at startup with a version that
 -- already includes CODE_CHANGE.
