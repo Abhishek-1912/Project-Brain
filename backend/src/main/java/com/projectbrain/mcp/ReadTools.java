@@ -86,7 +86,7 @@ class ReadTools {
 		return tool("list_tasks", "List a project's tasks, newest first, optionally filtered by status.", """
 				{"type":"object","properties":{
 				  "projectId":{"type":"string","description":"Project id from list_projects"},
-				  "status":{"type":"string","enum":["BACKLOG","TODO","IN_PROGRESS","IN_REVIEW","DONE"]}},
+				  "status":{"type":"string","enum":["BACKLOG","TODO","IN_PROGRESS","IN_REVIEW","APPROVED","DONE"]}},
 				 "required":["projectId"]}""",
 				(token, args) -> Map.of("tasks", tasks.list(token.orgId(), McpCalls.projectId(args),
 						McpCalls.text(args, "status", false))));

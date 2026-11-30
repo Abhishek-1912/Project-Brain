@@ -621,7 +621,7 @@ paths:
     post:
       tags: [Tasks]
       operationId: rejectTask
-      summary: Reject a task with a required comment
+      summary: Reject a task with a required comment (also posted on its pull request, which goes back to draft)
       requestBody:
         required: true
         content:
@@ -629,10 +629,15 @@ paths:
             schema: { $ref: '#/components/schemas/TaskReviewRequest' }
       responses:
         '200':
-          description: Task after the review action
+          description: Task after the review action, with githubWarning when GitHub could not be told
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Task' }
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Task'
+                  - type: object
+                    properties:
+                      githubWarning: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2657,7 +2662,8 @@ components:
       enum: [ACTIVE, ARCHIVED]
     TaskStatus:
       type: string
-      enum: [BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, DONE]
+      enum: [BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, APPROVED, DONE]
+      description: APPROVED means approved in Project Brain and waiting for its pull request to be merged. Only approval and the merge watcher set it.
     TaskPriority:
       type: string
       enum: [LOW, MEDIUM, HIGH, URGENT]
@@ -2924,6 +2930,10 @@ components:
         comment:
           type: [string, 'null']
           maxLength: 2000
+        headSha:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{7,64}$'
+          description: Approve only. The pull request commit the reviewer approved; required when the task has an open pull request, and it must still be the head on GitHub.
           description: Required and non-blank when rejecting
 
     TaskReviewAction:

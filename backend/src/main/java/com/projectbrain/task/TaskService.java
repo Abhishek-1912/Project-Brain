@@ -200,7 +200,7 @@ class TaskService implements TaskCreator {
 		}
 		boolean roleChanged = !Objects.equals(currentRole, nextRole);
 		if (roleChanged) {
-			if (task.getStatus() == TaskStatus.IN_REVIEW) {
+			if (task.getStatus() == TaskStatus.IN_REVIEW || task.getStatus() == TaskStatus.APPROVED) {
 				throw new ConflictException("Move the task out of review before changing its job role.");
 			}
 			if (currentRole != null && task.getStatus() == TaskStatus.DONE) {
@@ -222,7 +222,7 @@ class TaskService implements TaskCreator {
 	}
 
 	private static boolean isReviewControlled(TaskStatus status) {
-		return status == TaskStatus.IN_REVIEW || status == TaskStatus.DONE;
+		return status == TaskStatus.IN_REVIEW || status == TaskStatus.APPROVED || status == TaskStatus.DONE;
 	}
 
 	private static boolean changesContent(Task task, TaskPatch patch) {

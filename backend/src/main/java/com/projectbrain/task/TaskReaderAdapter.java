@@ -74,7 +74,7 @@ class TaskReaderAdapter implements TaskReader {
 			return TaskStatus.valueOf(status.strip());
 		}
 		catch (IllegalArgumentException ex) {
-			throw new UnprocessableException("status must be BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, or DONE.");
+			throw new UnprocessableException("status must be BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, APPROVED, or DONE.");
 		}
 	}
 

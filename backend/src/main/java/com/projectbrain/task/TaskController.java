@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/organizations/{orgId}")
 class TaskController {
 
-	private static final String STATUS_VALUES = "BACKLOG|TODO|IN_PROGRESS|IN_REVIEW|DONE";
+	private static final String STATUS_VALUES = "BACKLOG|TODO|IN_PROGRESS|IN_REVIEW|APPROVED|DONE";
 
 	private static final String PRIORITY_VALUES = "LOW|MEDIUM|HIGH|URGENT";
 

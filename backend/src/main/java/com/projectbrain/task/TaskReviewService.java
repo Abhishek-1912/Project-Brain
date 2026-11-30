@@ -3,11 +3,13 @@ package com.projectbrain.task;
 import java.sql.Types;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 import com.projectbrain.agent.api.AgentRunGuard;
 import com.projectbrain.audit.api.AuditLog;
+import com.projectbrain.delivery.api.PullRequestReviews;
 import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.organization.api.ApprovalSettings;
 import com.projectbrain.organization.api.OrgTx;
@@ -51,9 +53,12 @@ class TaskReviewService {
 
 	private final AgentRunGuard agentRuns;
 
+	private final PullRequestReviews pullRequests;
+
 	TaskReviewService(TaskRepository tasks, OrgTx orgTx, JdbcClient jdbc, ProjectLookup projects,
 			ProjectTeamLookup team, ApprovalSettings approvalSettings, CurrentUserProvider currentUser,
-			AuditLog auditLog, AgentRunGuard agentRuns) {
+			AuditLog auditLog, AgentRunGuard agentRuns, PullRequestReviews pullRequests) {
+		this.pullRequests = pullRequests;
 		this.agentRuns = agentRuns;
 		this.tasks = tasks;
 		this.orgTx = orgTx;
@@ -65,9 +70,58 @@ class TaskReviewService {
 		this.auditLog = auditLog;
 	}
 
+	/** githubWarning is set when a rejection could not be posted on the task's pull request. */
+	record ReviewOutcome(TaskView task, String githubWarning) {
+	}
+
 	TaskView apply(UUID orgId, UUID taskId, TaskReviewAction action, long version, String requestedComment) {
+		return apply(orgId, taskId, action, version, requestedComment, null).task();
+	}
+
+	/**
+	 * A task with an open pull request is approved at a commit: the head the reviewer saw must still be the pull
+	 * request's head on GitHub. It then waits as APPROVED until the merge. A rejection is also posted on GitHub.
+	 */
+	ReviewOutcome apply(UUID orgId, UUID taskId, TaskReviewAction action, long version, String requestedComment,
+			String headSha) {
 		UUID actor = currentUser.get().id();
-		String comment = clean(requestedComment);
+		Optional<String> liveHead = Optional.empty();
+		if (action == TaskReviewAction.APPROVED) {
+			orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> tasks.findByOrganizationIdAndId(orgId, taskId)
+				.orElseThrow(() -> new NotFoundException("Task not found.")));
+			liveHead = pullRequests.liveHead(orgId, taskId);
+			if (liveHead.isPresent() && headSha == null) {
+				throw new UnprocessableException("Approving a pull request needs the commit you reviewed.");
+			}
+			if (liveHead.isPresent() && !liveHead.get().equals(headSha)) {
+				throw new ConflictException("The pull request changed. Look at the new commits and approve again.");
+			}
+		}
+		String approvedSha = liveHead.orElse(null);
+		TaskView view = save(orgId, taskId, action, version, clean(requestedComment), actor, approvedSha);
+		if (approvedSha != null) {
+			pullRequests.publishApproval(orgId, taskId, approvedSha);
+		}
+		String warning = null;
+		if (action == TaskReviewAction.REJECTED) {
+			warning = pullRequests.publishRejection(orgId, taskId, displayName(orgId, actor), clean(requestedComment))
+				.orElse(null);
+		}
+		return new ReviewOutcome(view, warning);
+	}
+
+	private String displayName(UUID orgId, UUID actor) {
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> jdbc
+			.sql("SELECT display_name FROM brain.profiles WHERE id = :id")
+			.param("id", actor)
+			.query(String.class)
+			.optional()
+			.filter(name -> !name.isBlank())
+			.orElse("a reviewer"));
+	}
+
+	private TaskView save(UUID orgId, UUID taskId, TaskReviewAction action, long version, String comment, UUID actor,
+			String approvedSha) {
 		return orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
 			Task task = tasks.findByOrganizationIdAndId(orgId, taskId)
 				.orElseThrow(() -> new NotFoundException("Task not found."));
@@ -88,11 +142,14 @@ class TaskReviewService {
 			if (action == TaskReviewAction.REJECTED && comment == null) {
 				throw new UnprocessableException("A rejection needs a comment.");
 			}
-			task.setStatus(nextStatus(action));
+			task.setStatus(approvedSha != null ? TaskStatus.APPROVED : nextStatus(action));
 			// Hibernate checks the version here, so concurrent decisions cannot both succeed.
 			tasks.saveAndFlush(task);
 			long reviewedVersion = action == TaskReviewAction.SUBMITTED ? task.getVersion() : version;
-			record(task, action, actor, reviewedVersion, decision, comment, null);
+			record(task, action, actor, reviewedVersion, decision, comment, null, approvedSha);
+			if (approvedSha != null) {
+				pullRequests.recordApproval(orgId, taskId, approvedSha);
+			}
 			audit(task, action, actor, reviewedVersion, decision);
 			return TaskView.from(task);
 		});
@@ -109,7 +166,7 @@ class TaskReviewService {
 		task.setStatus(TaskStatus.IN_REVIEW);
 		tasks.saveAndFlush(task);
 		Decision none = new Decision(null, false);
-		record(task, TaskReviewAction.SUBMITTED, actor, task.getVersion(), none, null, runId);
+		record(task, TaskReviewAction.SUBMITTED, actor, task.getVersion(), none, null, runId, null);
 		audit(task, TaskReviewAction.SUBMITTED, actor, task.getVersion(), none);
 	}
 
@@ -141,13 +198,13 @@ class TaskReviewService {
 	}
 
 	private void record(Task task, TaskReviewAction action, UUID actor, long reviewedVersion, Decision decision,
-			String comment, UUID agentRunId) {
+			String comment, UUID agentRunId, String approvedSha) {
 		jdbc.sql("""
 				INSERT INTO brain.task_reviews
 				    (id, organization_id, project_id, task_id, task_version, action, actor_id, job_role_id,
-				     approval_basis, self_approved, comment, agent_run_id)
+				     approval_basis, self_approved, comment, agent_run_id, approved_sha)
 				VALUES (:id, :orgId, :projectId, :taskId, :taskVersion, :action, :actor, :jobRoleId,
-				        :basis, :selfApproved, :comment, :agentRunId)
+				        :basis, :selfApproved, :comment, :agentRunId, :approvedSha)
 				""")
 			.param("id", UUID.randomUUID())
 			.param("orgId", task.getOrganizationId())
@@ -161,6 +218,7 @@ class TaskReviewService {
 			.param("selfApproved", decision.selfApproved())
 			.param("comment", comment, Types.VARCHAR)
 			.param("agentRunId", agentRunId, Types.OTHER)
+			.param("approvedSha", approvedSha, Types.VARCHAR)
 			.update();
 	}
 
@@ -181,6 +239,7 @@ class TaskReviewService {
 			case SUBMITTED -> SUBMITTABLE.contains(status);
 			case APPROVED, REJECTED, WITHDRAWN -> status == TaskStatus.IN_REVIEW;
 			case REOPENED -> status == TaskStatus.DONE;
+			case STALE -> false;
 		};
 		if (!allowed) {
 			throw new ConflictException("This review action is not available for the task's current status.");
@@ -192,6 +251,7 @@ class TaskReviewService {
 			case SUBMITTED -> TaskStatus.IN_REVIEW;
 			case APPROVED -> TaskStatus.DONE;
 			case REJECTED, WITHDRAWN, REOPENED -> TaskStatus.IN_PROGRESS;
+			case STALE -> TaskStatus.IN_REVIEW;
 		};
 	}
 
