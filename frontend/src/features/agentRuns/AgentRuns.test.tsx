@@ -346,6 +346,63 @@ describe('agent runs on a task', () => {
     expect(within(work).getByRole('button', { name: 'Download src/Booking.java' })).toBeInTheDocument()
   })
 
+  const showRun = (finished: ReturnType<typeof run>, role: Role = 'MEMBER', readOnly = false) => {
+    serve({
+      [`GET ${TASK_PATH}/agent-runs`]: () => json(200, [finished]),
+      [`GET ${BASE}/agent-runs/${finished.id}`]: () => json(200, finished),
+    })
+    renderPanel(role, readOnly, { status: 'IN_REVIEW' })
+  }
+
+  const withFiles = (files: { path: string; content: string }[]) =>
+    run({ id: '12345678-aaaa', submission: { ...submission, content: { ...submission.content, files } } })
+
+  function watchDownloads() {
+    const downloads: string[] = []
+    URL.createObjectURL = vi.fn(() => 'blob:zip')
+    URL.revokeObjectURL = vi.fn()
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download)
+    })
+    return downloads
+  }
+
+  it('downloads the draft files as one zip, also for a viewer', async () => {
+    showRun(withFiles([{ path: 'src/Booking.java', content: 'class Booking {}' }]), 'VIEWER', true)
+    const user = userEvent.setup()
+    const downloads = watchDownloads()
+
+    await user.click(await screen.findByRole('button', { name: 'Download as ZIP' }))
+
+    expect(downloads).toEqual(['task-cccccccc-run-12345678.zip'])
+    expect(vi.mocked(URL.createObjectURL).mock.calls[0][0]).toMatchObject({ type: 'application/zip' })
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:zip')
+    expect(screen.queryByText(/Left out of the zip/)).not.toBeInTheDocument()
+  })
+
+  it('reports files left out of the zip', async () => {
+    showRun(
+      withFiles([
+        { path: 'a.txt', content: '1' },
+        { path: '..', content: '2' },
+      ]),
+    )
+    const user = userEvent.setup()
+    const downloads = watchDownloads()
+
+    await user.click(await screen.findByRole('button', { name: 'Download as ZIP' }))
+
+    expect(downloads).toHaveLength(1)
+    expect(screen.getByText('Left out of the zip, because the path can’t be used safely: ..')).toBeInTheDocument()
+  })
+
+  it('offers no zip when there are no draft files', async () => {
+    showRun(withFiles([]))
+
+    await screen.findByRole('region', { name: 'Submitted work' })
+    expect(screen.queryByRole('button', { name: 'Download as ZIP' })).not.toBeInTheDocument()
+  })
+
   it('hides review actions while an agent is working', async () => {
     const working = run({ status: 'RUNNING' })
     serve({

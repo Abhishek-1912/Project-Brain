@@ -3,6 +3,7 @@
 Status: Draft for developer review
 Date: 2026-11-26
 Added 2026-11-29: the Agent activity screen and live run progress, approved by the developer.
+Added 2026-11-30: Download as ZIP on submissions, asked for by the developer.
 Source: PRD roadmap, Phase 6 ("LangGraph, task contracts, agent execution"), PRD rules 7, 9 and 10, strategic acceptance criteria 4 and 6, and PRD section 7 ("Unlimited development execution must not be offered without usage controls and cost safeguards")
 Builds on: ADR 0001 to ADR 0005, `2026-11-22-role-based-agent-workflow-design.md`, `2026-11-22-agent-training-evaluation-design.md`, and the Phase 2 to Phase 5 designs
 
@@ -209,6 +210,7 @@ The existing review flow is used unchanged for approve and reject:
 
 - **Agents** (Owner and Admin): list of agents, with a form to edit them (role prompt, playbook, allowed tools as checkboxes, model from the list, limits, output kind, approver job role), version history, and activate or deactivate.
 - **Task detail:** a Contract section (view, edit, Draft contract, version history), the Run agent button and dialog (agent picker, estimated cap, budget warning), run status with its steps, and the latest submission.
+- **Download as ZIP:** a submission with draft files has a **Download as ZIP** button, so they can be tried on a local machine before Phase 7 delivers code through Git. The zip is built in the browser from the data the page already has (no API change, no audit entry: it shows nothing new) with `fflate`. Anyone who can view the submission can use it. File paths become the folder structure after cleaning: no leading slash or drive letter, no `.`, `..` or `~` parts, no control characters. A file whose path leaves nothing, or clashes with an earlier one, is left out and named on screen. The zip is named `task-<short id>-run-<short id>.zip`. *(Details are Claude's call.)*
 - **Review queue:** submissions show the agent and model that produced them.
 - **Usage** (Owner and Admin): budget bar, spend tables, recent runs, and a budget form for the Owner.
 - **Agent activity** (everyone who can view the projects): every agent run in the organization that is `QUEUED`, `RUNNING` or `NEEDS_INPUT`. Each row shows the agent, the task (linked, opening it on its project's task list), the project, the current step (the latest finished step: its number and whether it was the model or which tool), cost so far, start time and status. Read-only, refreshed by polling, scoped to the organization. It shows no project text beyond task and project names: no reasons, step arguments or contract text. A `NEEDS_INPUT` run is listed only while it is the task's newest agent run and the task is not `DONE`, so old ones drop off. *(Claude's call.)* No new tables.

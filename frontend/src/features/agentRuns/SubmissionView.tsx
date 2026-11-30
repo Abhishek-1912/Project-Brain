@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { quietButton } from '../requirements/TestModeBanner'
 import type { AgentSubmission, SubmissionContent } from './useAgentRuns'
+import { buildZip } from './zipFiles'
 
 interface Check {
   name: string
@@ -23,6 +24,38 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+function save(name: string, data: Blob) {
+  const url = URL.createObjectURL(data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+function DownloadZip({ name, files }: { name: string; files: NonNullable<SubmissionContent['files']> }) {
+  const [skipped, setSkipped] = useState<string[]>([])
+
+  function download() {
+    const zip = buildZip(files)
+    setSkipped(zip.skipped)
+    if (zip.bytes) save(name, new Blob([new Uint8Array(zip.bytes)], { type: 'application/zip' }))
+  }
+
+  return (
+    <div className="mt-2">
+      <button type="button" className={quietButton} onClick={download}>
+        Download as ZIP
+      </button>
+      {skipped.length > 0 && (
+        <p role="status" className="mt-1 text-xs break-all text-warning">
+          Left out of the zip, because the path can’t be used safely: {skipped.join(', ')}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function DraftFile({ file }: { file: NonNullable<SubmissionContent['files']>[number] }) {
   const [copied, setCopied] = useState<string | null>(null)
 
@@ -36,13 +69,9 @@ function DraftFile({ file }: { file: NonNullable<SubmissionContent['files']>[num
   }
 
   function download() {
-    const url = URL.createObjectURL(new Blob([file.content], { type: 'text/plain' }))
-    const link = document.createElement('a')
-    link.href = url
     // Only the file name, so a submitted path can never choose a folder.
-    link.download = file.path.split(/[\\/]/).pop() || 'draft.txt'
-    link.click()
-    URL.revokeObjectURL(url)
+    const name = file.path.split(/[\\/]/).pop() || 'draft.txt'
+    save(name, new Blob([file.content], { type: 'text/plain' }))
   }
 
   return (
@@ -65,7 +94,7 @@ function DraftFile({ file }: { file: NonNullable<SubmissionContent['files']>[num
 }
 
 /** What the agent handed in. Everything is shown as plain text. */
-export function SubmissionView({ submission }: { submission: AgentSubmission }) {
+export function SubmissionView({ submission, zip }: { submission: AgentSubmission; zip: string }) {
   const content = submission.content as unknown as SubmissionContent
   const failed = (submission.checkResults as Check[]).filter((check) => !check.passed)
   const answers = submission.criteriaReport as unknown as Answer[]
@@ -156,6 +185,7 @@ export function SubmissionView({ submission }: { submission: AgentSubmission }) 
       {!!content.files?.length && (
         <Part title="Files">
           <p className="text-xs text-text-meta">Draft text only. Nothing has been run or tested.</p>
+          <DownloadZip name={zip} files={content.files} />
           <ul>
             {content.files.map((file, index) => (
               <DraftFile key={index} file={file} />

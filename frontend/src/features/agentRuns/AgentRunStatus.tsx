@@ -3,6 +3,7 @@ import { primaryButton } from '../requirements/TestModeBanner'
 import type { Task } from '../tasks/useTasks'
 import { RunAgentDialog } from './RunAgentDialog'
 import { SubmissionView } from './SubmissionView'
+import { zipName } from './zipFiles'
 import {
   RUN_STATUS,
   isActive,
@@ -36,7 +37,7 @@ export function AgentRunStatus({ orgId, task, canRun, dirty = false, onTaskChang
   // Earlier work stays readable, for example after a rejection while the next run goes on.
   const finished = runs.data?.find((run) => run.status === 'SUCCEEDED')
   const work = useAgentRun(orgId, finished && finished.id !== latest?.id ? finished : undefined)
-  const submission = (finished?.id === latest?.id ? detail.data : work.data)?.submission
+  const submitted = finished?.id === latest?.id ? detail.data : work.data
   const [starting, setStarting] = useState(false)
   useWhenRunEnds(latest, () => onTaskChanged?.())
 
@@ -87,7 +88,9 @@ export function AgentRunStatus({ orgId, task, canRun, dirty = false, onTaskChang
         </button>
       )}
       {runnable && dirty && <p className="mt-2 text-xs text-text-meta">Save your changes before running an agent.</p>}
-      {submission && <SubmissionView submission={submission} />}
+      {submitted?.submission && (
+        <SubmissionView key={submitted.id} submission={submitted.submission} zip={zipName(task.id, submitted.id)} />
+      )}
       {starting && contract.data && (
         <RunAgentDialog
           orgId={orgId}

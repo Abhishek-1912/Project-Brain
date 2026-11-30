@@ -309,3 +309,20 @@
 - [ ] **Step 4:** Run the full suite: `pytest -q ai-service/tests`, `./mvnw -q verify`, `npm test && npm run lint && npm run build`. Expected: all pass. Record the counts in `docs/status.md`.
 - [ ] **Step 5:** Ask the developer to apply `V8` to Supabase and restart the services, then hand over browser Part 5. Do not mark it done.
 - [ ] **Step 6:** Stop for developer review, then commit `feat: add usage page and Phase 6 records`.
+
+### Task 14: Download a submission as ZIP
+
+Added 2026-11-30 at the developer's request, after Task 13.
+
+**Files:**
+- Create: `frontend/src/features/agentRuns/zipFiles.ts`, `zipFiles.test.ts`
+- Modify: `frontend/src/features/agentRuns/SubmissionView.tsx`, `AgentRunStatus.tsx`, `AgentRuns.test.tsx`, `frontend/package.json` (`fflate` 0.8.3, exact), `docs/testing/browser-acceptance.md`
+
+**Interfaces:**
+- `safeZipPath(path): string | null`, `buildZip(files): {bytes, skipped}`, `zipName(taskId, runId)`, as design 7.10 describes. No backend or API change.
+
+- [ ] **Step 1:** Write failing tests for path cleaning, zip contents, clashes, the button's visibility (only with draft files, also for a Viewer) and the report of left-out files.
+- [ ] **Step 2:** Run `npm test -- zipFiles AgentRuns`. Expected: FAIL.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Run `npm test && npm run lint && npm run build`. Expected: all pass.
+- [ ] **Step 5:** Add browser step 75a, unchecked. Stop for developer review, then commit `feat: download submissions as zip`.

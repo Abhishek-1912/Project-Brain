@@ -153,6 +153,7 @@ Sign in as the **Owner**. Use Groq's free tier and dummy data. The project needs
 | 73 | Click **Run agent**, keep the standard agent, then **Start run**. | The dialog showed the limits. The task moves to In progress, review buttons are hidden, and steps appear without a reload. |
 | 74 | While it runs, open **Agent activity** and click the task name. | The run shows the agent, task, project, current step, cost so far, start time and status, and updates without a reload. The task opens from the link. When it succeeds or fails, it leaves the list. A run that needs input stays. |
 | 75 | When the run ends, read the result. If it stopped instead, note the reason, and run it again after a minute. | The task is In review. Checks come first, then the criteria, plan and draft files. **Copy** and **Download** work. |
+| 75a | Under **Files**, click **Download as ZIP**, and unzip the file. | A zip named `task-…-run-….zip` holds every draft file in its folders, with the same text. If a file was left out, the page names it. The button is only there when there are draft files. |
 | 76 | As the **Member**, open **My reviews**. | The task is listed with the agent’s name and model, marked **Role holder**. The Owner, who pressed Run, does not have it, because someone else holds the role. |
 | 77 | As the Member, reject it with a comment. Then, as the Owner, run the agent again. | The task returns to **In progress**. The new result responds to the comment. |
 | 78 | As the Member, approve the new result. | The task is **Done**, with the approval in its history. |
