@@ -410,7 +410,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reject a task with a required comment */
+        /** Reject a task with a required comment (also posted on its pull request, which goes back to draft) */
         post: operations["rejectTask"];
         delete?: never;
         options?: never;
@@ -1388,6 +1388,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/agent-runs/{runId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a running coding agent (anyone who can edit tasks); its commits stay on the branch */
+        post: operations["stopAgentRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/pull-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        /** The task's open pull request, or its newest one */
+        get: operations["getTaskPullRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{orgId}/agent-runs/{runId}": {
         parameters: {
             query?: never;
@@ -1452,10 +1496,439 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/projects/{projectId}/repository": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** Show the project's linked GitHub repository and the app install link */
+        get: operations["getProjectRepository"];
+        /** Link a private GitHub repository the Project Brain app is installed on (owner or admin) */
+        put: operations["linkProjectRepository"];
+        post?: never;
+        /** Unlink the repository (owner or admin); refused while a coding agent runs on the project */
+        delete: operations["unlinkProjectRepository"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/projects/{projectId}/repository/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-read the linked repository, following a move to a new owner or name (owner or admin) */
+        post: operations["recheckProjectRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/worker/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A coding worker exchanges its one-time ticket for its run's credentials and brief
+         * @description Takes no bearer token. The ticket works once, within two minutes, while the run is queued. Every refusal is the same 401.
+         */
+        post: operations["claimWorkerRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/worker/runs/{runId}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record one step of a coding run (the run's own token only) */
+        post: operations["reportWorkerStep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/worker/runs/{runId}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * One model call for a coding run, relayed to the AI service (the run's own token only)
+         * @description Project Brain adds the run's provider and model, refuses a call that could pass the run's token cap or a used-up budget, and records the tokens on the run before replying.
+         */
+        post: operations["workerModelCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/worker/runs/{runId}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The worker's final report (the run's own token only)
+         * @description A SUCCEEDED run must name the branch's real head commit. Its pull request becomes ready for review and the task goes to review. Other outcomes give the task back and leave the draft.
+         */
+        post: operations["finishWorkerRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/worker/runs/{runId}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tell Project Brain the worker is alive (the run's own token only) */
+        post: operations["workerHeartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/jira-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** The organization's Jira connection, without its token (owner or admin) */
+        get: operations["getJiraConnection"];
+        /** Connect Jira Cloud with an account email and API token (owner only); the token is stored encrypted and never returned */
+        put: operations["connectJira"];
+        post?: never;
+        /** Remove the Jira connection (owner only) */
+        delete: operations["disconnectJira"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/projects/{projectId}/jira": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** The Jira project linked to this project */
+        get: operations["getProjectJira"];
+        /** Link a Jira project (owner or admin) */
+        put: operations["linkProjectJira"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/projects/{projectId}/jira/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Backlog tasks from open Jira tickets, skipping ones already imported (at most 200) */
+        post: operations["importJiraTickets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/jira": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        /** The task's Jira ticket and whether Jira has heard about its pull request and Done */
+        get: operations["getTaskJira"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/jira/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Jira whatever it has not heard about yet */
+        post: operations["retryTaskJira"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/worker-runner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** Which worker runner this server uses, and whether GitHub is set up (owner or admin) */
+        get: operations["getWorkerRunner"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        JiraConnection: {
+            connected?: boolean;
+            /** @description False when the server has no JIRA_TOKEN_KEY */
+            configured?: boolean;
+            siteUrl?: string;
+            accountEmail?: string;
+        };
+        ProjectJiraLink: {
+            jiraProjectKey?: string | null;
+            connected?: boolean;
+        };
+        TaskJira: {
+            key?: string;
+            url?: string | null;
+            /** @description The last Jira failure or warning */
+            lastError?: string;
+            prLinked?: boolean;
+            doneSynced?: boolean;
+        };
+        WorkerClaim: {
+            /** Format: uuid */
+            runId: string;
+            ticket: string;
+        };
+        WorkerClaimResult: {
+            /** @description The run's MCP token. Shown only here. */
+            runToken?: string;
+            /** @description Contents write on the run's repository only */
+            githubToken?: string;
+            /** Format: date-time */
+            githubTokenExpiresAt?: string;
+            repo?: {
+                owner?: string;
+                name?: string;
+                cloneUrl?: string;
+            };
+            branch?: string;
+            contract?: {
+                goal?: string;
+                acceptanceCriteria?: string[];
+                inputs?: components["schemas"]["ContractInputs"];
+            };
+            rolePrompt?: string;
+            playbook?: string;
+            rejectionComments?: string[];
+            caps?: {
+                timeSeconds?: number;
+                maxSteps?: number;
+                commandSeconds?: number;
+            };
+            /** Format: int64 */
+            tokenCap?: number;
+            allowedTools?: components["schemas"]["AgentTool"][];
+            provider?: string;
+            model?: string;
+        };
+        WorkerModelCall: {
+            messages: {
+                /** @enum {string} */
+                role?: "system" | "user" | "assistant" | "tool";
+                content?: string;
+                toolCalls?: {
+                    [key: string]: unknown;
+                }[];
+                toolCallId?: string | null;
+                providerData?: {
+                    [key: string]: unknown;
+                } | null;
+            }[];
+            tools?: {
+                [key: string]: unknown;
+            }[];
+            maxOutputTokens: number;
+        };
+        ErrorCode: {
+            code?: string;
+        };
+        TaskPullRequest: {
+            /** Format: uuid */
+            id?: string;
+            number?: number;
+            url?: string;
+            /** @enum {string} */
+            state?: "OPEN" | "MERGED" | "CLOSED";
+            branch?: string;
+            headSha?: string;
+            approvedSha?: string | null;
+        };
+        WorkerFinish: {
+            /** @enum {string} */
+            outcome: "SUCCEEDED" | "NEEDS_INPUT" | "LIMIT_REACHED" | "FAILED";
+            errorCode?: string | null;
+            reason?: string | null;
+            headSha: string;
+            summary?: string;
+            checks: {
+                name?: string;
+                command?: string;
+                passed?: number | null;
+                total?: number | null;
+                failed?: number | null;
+                outputTail?: string;
+            }[];
+            criteriaReport: {
+                criterion?: string;
+                met?: boolean;
+                reason?: string;
+            }[];
+        };
+        WorkerStep: {
+            step: number;
+            /** @enum {string} */
+            kind: "MODEL" | "TOOL" | "FILE_WRITE" | "FILE_DELETE" | "COMMAND" | "COMMIT" | "CHECK";
+            toolName?: string | null;
+            /** @description Written from facts, such as "wrote src/a.ts" */
+            summary: string;
+            link?: string | null;
+            inputTokens?: number;
+            outputTokens?: number;
+            durationMs?: number;
+            /** @enum {string} */
+            outcome: "OK" | "ERROR" | "DENIED";
+        };
+        ProjectRepository: {
+            /** @description False when the server has no GitHub App settings */
+            configured: boolean;
+            linked: boolean;
+            owner?: string | null;
+            name?: string | null;
+            defaultBranch?: string | null;
+            /** Format: date-time */
+            linkedAt?: string | null;
+            installUrl?: string | null;
+        };
+        RepositoryLink: {
+            owner: string;
+            name: string;
+            /** Format: int64 */
+            installationId: number;
+        };
+        RepositoryRecheck: {
+            owner?: string | null;
+            name?: string | null;
+            /** Format: int64 */
+            installationId?: number | null;
+        };
         AgentActivity: {
             /** Format: uuid */
             runId: string;
@@ -1474,8 +1947,10 @@ export interface components {
             currentStep: {
                 step: number;
                 /** @enum {string} */
-                kind: "MODEL" | "TOOL";
+                kind: "MODEL" | "TOOL" | "FILE_WRITE" | "FILE_DELETE" | "COMMAND" | "COMMIT" | "CHECK";
                 toolName?: string | null;
+                /** @description Coding runs only, such as "wrote src/a.ts" */
+                summary?: string | null;
             } | null;
             maxSteps: number;
             costUsd: number;
@@ -1485,6 +1960,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             startedAt: string | null;
+            /** @description The task's open pull request */
+            pullRequestUrl?: string | null;
         };
         AgentRunSummary: {
             /** Format: uuid */
@@ -1502,9 +1979,13 @@ export interface components {
         AgentRunStep: {
             step: number;
             /** @enum {string} */
-            kind: "MODEL" | "TOOL";
+            kind: "MODEL" | "TOOL" | "FILE_WRITE" | "FILE_DELETE" | "COMMAND" | "COMMIT" | "CHECK";
             toolName?: string | null;
             argumentSummary?: string | null;
+            /** @description Coding steps only, written from facts, such as "wrote src/a.ts" */
+            summary?: string | null;
+            /** @description Coding steps only */
+            link?: string | null;
             inputTokens: number;
             outputTokens: number;
             durationMs: number;
@@ -1576,8 +2057,11 @@ export interface components {
         };
         /** @enum {string} */
         AgentTool: "list_projects" | "search_knowledge" | "get_architecture" | "list_stories" | "list_tasks" | "list_job_roles" | "list_notes";
-        /** @enum {string} */
-        OutputKind: "PLAN" | "DRAFT_CODE" | "TEST_CASES" | "DESIGN_NOTES" | "RELEASE_STEPS" | "TASK_BREAKDOWN" | "DOCUMENT";
+        /**
+         * @description CODE_CHANGE is a pull request on the project's linked GitHub repository.
+         * @enum {string}
+         */
+        OutputKind: "PLAN" | "DRAFT_CODE" | "TEST_CASES" | "DESIGN_NOTES" | "RELEASE_STEPS" | "TASK_BREAKDOWN" | "DOCUMENT" | "CODE_CHANGE";
         Agent: {
             /** Format: uuid */
             id: string;
@@ -1605,6 +2089,8 @@ export interface components {
             maxCostUsdPerRun: number;
             maxSteps: number;
             outputKind: components["schemas"]["OutputKind"];
+            /** @description Every kind this version can produce; outputKind is its default */
+            outputKinds: components["schemas"]["OutputKind"][];
             /** Format: uuid */
             createdBy: string;
             /** Format: date-time */
@@ -1625,6 +2111,8 @@ export interface components {
             /** @default 20 */
             maxSteps: number;
             outputKind: components["schemas"]["OutputKind"];
+            /** @description Must include outputKind. Left out, it is just outputKind. */
+            outputKinds?: components["schemas"]["OutputKind"][];
         };
         AgentCreate: {
             key: string;
@@ -1714,13 +2202,18 @@ export interface components {
             status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "NEEDS_INPUT" | "LIMIT_REACHED";
             /** Format: date-time */
             createdAt: string;
+            /** @description How long a coding worker ran; 0 for other runs */
+            workerSeconds?: number;
         };
         /** @enum {string} */
         Role: "OWNER" | "ADMIN" | "MEMBER" | "VIEWER";
         /** @enum {string} */
         ProjectStatus: "ACTIVE" | "ARCHIVED";
-        /** @enum {string} */
-        TaskStatus: "BACKLOG" | "TODO" | "IN_PROGRESS" | "IN_REVIEW" | "DONE";
+        /**
+         * @description APPROVED means approved in Project Brain and waiting for its pull request to be merged. Only approval and the merge watcher set it.
+         * @enum {string}
+         */
+        TaskStatus: "BACKLOG" | "TODO" | "IN_PROGRESS" | "IN_REVIEW" | "APPROVED" | "DONE";
         /** @enum {string} */
         TaskPriority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
         Me: {
@@ -1948,9 +2441,11 @@ export interface components {
             version: number;
             /** @description Required and non-blank when rejecting */
             comment?: string | null;
+            /** @description Approve only. The pull request commit the reviewer approved; required when the task has an open pull request, and it must still be the head on GitHub. */
+            headSha?: string | null;
         };
         /** @enum {string} */
-        TaskReviewAction: "SUBMITTED" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "REOPENED";
+        TaskReviewAction: "SUBMITTED" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "REOPENED" | "STALE";
         TaskReview: {
             /** @description Set when an agent run made the submission */
             agentRun?: components["schemas"]["AgentRunSummary"] | null;
@@ -2518,6 +3013,15 @@ export interface components {
         };
         /** @description Validation failed */
         Unprocessable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description A service Project Brain depends on is not set up or did not answer */
+        ServiceUnavailable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -3465,13 +3969,15 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Task after the review action */
+            /** @description Task after the review action, with githubWarning when GitHub could not be told */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Task"];
+                    "application/json": components["schemas"]["Task"] & {
+                        githubWarning?: string;
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -5214,6 +5720,60 @@ export interface operations {
             };
         };
     };
+    stopAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getTaskPullRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pull request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskPullRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getAgentRun: {
         parameters: {
             query?: never;
@@ -5301,6 +5861,548 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getProjectRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link, or linked false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRepository"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    linkProjectRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepositoryLink"];
+            };
+        };
+        responses: {
+            /** @description The saved link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRepository"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    unlinkProjectRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    recheckProjectRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepositoryRecheck"];
+            };
+        };
+        responses: {
+            /** @description The updated link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRepository"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    claimWorkerRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerClaim"];
+            };
+        };
+        responses: {
+            /** @description The run token, a one-repository GitHub token, the branch, the contract and the caps */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerClaimResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    reportWorkerStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerStep"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    workerModelCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerModelCall"];
+            };
+        };
+        responses: {
+            /** @description The model's reply and the tokens it used */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Refused before calling the model: code TOKEN_CAP or BUDGET */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorCode"];
+                };
+            };
+            422: components["responses"]["Unprocessable"];
+            /** @description The model call failed; code is a safe provider error code */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorCode"];
+                };
+            };
+        };
+    };
+    finishWorkerRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerFinish"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    workerHeartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent run ID */
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getJiraConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraConnection"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    connectJira: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    siteUrl: string;
+                    /** Format: email */
+                    accountEmail: string;
+                    apiToken: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The saved connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraConnection"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    disconnectJira: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getProjectJira: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectJiraLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    linkProjectJira: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    jiraProjectKey: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectJiraLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    importJiraTickets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many were created and skipped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created?: number;
+                        skipped?: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getTaskJira: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskJira"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    retryTaskJira: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket after the retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskJira"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getWorkerRunner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The runner */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        runner?: "docker" | "github-actions";
+                        configured?: boolean;
+                        githubConfigured?: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };

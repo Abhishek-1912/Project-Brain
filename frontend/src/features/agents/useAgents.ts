@@ -30,6 +30,7 @@ export const OUTPUT_KINDS: Record<OutputKind, string> = {
   RELEASE_STEPS: 'Release steps',
   TASK_BREAKDOWN: 'Task breakdown',
   DOCUMENT: 'Document',
+  CODE_CHANGE: 'Code change (pull request)',
 }
 
 export function modelLabel(model: AiModel) {

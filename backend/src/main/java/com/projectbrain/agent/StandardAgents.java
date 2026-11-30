@@ -45,13 +45,13 @@ class StandardAgents implements OrganizationInitializer {
 	private static final String PLAYBOOK_HEADING = "## Playbook";
 
 	private static final List<Standard> STANDARD = List.of(
-			new Standard("PROJECT_MANAGER", "Project Manager", "project-manager", "TASK_BREAKDOWN",
+			new Standard("PROJECT_MANAGER", "Project Manager", "project-manager", "TASK_BREAKDOWN", false,
 					ModelInfo.Tier.STRONG),
-			new Standard("ARCHITECT", "Architect", "architect", "DESIGN_NOTES", ModelInfo.Tier.STRONG),
-			new Standard("BACKEND", "Backend", "backend", "DRAFT_CODE", ModelInfo.Tier.CHEAP),
-			new Standard("FRONTEND", "Frontend", "frontend", "DRAFT_CODE", ModelInfo.Tier.CHEAP),
-			new Standard("QA", "QA", "qa", "TEST_CASES", ModelInfo.Tier.CHEAP),
-			new Standard("DEVOPS", "DevOps", "devops", "RELEASE_STEPS", ModelInfo.Tier.CHEAP));
+			new Standard("ARCHITECT", "Architect", "architect", "DESIGN_NOTES", false, ModelInfo.Tier.STRONG),
+			new Standard("BACKEND", "Backend", "backend", "DRAFT_CODE", true, ModelInfo.Tier.CHEAP),
+			new Standard("FRONTEND", "Frontend", "frontend", "DRAFT_CODE", true, ModelInfo.Tier.CHEAP),
+			new Standard("QA", "QA", "qa", "TEST_CASES", true, ModelInfo.Tier.CHEAP),
+			new Standard("DEVOPS", "DevOps", "devops", "RELEASE_STEPS", true, ModelInfo.Tier.CHEAP));
 
 	private final AgentStore store;
 
@@ -154,7 +154,7 @@ class StandardAgents implements OrganizationInitializer {
 		ModelInfo model = defaultModel(standard.tier());
 		return new Setup(prompt.rolePrompt(), prompt.playbook(), AgentCatalog.TOOLS, model.provider(), model.model(),
 				AgentCatalog.DEFAULT_MAX_TOKENS, new BigDecimal(AgentCatalog.DEFAULT_MAX_COST_USD),
-				AgentCatalog.DEFAULT_MAX_STEPS, standard.outputKind());
+				AgentCatalog.DEFAULT_MAX_STEPS, standard.outputKind(), standard.outputKinds());
 	}
 
 	/** The configured provider's model for this tier, or any model of the tier when that provider has none listed. */
@@ -185,7 +185,14 @@ class StandardAgents implements OrganizationInitializer {
 				text.substring(playbook + PLAYBOOK_HEADING.length()).strip());
 	}
 
-	private record Standard(String key, String name, String file, String outputKind, ModelInfo.Tier tier) {
+	/** Coding agents can also open pull requests. */
+	private record Standard(String key, String name, String file, String outputKind, boolean codes,
+			ModelInfo.Tier tier) {
+
+		List<String> outputKinds() {
+			return codes ? List.of(outputKind, "CODE_CHANGE") : List.of(outputKind);
+		}
+
 	}
 
 	private record Prompt(String rolePrompt, String playbook) {

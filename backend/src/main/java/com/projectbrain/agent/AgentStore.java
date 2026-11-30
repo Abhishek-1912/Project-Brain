@@ -24,7 +24,8 @@ class AgentStore {
 
 	private static final String VERSION_COLUMNS = """
 			v.id, v.agent_id, v.version, v.role_prompt, v.playbook, v.allowed_tools, v.provider, v.model,
-			v.max_tokens_per_run, v.max_cost_usd_per_run, v.max_steps, v.output_kind, v.created_by, v.created_at
+			v.max_tokens_per_run, v.max_cost_usd_per_run, v.max_steps, v.output_kind, v.output_kinds, v.created_by,
+			v.created_at
 			""";
 
 	/** Standard agents in the order a project uses them, then custom agents by name. */
@@ -43,7 +44,8 @@ class AgentStore {
 			row.getObject("id", UUID.class), row.getObject("agent_id", UUID.class), row.getInt("version"),
 			row.getString("role_prompt"), row.getString("playbook"), tools(row), row.getString("provider"),
 			row.getString("model"), row.getInt("max_tokens_per_run"), row.getBigDecimal("max_cost_usd_per_run"),
-			row.getInt("max_steps"), row.getString("output_kind"), row.getObject("created_by", UUID.class),
+			row.getInt("max_steps"), row.getString("output_kind"),
+			List.of((String[]) row.getArray("output_kinds").getArray()), row.getObject("created_by", UUID.class),
 			row.getObject("created_at", OffsetDateTime.class));
 
 	private final JdbcClient jdbc;
@@ -138,9 +140,10 @@ class AgentStore {
 		jdbc.sql("""
 				INSERT INTO brain.agent_definition_versions
 				    (id, organization_id, agent_id, version, role_prompt, playbook, allowed_tools, provider, model,
-				     max_tokens_per_run, max_cost_usd_per_run, max_steps, output_kind, created_by)
+				     max_tokens_per_run, max_cost_usd_per_run, max_steps, output_kind, output_kinds, created_by)
 				SELECT :id, :orgId, :agentId, COALESCE(MAX(version), 0) + 1, :rolePrompt, :playbook,
-				       string_to_array(:tools, ','), :provider, :model, :maxTokens, :maxCost, :maxSteps, :outputKind, :actor
+				       string_to_array(:tools, ','), :provider, :model, :maxTokens, :maxCost, :maxSteps, :outputKind,
+				       string_to_array(:outputKinds, ','), :actor
 				FROM brain.agent_definition_versions
 				WHERE organization_id = :orgId AND agent_id = :agentId
 				""")
@@ -156,6 +159,7 @@ class AgentStore {
 			.param("maxCost", setup.maxCostUsdPerRun())
 			.param("maxSteps", setup.maxSteps())
 			.param("outputKind", setup.outputKind())
+			.param("outputKinds", String.join(",", setup.outputKinds()))
 			.param("actor", actor)
 			.update();
 		jdbc.sql("""
@@ -190,7 +194,8 @@ class AgentStore {
 
 	/** A validated version to save. */
 	record Setup(String rolePrompt, String playbook, List<String> allowedTools, String provider, String model,
-			int maxTokensPerRun, BigDecimal maxCostUsdPerRun, int maxSteps, String outputKind) {
+			int maxTokensPerRun, BigDecimal maxCostUsdPerRun, int maxSteps, String outputKind,
+			List<String> outputKinds) {
 	}
 
 }

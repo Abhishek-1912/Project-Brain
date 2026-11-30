@@ -45,6 +45,12 @@ class AgentRunController {
 		return runs.get(orgId, runId);
 	}
 
+	@PostMapping("/agent-runs/{runId}/stop")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void stop(@PathVariable UUID orgId, @PathVariable UUID runId) {
+		runs.stop(orgId, runId);
+	}
+
 	@PostMapping("/tasks/{taskId}/contract/draft")
 	Suggestion draftContract(@PathVariable UUID orgId, @PathVariable UUID taskId) {
 		return drafts.draft(orgId, taskId);

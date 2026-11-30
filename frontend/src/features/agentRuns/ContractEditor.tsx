@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { OUTPUT_KINDS, failureText, type OutputKind } from '../agents/useAgents'
+import { useRepository } from '../delivery/useDelivery'
 import { useKnowledgeNotes } from '../knowledge/useKnowledge'
 import { primaryButton, quietButton } from '../requirements/TestModeBanner'
 import { useSaveContract, type TaskContractInput } from './useAgentRuns'
@@ -28,6 +29,7 @@ interface ContractEditorProps {
 export function ContractEditor({ orgId, projectId, taskId, start, onClose }: ContractEditorProps) {
   const save = useSaveContract(orgId, taskId)
   const notes = useKnowledgeNotes(orgId, projectId).data?.items ?? []
+  const repositoryLinked = useRepository(orgId, projectId).data?.linked ?? false
   const [goal, setGoal] = useState(start?.goal ?? '')
   const [criteria, setCriteria] = useState(start?.acceptanceCriteria.join('\n') ?? '')
   const [outputKind, setOutputKind] = useState<OutputKind>(start?.outputKind ?? 'DOCUMENT')
@@ -90,11 +92,14 @@ export function ContractEditor({ orgId, projectId, taskId, start, onClose }: Con
             onChange={(event) => setOutputKind(event.target.value as OutputKind)}
           >
             {Object.entries(OUTPUT_KINDS).map(([value, label]) => (
-              <option key={value} value={value}>
+              <option key={value} value={value} disabled={value === 'CODE_CHANGE' && !repositoryLinked}>
                 {label}
               </option>
             ))}
           </select>
+          {!repositoryLinked && (
+            <p className="text-xs text-text-meta">Link a GitHub repository to this project to choose Code change.</p>
+          )}
         </div>
         <fieldset className="flex flex-col gap-1.5">
           <legend className="text-sm font-medium text-text-primary">Architecture to read</legend>

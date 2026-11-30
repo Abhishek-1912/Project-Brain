@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { primaryButton } from '../requirements/TestModeBanner'
+import { CodingSubmission } from '../delivery/CodingSubmission'
+import { PullRequestCard } from '../delivery/PullRequestCard'
+import { useStopRun } from '../delivery/useDelivery'
+import { primaryButton, quietButton } from '../requirements/TestModeBanner'
 import type { Task } from '../tasks/useTasks'
 import { RunAgentDialog } from './RunAgentDialog'
 import { SubmissionView } from './SubmissionView'
@@ -39,6 +42,8 @@ export function AgentRunStatus({ orgId, task, canRun, dirty = false, onTaskChang
   const work = useAgentRun(orgId, finished && finished.id !== latest?.id ? finished : undefined)
   const submitted = finished?.id === latest?.id ? detail.data : work.data
   const [starting, setStarting] = useState(false)
+  const stop = useStopRun(orgId, task.id)
+  const coding = contract.data?.outputKind === 'CODE_CHANGE' || latest?.submission?.outputKind === 'CODE_CHANGE'
   useWhenRunEnds(latest, () => onTaskChanged?.())
 
   const runnable =
@@ -72,8 +77,20 @@ export function AgentRunStatus({ orgId, task, canRun, dirty = false, onTaskChang
               </summary>
               <ol className="mt-1 list-decimal pl-5 font-mono text-xs">
                 {shown.steps.map((step) => (
-                  <li key={step.step}>
-                    {step.kind === 'MODEL' ? 'model' : step.toolName}
+                  <li key={step.step} className="break-words">
+                    {step.summary ? (
+                      step.link ? (
+                        <a href={step.link} target="_blank" rel="noreferrer" className="underline">
+                          {step.summary}
+                        </a>
+                      ) : (
+                        step.summary
+                      )
+                    ) : step.kind === 'MODEL' ? (
+                      'model'
+                    ) : (
+                      step.toolName
+                    )}
                     {step.outcome !== 'OK' && ` (${step.outcome.toLowerCase()})`}
                   </li>
                 ))}
@@ -82,13 +99,23 @@ export function AgentRunStatus({ orgId, task, canRun, dirty = false, onTaskChang
           )}
         </div>
       )}
+      {coding && <PullRequestCard orgId={orgId} taskId={task.id} taskStatus={task.status} running={isActive(latest)} />}
+      {canRun && coding && latest && isActive(latest) && (
+        <button type="button" className={`${quietButton} mt-3`} disabled={stop.isPending}
+          onClick={() => stop.mutate(latest.id)}>
+          Stop agent
+        </button>
+      )}
       {runnable && (
         <button type="button" className={`${primaryButton} mt-3`} disabled={dirty} onClick={() => setStarting(true)}>
           Run agent
         </button>
       )}
       {runnable && dirty && <p className="mt-2 text-xs text-text-meta">Save your changes before running an agent.</p>}
-      {submitted?.submission && (
+      {submitted?.submission?.outputKind === 'CODE_CHANGE' && (
+        <CodingSubmission key={submitted.id} submission={submitted.submission} />
+      )}
+      {submitted?.submission && submitted.submission.outputKind !== 'CODE_CHANGE' && (
         <SubmissionView key={submitted.id} submission={submitted.submission} zip={zipName(task.id, submitted.id)} />
       )}
       {starting && contract.data && (

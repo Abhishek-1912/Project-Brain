@@ -3,6 +3,7 @@ package com.projectbrain.agent;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Optional;
 
 import com.projectbrain.agent.AgentRunStore.NewRun;
 import com.projectbrain.agent.AgentRunStore.RunView;
@@ -10,6 +11,9 @@ import com.projectbrain.agent.api.AgentDefinition;
 import com.projectbrain.agent.api.AgentVersion;
 import com.projectbrain.agent.api.ModelPricing;
 import com.projectbrain.agent.api.SpendGuard;
+import com.projectbrain.agent.AgentRunCompletion.RunRef;
+import com.projectbrain.delivery.api.CodingRuns;
+import com.projectbrain.delivery.api.CodingRuns.Reservation;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.organization.api.OrgTx;
@@ -54,9 +58,16 @@ class AgentRunService {
 
 	private final ModelPricing models;
 
+	private final CodingRuns coding;
+
+	private final AgentRunCompletion completion;
+
 	AgentRunService(OrgTx orgTx, AgentRunStore runs, AgentStore agents, TaskRunAccess tasks,
 			TaskContractReader contracts, ProjectLookup projects, SpendGuard spend, CurrentUserProvider currentUser,
-			AuditLog auditLog, AgentRunWorker worker, ModelPricing models) {
+			AuditLog auditLog, AgentRunWorker worker, ModelPricing models, CodingRuns coding,
+			AgentRunCompletion completion) {
+		this.coding = coding;
+		this.completion = completion;
 		this.models = models;
 		this.orgTx = orgTx;
 		this.runs = runs;
@@ -73,8 +84,45 @@ class AgentRunService {
 	RunView start(UUID orgId, UUID taskId, UUID agentId) {
 		UUID actor = currentUser.get().id();
 		UUID runId = UUID.randomUUID();
-		// The worker starts only after this transaction commits, so it can always see the run.
-		AgentRunWorker.Job job = orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
+		// A pull request run checks its repository and holds a worker slot first, outside the run's transaction.
+		Optional<Reservation> reservation = coding.reserve(orgId, taskId, runId);
+		AgentRunWorker.Job job;
+		try {
+			job = save(orgId, taskId, agentId, actor, runId);
+		}
+		catch (RuntimeException ex) {
+			reservation.ifPresent(coding::cancel);
+			throw ex;
+		}
+		// Read before the worker can finish the run, so the answer describes the run as accepted.
+		RunView accepted = get(orgId, runId);
+		if (reservation.isPresent()) {
+			coding.launch(reservation.get(), actor);
+		}
+		else if (!worker.submit(job)) {
+			throw new ServiceUnavailableException("Too many agent runs are waiting. Try again shortly.");
+		}
+		return accepted;
+	}
+
+	/** Ends a running coding agent at once. Its commits stay on the branch. */
+	void stop(UUID orgId, UUID runId) {
+		UUID actor = currentUser.get().id();
+		RunRef ref = orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
+			RunView run = runs.find(orgId, runId).orElseThrow(() -> new NotFoundException("Agent run not found."));
+			if (runs.lockActive(orgId, runId).isEmpty() || !coding.isCodingRun(orgId, runId)) {
+				throw new ConflictException("Only a running coding agent can be stopped.");
+			}
+			auditLog.record(orgId, "AGENT_RUN_STOPPED", "AI_RUN", runId, Map.of("taskId", run.taskId().toString()));
+			return new RunRef(runId, orgId, runs.lockActive(orgId, runId).orElseThrow().requestedBy());
+		});
+		completion.endUnfinished(ref, "FAILED", "STOPPED", null);
+		coding.stopWorker(orgId, runId);
+	}
+
+	/** The worker starts only after this transaction commits, so it can always see the run. */
+	private AgentRunWorker.Job save(UUID orgId, UUID taskId, UUID agentId, UUID actor, UUID runId) {
+		return orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
 			// Holding the task makes a second start wait, then see this run.
 			RunnableTask task = tasks.lock(orgId, taskId)
 				.orElseThrow(() -> new NotFoundException("Task not found."));
@@ -103,12 +151,6 @@ class AgentRunService {
 			return new AgentRunWorker.Job(runId, orgId, task.projectId(), taskId, actor, version.id(),
 					contract.version());
 		});
-		// Read before the worker can finish the run, so the answer describes the run as accepted.
-		RunView accepted = get(orgId, runId);
-		if (!worker.submit(job)) {
-			throw new ServiceUnavailableException("Too many agent runs are waiting. Try again shortly.");
-		}
-		return accepted;
 	}
 
 	List<RunView> forTask(UUID orgId, UUID taskId) {
@@ -135,9 +177,9 @@ class AgentRunService {
 			throw new UnprocessableException(
 					"This agent's model is no longer available. Edit the agent to choose one.");
 		}
-		if (!version.outputKind().equals(contract.outputKind())) {
+		if (!version.outputKinds().contains(contract.outputKind())) {
 			throw new UnprocessableException("The contract asks for " + contract.outputKind()
-					+ ", but this agent produces " + version.outputKind() + ".");
+					+ ", but this agent produces " + String.join(", ", version.outputKinds()) + ".");
 		}
 		return version;
 	}

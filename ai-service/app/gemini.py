@@ -164,3 +164,16 @@ def get_gemini_provider(model: str | None = None) -> GeminiProvider:
         raise ProviderError("PROVIDER_ERROR")
     client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=TIMEOUT_MILLISECONDS))
     return GeminiProvider(client, model or os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL)
+
+
+def export_provider_data(content) -> dict | None:
+    """A Gemini turn as plain JSON, so a worker can hand it back on its next call. Thought signatures survive."""
+    if content is None:
+        return None
+    return content.model_dump(mode="json", exclude_none=True)
+
+
+def restore_provider_data(data: dict | None):
+    if data is None:
+        return None
+    return types.Content.model_validate(data)

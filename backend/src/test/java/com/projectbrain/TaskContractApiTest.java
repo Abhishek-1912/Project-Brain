@@ -58,6 +58,31 @@ class TaskContractApiTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void withALinkedRepositoryAStoryTaskDeliversAPullRequest() throws Exception {
+		Fixture f = fixture();
+		linkRepository(f);
+		story(f, f.project, "APPROVED", f.backend);
+
+		UUID task = convert(f);
+
+		contract(f, f.owner, task).andExpect(jsonPath("$.outputKind").value("CODE_CHANGE"))
+			.andExpect(jsonPath("$.checks.length()").value(0));
+	}
+
+	@Test
+	void codeChangeNeedsALinkedRepository() throws Exception {
+		Fixture f = fixture();
+		UUID task = convertedTask(f);
+		String body = "{\"goal\":\"Add login\",\"acceptanceCriteria\":[\"Works\"],\"outputKind\":\"CODE_CHANGE\"}";
+
+		save(f, f.owner, task, body).andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.detail").value("Link a GitHub repository to this project before choosing Code change."));
+		linkRepository(f);
+		save(f, f.owner, task, body).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.outputKind").value("CODE_CHANGE"));
+	}
+
+	@Test
 	void withoutAnArchitectureOrAnAgentTheTaskIsStillCreated() throws Exception {
 		Fixture f = fixture();
 		UUID writer = seedJobRole(f.org, "Writer", true);
@@ -309,6 +334,19 @@ class TaskContractApiTest extends TeamApiTestBase {
 				VALUES (?, ?, ?, 'Note', 'Body', ?, ?)
 				""", note, f.org, project, f.owner, f.owner);
 		return note;
+	}
+
+	private static void linkRepository(Fixture f) throws Exception {
+		execute("""
+				INSERT INTO brain.project_repositories (id, organization_id, project_id, github_owner, github_repo,
+				    github_repo_id, installation_id, default_branch, linked_by)
+				VALUES (?, ?, ?, 'acme', 'shop', 42, 7, 'main', ?)
+				""", UUID.randomUUID(), f.org, f.project, f.owner);
+	}
+
+	private UUID convertedTask(Fixture f) throws Exception {
+		story(f, f.project, "APPROVED", f.backend);
+		return convert(f);
 	}
 
 	private static void approvedArchitecture(Fixture f) throws Exception {

@@ -17,6 +17,9 @@ const RUN_TYPES: Record<UsageReport['recentRuns'][number]['runType'], string> = 
 
 const count = (value: number) => value.toLocaleString('en-US')
 const dollars = (value: number) => `$${value.toFixed(2)}`
+/** How long a coding worker ran. Other runs have none. */
+const workerTime = (seconds: number | undefined) =>
+  !seconds ? '—' : seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`
 /** Small amounts need more places than two. */
 const cost = (value: number) => `$${value.toFixed(4)}`
 
@@ -126,7 +129,7 @@ export function UsagePage() {
       />
       <Table
         title="Recent runs"
-        headings={['Started', 'Kind', 'Agent', 'Model', 'Tokens', 'Cost', 'Status']}
+        headings={['Started', 'Kind', 'Agent', 'Model', 'Tokens', 'Cost', 'Worker time', 'Status']}
         rows={report.recentRuns.map((run) => ({
           key: run.runId,
           cells: [
@@ -136,6 +139,7 @@ export function UsagePage() {
             run.model ?? '—',
             count(run.inputTokens + run.outputTokens),
             cost(run.costUsd),
+            workerTime(run.workerSeconds),
             RUN_STATUS[run.status],
           ],
         }))}

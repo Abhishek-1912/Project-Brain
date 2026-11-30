@@ -1,4 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { IntegrationsPage } from './features/delivery/IntegrationsPage'
+import { ProjectDeliveryPage } from './features/delivery/ProjectDeliveryPage'
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { ApiError } from './api/client'
@@ -119,6 +121,7 @@ export function AppRoutes() {
           <Route path="projects/:projectId/architecture" element={<ArchitecturePage />} />
           <Route path="projects/:projectId/architecture/versions/:versionId" element={<ArchitectureVersionView />} />
           <Route path="projects/:projectId/knowledge" element={<KnowledgePage />} />
+          <Route path="projects/:projectId/delivery" element={<ProjectDeliveryPage />} />
           <Route path="reviews" element={<MyReviewsPage />} />
           <Route path="team" element={<TeamPage />} />
           <Route path="audit" element={<AuditLogPage />} />
@@ -126,6 +129,7 @@ export function AppRoutes() {
           <Route path="agents" element={<AgentsPage />} />
           <Route path="agent-activity" element={<AgentActivityPage />} />
           <Route path="usage" element={<UsagePage />} />
+          <Route path="integrations" element={<IntegrationsPage />} />
         </Route>
         <Route path="*" element={<PageNotFound />} />
       </Route>

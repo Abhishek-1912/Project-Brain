@@ -12,6 +12,7 @@ from .providers import get_provider, provider_factory
 from .generation import analyze as run_analysis
 from .embeddings import DIMENSIONS, MODEL_NAME, Embedder, EmbeddingUnavailable, embed_texts, get_embedder
 from .generation import answer_question, draft_contract, generate_stories, run_architecture_step
+from .model_call import call_model
 from .provider import AiProvider, ProviderError
 from .prompts import architecture_payload
 from .schemas import (
@@ -23,6 +24,7 @@ from .schemas import (
     ArchitectureOverviewRequest,
     ContractDraftRequest,
     EmbedRequest,
+    ModelCallRequest,
     StoriesRequest,
 )
 from .security import ServiceGuard
@@ -102,6 +104,14 @@ def contract_draft(
 ) -> dict[str, Any]:
     result, usage = draft_contract(factory(request.provider, request.model), request)
     return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
+
+
+@app.post("/v1/model/call")
+def model_call(
+    request: ModelCallRequest,
+    factory: Callable[[str, str], AiProvider] = Depends(provider_factory),
+) -> dict[str, Any]:
+    return call_model(factory(request.provider, request.model), request)
 
 
 @app.post("/v1/agent/run")

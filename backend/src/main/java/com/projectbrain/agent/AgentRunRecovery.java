@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.projectbrain.agent.AgentRunCompletion.RunRef;
 import com.projectbrain.agent.AgentRunStore.ActiveRun;
+import com.projectbrain.delivery.api.WorkerControl;
 import com.projectbrain.organization.api.OrgTx;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,7 +26,10 @@ public class AgentRunRecovery {
 
 	private final AgentRunCompletion completion;
 
-	AgentRunRecovery(JdbcClient jdbc, OrgTx orgTx, AgentRunCompletion completion) {
+	private final WorkerControl workers;
+
+	AgentRunRecovery(JdbcClient jdbc, OrgTx orgTx, AgentRunCompletion completion, WorkerControl workers) {
+		this.workers = workers;
 		this.jdbc = jdbc;
 		this.orgTx = orgTx;
 		this.completion = completion;
@@ -45,16 +49,24 @@ public class AgentRunRecovery {
 	 */
 	public int recover() {
 		List<Abandoned> abandoned = jdbc.sql("""
-				SELECT run_id, org_id, task_id, requested_by, previous_task_status
+				SELECT run_id, org_id, task_id, requested_by, previous_task_status, worker_handle
 				FROM brain.fail_abandoned_agent_runs()
 				""")
 			.query((row, rowNumber) -> new Abandoned(
 					new RunRef(row.getObject("run_id", UUID.class), row.getObject("org_id", UUID.class),
 							row.getObject("requested_by", UUID.class)),
 					new ActiveRun(row.getObject("task_id", UUID.class), row.getString("previous_task_status"),
-							row.getObject("requested_by", UUID.class))))
+							row.getObject("requested_by", UUID.class)), row.getString("worker_handle")))
 			.list();
 		for (Abandoned left : abandoned) {
+			try {
+				// A coding worker may still be running from before the restart.
+				workers.stop(left.workerHandle());
+			}
+			catch (RuntimeException ex) {
+				log.error("Could not stop the worker of agent run {}: {}", left.run().runId(),
+						ex.getClass().getSimpleName());
+			}
 			try {
 				orgTx.forMaintenance(left.run().actor(), left.run().orgId(), () -> {
 					completion.release(left.run(), left.task(), "FAILED", "ABANDONED");
@@ -69,7 +81,7 @@ public class AgentRunRecovery {
 		return abandoned.size();
 	}
 
-	private record Abandoned(RunRef run, ActiveRun task) {
+	private record Abandoned(RunRef run, ActiveRun task, String workerHandle) {
 	}
 
 }

@@ -8,6 +8,6 @@ import java.util.UUID;
 public record TaskContract(UUID id, UUID taskId, int version, String goal, List<String> acceptanceCriteria,
 		ContractInputs inputs, String outputKind, List<String> checks, UUID createdBy, Instant createdAt) {
 
-	public static final String OUTPUT_KIND_PATTERN = "PLAN|DRAFT_CODE|TEST_CASES|DESIGN_NOTES|RELEASE_STEPS|TASK_BREAKDOWN|DOCUMENT";
+	public static final String OUTPUT_KIND_PATTERN = "PLAN|DRAFT_CODE|TEST_CASES|DESIGN_NOTES|RELEASE_STEPS|TASK_BREAKDOWN|DOCUMENT|CODE_CHANGE";
 
 }

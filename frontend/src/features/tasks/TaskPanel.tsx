@@ -3,6 +3,7 @@ import { ApiError } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
 import { AgentRunStatus } from '../agentRuns/AgentRunStatus'
 import { ContractSection } from '../agentRuns/ContractSection'
+import { JiraTicketBadge } from '../delivery/JiraTicketBadge'
 import { useCurrentOrg } from '../organizations/useOrganizations'
 import { TaskReviewSection } from '../reviews/TaskReviewSection'
 import type { ReviewQueueItem } from '../reviews/useReviews'
@@ -110,7 +111,7 @@ function toPanelErrors(error: unknown): PanelErrors {
 }
 
 function isReviewControlled(status: TaskStatus) {
-  return status === 'IN_REVIEW' || status === 'DONE'
+  return status === 'IN_REVIEW' || status === 'APPROVED' || status === 'DONE'
 }
 
 function assigneeLabel(assigneeId: string | null, members?: Member[]) {
@@ -154,6 +155,7 @@ function TaskDetails({
           </div>
         ))}
       </dl>
+      <JiraTicketBadge orgId={orgId} taskId={task.id} canEdit={false} />
       <ContractSection orgId={orgId} task={task} canEdit={false} />
       <AgentRunStatus orgId={orgId} task={task} canRun={false} />
       {task.responsibleJobRoleId && <TaskReviewSection orgId={orgId} task={task} readOnly />}
@@ -261,7 +263,7 @@ function TaskEditor({
   const hasSavedRole = Boolean(baseline?.responsibleJobRoleId)
   const locked = hasSavedRole && baseline?.status === 'DONE'
   const statusLocked = hasSavedRole && Boolean(baseline && isReviewControlled(baseline.status))
-  const roleLocked = baseline?.status === 'IN_REVIEW' || locked
+  const roleLocked = baseline?.status === 'IN_REVIEW' || baseline?.status === 'APPROVED' || locked
   const usesReview = !baseline || Boolean(form.responsibleJobRoleId)
   const statusOptions = TASK_STATUSES.filter(
     (status) => !usesReview || !isReviewControlled(status) || status === baseline?.status,
@@ -497,6 +499,7 @@ function TaskEditor({
         </form>
         {baseline && (
           <>
+            <JiraTicketBadge orgId={orgId} taskId={baseline.id} canEdit={can('EDIT_TASKS')} />
             <ContractSection orgId={orgId} task={baseline} canEdit={can('EDIT_TASKS')} />
             <AgentRunStatus
               orgId={orgId}

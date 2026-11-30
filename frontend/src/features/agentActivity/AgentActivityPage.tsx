@@ -12,7 +12,8 @@ function stepText(row: AgentActivity) {
   if (row.status === 'QUEUED') return 'Waiting to start'
   const step = row.currentStep
   if (!step) return 'Starting'
-  return `Step ${step.step} of ${row.maxSteps}: ${step.kind === 'MODEL' ? 'model' : step.toolName}`
+  const what = step.summary ?? (step.kind === 'MODEL' ? 'model' : step.toolName)
+  return `Step ${step.step} of ${row.maxSteps}: ${what}`
 }
 
 export function AgentActivityPage() {
@@ -51,7 +52,14 @@ export function AgentActivityPage() {
                     <Link to={`/orgs/${org.id}/projects/${row.projectId}?task=${row.taskId}`}>{row.taskTitle}</Link>
                   </td>
                   <td className="max-w-xs px-4 py-3 break-words">{row.projectName}</td>
-                  <td className="px-4 py-3 whitespace-nowrap">{stepText(row)}</td>
+                  <td className="max-w-xs px-4 py-3 break-words">
+                    {stepText(row)}
+                    {row.pullRequestUrl && (
+                      <a href={row.pullRequestUrl} target="_blank" rel="noreferrer" className="ml-2 underline">
+                        Pull request
+                      </a>
+                    )}
+                  </td>
                   <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">${row.costUsd.toFixed(4)}</td>
                   <td className="px-4 py-3 font-mono text-xs whitespace-nowrap text-text-meta">
                     {row.startedAt ? timeFormat.format(new Date(row.startedAt)) : 'Not yet'}

@@ -15,6 +15,14 @@ public interface AgentAiClient {
 
 	ContractDraft draftContract(DraftRequest request);
 
+	/**
+	 * One model call for a coding worker: the request names provider, model, messages, tools and maxOutputTokens. Returns
+	 * the reply with its usage. Throws AgentAiException with a safe code, and usage when known.
+	 */
+	default JsonNode modelCall(JsonNode request) {
+		throw new AgentAiException("SERVICE_UNAVAILABLE");
+	}
+
 	record AgentRunRequest(UUID runId, UUID projectId, String provider, String model, String rolePrompt,
 			String playbook, List<String> allowedTools, String outputKind, Contract contract,
 			List<String> rejectionComments, long tokenCap, int stepCap, int timeCapSeconds, String mcpUrl,
@@ -34,8 +42,15 @@ public interface AgentAiClient {
 	record Usage(String provider, String model, String promptVersion, int inputTokens, int outputTokens) {
 	}
 
+	/** summary and link are set only by coding workers: a fact-based line such as "wrote src/a.ts" and a GitHub link. */
 	record Step(int step, String kind, String toolName, String argumentSummary, int inputTokens, int outputTokens,
-			int durationMs, String outcome) {
+			int durationMs, String outcome, String summary, String link) {
+
+		public Step(int step, String kind, String toolName, String argumentSummary, int inputTokens, int outputTokens,
+				int durationMs, String outcome) {
+			this(step, kind, toolName, argumentSummary, inputTokens, outputTokens, durationMs, outcome, null, null);
+		}
+
 	}
 
 	/** usage holds the run's totals so far. */
