@@ -29,6 +29,7 @@ import com.projectbrain.task.api.TaskWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Records what a run does and how it ends. It records even after the person who started the run has lost access,
@@ -154,6 +155,52 @@ class AgentRunCompletion {
 		Spent spent = runs.spent(run.orgId(), run.runId()).orElseThrow();
 		auditLog.recordAs(run.actor(), run.orgId(), "AGENT_RUN_SUCCEEDED", "AI_RUN", run.runId(),
 				Map.of("runId", run.runId().toString(), "tokens", spent.tokens(), "costUsd", spent.costUsd()));
+	}
+
+	/**
+	 * Saves a finished coding run's pull request summary and puts the task in review, all or nothing, after checking
+	 * again that the person who started the run may still do this. Otherwise fails the run. The pull request itself is
+	 * checked by its tests and its reviewer, so the written-output checks do not apply.
+	 */
+	boolean submitCoding(RunRef run, JsonNode content) {
+		String failure;
+		try {
+			orgTx.inOrgAs(run.actor(), run.orgId(), Permission.EDIT_TASKS, () -> {
+				runs.lockActive(run.orgId(), run.runId()).ifPresent(active -> {
+					AgentRunStore.Target target = runs.target(run.orgId(), run.runId());
+					if (projects.requireStatus(run.orgId(), target.projectId()) == ProjectStatus.ARCHIVED) {
+						throw new ArchivedProject();
+					}
+					TaskContract contract = contracts.version(run.orgId(), active.taskId(), target.contractVersion())
+						.orElseThrow();
+					runs.insertSubmission(run.orgId(), run.runId(), target.projectId(), active.taskId(), contract,
+							content, List.of());
+					runs.finish(run.orgId(), run.runId(), "SUCCEEDED", null, null);
+					taskWriter.submitFromAgent(run.orgId(), active.taskId(), run.actor(), run.runId());
+					tokens.revokeForRun(run.orgId(), run.runId());
+					Spent spent = runs.spent(run.orgId(), run.runId()).orElseThrow();
+					auditLog.recordAs(run.actor(), run.orgId(), "AGENT_RUN_SUCCEEDED", "AI_RUN", run.runId(),
+							Map.of("runId", run.runId().toString(), "tokens", spent.tokens(), "costUsd", spent.costUsd()));
+				});
+				return null;
+			});
+			return true;
+		}
+		catch (ForbiddenException | NotFoundException ex) {
+			failure = "ACCESS_REVOKED";
+		}
+		catch (ArchivedProject ex) {
+			failure = "PROJECT_ARCHIVED";
+		}
+		catch (ConflictException ex) {
+			failure = "TASK_CHANGED";
+		}
+		catch (RuntimeException ex) {
+			log.error("Could not save the submission of coding run {}: {}", run.runId(), ex.getClass().getSimpleName());
+			failure = "INTERNAL_ERROR";
+		}
+		end(run, "FAILED", failure, null, List.of(), null);
+		return false;
 	}
 
 	/** Ends a run that did not submit, such as a coding run past its caps, and gives its task back. */

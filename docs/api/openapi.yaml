@@ -1841,6 +1841,36 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+  /organizations/{orgId}/agent-runs/{runId}/stop:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/RunId'
+    post:
+      tags: [Agents]
+      operationId: stopAgentRun
+      summary: Stop a running coding agent (anyone who can edit tasks); its commits stay on the branch
+      responses:
+        '204': { description: Stopped }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/tasks/{taskId}/pull-request:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Delivery]
+      operationId: getTaskPullRequest
+      summary: The task's open pull request, or its newest one
+      responses:
+        '200':
+          description: The pull request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskPullRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /organizations/{orgId}/agent-runs/{runId}:
     parameters:
       - $ref: '#/components/parameters/OrgId'
@@ -2039,6 +2069,23 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorCode' }
+  /worker/runs/{runId}/finish:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      tags: [Workers]
+      operationId: finishWorkerRun
+      summary: The worker's final report (the run's own token only)
+      description: A SUCCEEDED run must name the branch's real head commit. Its pull request becomes ready for review and the task goes to review. Other outcomes give the task back and leave the draft.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkerFinish' }
+      responses:
+        '204': { description: Recorded }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /worker/runs/{runId}/heartbeat:
     parameters:
       - $ref: '#/components/parameters/RunId'
@@ -2214,6 +2261,46 @@ components:
       type: object
       properties:
         code: { type: string }
+    TaskPullRequest:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+        url: { type: string }
+        state: { type: string, enum: [OPEN, MERGED, CLOSED] }
+        branch: { type: string }
+        headSha: { type: string }
+        approvedSha: { type: string, nullable: true }
+    WorkerFinish:
+      type: object
+      required: [outcome, headSha, checks, criteriaReport]
+      properties:
+        outcome: { type: string, enum: [SUCCEEDED, NEEDS_INPUT, LIMIT_REACHED, FAILED] }
+        errorCode: { type: string, nullable: true, pattern: '^[A-Z_]{1,40}$' }
+        reason: { type: string, nullable: true, maxLength: 1000 }
+        headSha: { type: string, pattern: '^[0-9a-f]{7,64}$' }
+        summary: { type: string, maxLength: 2000 }
+        checks:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              command: { type: string }
+              passed: { type: integer, nullable: true }
+              total: { type: integer, nullable: true }
+              failed: { type: integer, nullable: true }
+              outputTail: { type: string, maxLength: 4000 }
+        criteriaReport:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            properties:
+              criterion: { type: string }
+              met: { type: boolean }
+              reason: { type: string }
     WorkerStep:
       type: object
       required: [step, kind, summary, outcome]
@@ -2299,9 +2386,11 @@ components:
       required: [step, kind, inputTokens, outputTokens, durationMs, outcome]
       properties:
         step: { type: integer, minimum: 1 }
-        kind: { type: string, enum: [MODEL, TOOL] }
+        kind: { type: string, enum: [MODEL, TOOL, FILE_WRITE, FILE_DELETE, COMMAND, COMMIT, CHECK] }
         toolName: { type: [string, 'null'] }
         argumentSummary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: 'Coding steps only, written from facts, such as "wrote src/a.ts"' }
+        link: { type: [string, 'null'], description: Coding steps only, a GitHub link such as the commit }
         inputTokens: { type: integer }
         outputTokens: { type: integer }
         durationMs: { type: integer }

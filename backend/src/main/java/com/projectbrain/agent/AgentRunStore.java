@@ -185,6 +185,8 @@ class AgentRunStore implements AgentRunGuard {
 		jdbc.sql("""
 				UPDATE brain.ai_runs
 				SET status = :status, error_code = :errorCode, reason = :reason, finished_at = now(),
+				    worker_seconds = CASE WHEN worker_handle IS NOT NULL AND started_at IS NOT NULL
+				        THEN GREATEST(0, extract(epoch FROM now() - started_at))::integer ELSE worker_seconds END,
 				    steps_used = (SELECT count(*) FROM brain.agent_run_steps s
 				                  WHERE s.organization_id = :orgId AND s.ai_run_id = :id)
 				WHERE organization_id = :orgId AND id = :id AND status IN ('QUEUED', 'RUNNING')
@@ -227,6 +229,14 @@ class AgentRunStore implements AgentRunGuard {
 			.param("id", runId)
 			.query(Boolean.class)
 			.single();
+	}
+
+	void attachWorker(UUID orgId, UUID runId, String handle) {
+		jdbc.sql("UPDATE brain.ai_runs SET worker_handle = :handle WHERE organization_id = :orgId AND id = :id")
+			.param("handle", handle)
+			.param("orgId", orgId)
+			.param("id", runId)
+			.update();
 	}
 
 	record TokenTotals(int input, int output) {

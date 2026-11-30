@@ -60,6 +60,12 @@ class WorkerController {
 		};
 	}
 
+	@PostMapping("/runs/{runId}/finish")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void finish(@PathVariable UUID runId, @Valid @RequestBody FinishRequest request, Authentication authentication) {
+		workers.finish(token(authentication), runId, request);
+	}
+
 	@PostMapping("/runs/{runId}/heartbeat")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void heartbeat(@PathVariable UUID runId, Authentication authentication) {
@@ -88,6 +94,20 @@ class WorkerController {
 			return "ClaimResponse[branch=" + branch + "]";
 		}
 
+	}
+
+	record FinishRequest(@NotNull @Pattern(regexp = "SUCCEEDED|NEEDS_INPUT|LIMIT_REACHED|FAILED") String outcome,
+			@Size(max = 40) @Pattern(regexp = "[A-Z_]{1,40}") String errorCode, @Size(max = 1000) String reason,
+			@NotBlank @Pattern(regexp = "[0-9a-f]{7,64}") String headSha, @Size(max = 2000) String summary,
+			@NotNull @Size(max = 10) List<@Valid CheckReport> checks,
+			@NotNull @Size(max = 20) List<@Valid CriterionReport> criteriaReport) {
+	}
+
+	record CheckReport(@NotBlank @Size(max = 40) String name, @Size(max = 300) String command, Integer passed,
+			Integer total, Integer failed, @Size(max = 4000) String outputTail) {
+	}
+
+	record CriterionReport(@NotBlank @Size(max = 500) String criterion, boolean met, @Size(max = 1000) String reason) {
 	}
 
 	record RepoView(String owner, String name, String cloneUrl) {

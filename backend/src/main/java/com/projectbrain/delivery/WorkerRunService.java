@@ -12,6 +12,10 @@ import com.projectbrain.delivery.GitHubAppTokens.InstallationToken;
 import com.projectbrain.delivery.WorkerController.Caps;
 import com.projectbrain.delivery.WorkerController.ClaimResponse;
 import com.projectbrain.delivery.WorkerController.ContractView;
+import com.projectbrain.delivery.WorkerController.FinishRequest;
+import com.projectbrain.delivery.GitHubClient.ChangedFile;
+import com.projectbrain.delivery.GitHubClient.RepoRef;
+import com.projectbrain.delivery.api.PullRequestReader.TaskPullRequest;
 import com.projectbrain.delivery.WorkerController.RepoView;
 import com.projectbrain.delivery.WorkerController.StepRequest;
 import com.projectbrain.delivery.WorkerTickets.Redeemed;
@@ -20,7 +24,11 @@ import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.ServiceUnavailableException;
 import com.projectbrain.shared.web.UnprocessableException;
+import java.util.List;
+
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -50,8 +58,21 @@ class WorkerRunService {
 
 	private final OrgTx orgTx;
 
+	private final PullRequestStore pullRequests;
+
+	private final GitHubClient github;
+
+	private final CodingRunService coding;
+
+	private final JsonMapper json;
+
 	WorkerRunService(WorkerTickets tickets, WorkerStore store, CodingRunSupport runs, GitHubAppTokens githubTokens,
-			WorkerProperties limits, OrgTx orgTx) {
+			WorkerProperties limits, OrgTx orgTx, PullRequestStore pullRequests, GitHubClient github,
+			CodingRunService coding, JsonMapper json) {
+		this.pullRequests = pullRequests;
+		this.github = github;
+		this.coding = coding;
+		this.json = json;
 		this.tickets = tickets;
 		this.store = store;
 		this.runs = runs;
@@ -103,9 +124,11 @@ class WorkerRunService {
 				new WorkerStep(request.step(), request.kind(), request.toolName(), request.summary(), request.link(),
 						request.inputTokens(), request.outputTokens(), request.durationMs(), request.outcome()));
 		if (result == StepResult.RUN_ENDED) {
+			coding.stopWorker(token.orgId(), runId);
 			throw new WorkerAccessDenied();
 		}
 		if (result == StepResult.OVER_CAP) {
+			coding.stopWorker(token.orgId(), runId);
 			throw new ConflictException("The run reached its step limit.");
 		}
 	}
@@ -127,6 +150,60 @@ class WorkerRunService {
 			throw new WorkerAccessDenied();
 		}
 		return relay;
+	}
+
+	/**
+	 * The worker's last word. A finished run must end at the branch's real head; its pull request then becomes ready
+	 * for review and the task goes to review. Any other outcome gives the task back and leaves the draft as it is.
+	 */
+	void finish(ResolvedToken token, UUID runId, FinishRequest request) {
+		requireRun(token, runId);
+		UUID orgId = token.orgId();
+		UUID actor = token.userId();
+		try {
+			if (!"SUCCEEDED".equals(request.outcome())) {
+				String code = request.errorCode() != null ? request.errorCode()
+						: "FAILED".equals(request.outcome()) ? "WORKER_ERROR" : null;
+				runs.end(orgId, runId, actor, request.outcome(), code, request.reason());
+				return;
+			}
+			record Found(UUID taskId, WorkerStore.Target target, TaskPullRequest pr) {
+			}
+			Found found = orgTx.withOrgContext(actor, orgId, () -> {
+				UUID taskId = store.run(orgId, runId).orElseThrow().taskId();
+				return new Found(taskId, store.target(orgId, taskId).orElseThrow(),
+						pullRequests.open(orgId, taskId).orElseThrow());
+			});
+			RepoRef ref = new RepoRef(found.target().owner(), found.target().name());
+			InstallationToken github = githubTokens.installationToken(found.target().installationId(),
+					found.target().repoId(), CodingRunService.SPRING_PERMISSIONS);
+			if (!request.headSha().equals(this.github.branchHead(github, ref, found.target().branch()))) {
+				runs.end(orgId, runId, actor, "FAILED", "HEAD_MISMATCH");
+				return;
+			}
+			this.github.markReadyForReview(github, ref, found.pr().number());
+			List<ChangedFile> files = this.github.changedFiles(github, ref, found.pr().number());
+			ObjectNode content = json.createObjectNode();
+			content.putObject("pullRequest").put("number", found.pr().number()).put("url", found.pr().url());
+			content.put("branch", found.target().branch());
+			content.put("headSha", request.headSha());
+			content.set("changedFiles", json.valueToTree(files));
+			content.set("checks", json.valueToTree(request.checks()));
+			content.put("summary", request.summary());
+			content.set("criteria", json.valueToTree(request.criteriaReport()));
+			orgTx.withOrgContext(actor, orgId, () -> {
+				pullRequests.updateHead(orgId, found.pr().id(), request.headSha());
+				return null;
+			});
+			runs.submit(orgId, runId, actor, content);
+		}
+		catch (GitHubException | java.util.NoSuchElementException ex) {
+			log.warn("Coding run {} could not finish: {}", runId, ex.getClass().getSimpleName());
+			runs.end(orgId, runId, actor, "FAILED", "GITHUB_ERROR");
+		}
+		finally {
+			coding.stopWorker(orgId, runId);
+		}
 	}
 
 	void heartbeat(ResolvedToken token, UUID runId) {

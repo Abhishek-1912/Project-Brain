@@ -19,6 +19,27 @@ class WorkerStore {
 		this.jdbc = jdbc;
 	}
 
+	record RunInfo(UUID taskId, String handle) {
+	}
+
+	Optional<RunInfo> run(UUID orgId, UUID runId) {
+		return jdbc.sql("SELECT task_id, worker_handle FROM brain.ai_runs WHERE organization_id = :orgId AND id = :id")
+			.param("orgId", orgId)
+			.param("id", runId)
+			.query((row, n) -> new RunInfo(row.getObject("task_id", UUID.class), row.getString("worker_handle")))
+			.optional();
+	}
+
+	boolean hasTicket(UUID orgId, UUID runId) {
+		return jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM brain.worker_tickets WHERE organization_id = :orgId AND ai_run_id = :id)
+				""")
+			.param("orgId", orgId)
+			.param("id", runId)
+			.query(Boolean.class)
+			.single();
+	}
+
 	/** The repository and branch of the task's open pull request. */
 	Optional<Target> target(UUID orgId, UUID taskId) {
 		return jdbc.sql("""

@@ -184,8 +184,21 @@ class CodingRunSupportAdapter implements CodingRunSupport {
 	}
 
 	@Override
-	public void end(UUID orgId, UUID runId, UUID actor, String status, String errorCode) {
-		completion.endUnfinished(new RunRef(runId, orgId, actor), status, errorCode, null);
+	public void end(UUID orgId, UUID runId, UUID actor, String status, String errorCode, String reason) {
+		completion.endUnfinished(new RunRef(runId, orgId, actor), status, errorCode, reason);
+	}
+
+	@Override
+	public boolean submit(UUID orgId, UUID runId, UUID actor, JsonNode content) {
+		return completion.submitCoding(new RunRef(runId, orgId, actor), content);
+	}
+
+	@Override
+	public void attachWorker(UUID orgId, UUID runId, UUID actor, String handle) {
+		orgTx.withOrgContext(actor, orgId, () -> {
+			runs.attachWorker(orgId, runId, handle);
+			return null;
+		});
 	}
 
 	private AgentVersion version(UUID orgId, UUID runId) {

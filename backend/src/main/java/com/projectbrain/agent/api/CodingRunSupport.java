@@ -57,6 +57,16 @@ public interface CodingRunSupport {
 	boolean heartbeat(UUID orgId, UUID runId, UUID actor);
 
 	/** Ends an active run that did not submit, gives its task back and revokes its token. */
-	void end(UUID orgId, UUID runId, UUID actor, String status, String errorCode);
+	default void end(UUID orgId, UUID runId, UUID actor, String status, String errorCode) {
+		end(orgId, runId, actor, status, errorCode, null);
+	}
+
+	void end(UUID orgId, UUID runId, UUID actor, String status, String errorCode, String reason);
+
+	/** Saves a finished coding run's submission and puts its task in review. False if the run had to fail instead. */
+	boolean submit(UUID orgId, UUID runId, UUID actor, JsonNode content);
+
+	/** Notes the worker that runs this run, so it can be stopped later. */
+	void attachWorker(UUID orgId, UUID runId, UUID actor, String handle);
 
 }
