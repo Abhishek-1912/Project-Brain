@@ -20,8 +20,10 @@ public interface TaskReader {
 	record TaskHeading(String title, String status) {
 	}
 
+	/** Defect fields are null for plain tasks. */
 	record TaskSummary(UUID id, String title, String description, String status, String priority, UUID assigneeId,
-			LocalDate dueDate) {
+			LocalDate dueDate, String type, String severity, String stepsToReproduce, String expectedResult,
+			String actualResult, UUID defectOfTaskId) {
 	}
 
 }

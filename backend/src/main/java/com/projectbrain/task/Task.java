@@ -63,6 +63,32 @@ public class Task {
 	@Column(name = "source_story_id", updatable = false)
 	private UUID sourceStoryId;
 
+	@Enumerated(EnumType.STRING)
+	@Column(name = "task_type", nullable = false, updatable = false)
+	private TaskType type = TaskType.TASK;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "testing_mode", nullable = false)
+	private TestingMode testingMode = TestingMode.DEFAULT;
+
+	@Column(name = "defect_of_task_id", updatable = false)
+	private UUID defectOfTaskId;
+
+	@Enumerated(EnumType.STRING)
+	private DefectSeverity severity;
+
+	@Column(name = "steps_to_reproduce")
+	private String stepsToReproduce;
+
+	@Column(name = "expected_result")
+	private String expectedResult;
+
+	@Column(name = "actual_result")
+	private String actualResult;
+
+	@Column(name = "found_in_release_id", updatable = false)
+	private UUID foundInReleaseId;
+
 	// A wrapper type, so Spring Data treats a new entity with an assigned ID as an insert.
 	@Version
 	private Long version;
@@ -187,6 +213,66 @@ public class Task {
 
 	Long getVersion() {
 		return version;
+	}
+
+	TaskType getType() {
+		return type;
+	}
+
+	TestingMode getTestingMode() {
+		return testingMode;
+	}
+
+	void setTestingMode(TestingMode testingMode) {
+		this.testingMode = testingMode;
+	}
+
+	/** Set once, before the first save. */
+	void makeDefect(DefectSeverity severity, UUID defectOfTaskId, UUID foundInReleaseId) {
+		this.type = TaskType.DEFECT;
+		this.severity = severity;
+		this.defectOfTaskId = defectOfTaskId;
+		this.foundInReleaseId = foundInReleaseId;
+	}
+
+	UUID getDefectOfTaskId() {
+		return defectOfTaskId;
+	}
+
+	DefectSeverity getSeverity() {
+		return severity;
+	}
+
+	void setSeverity(DefectSeverity severity) {
+		this.severity = severity;
+	}
+
+	String getStepsToReproduce() {
+		return stepsToReproduce;
+	}
+
+	void setStepsToReproduce(String stepsToReproduce) {
+		this.stepsToReproduce = stepsToReproduce;
+	}
+
+	String getExpectedResult() {
+		return expectedResult;
+	}
+
+	void setExpectedResult(String expectedResult) {
+		this.expectedResult = expectedResult;
+	}
+
+	String getActualResult() {
+		return actualResult;
+	}
+
+	void setActualResult(String actualResult) {
+		this.actualResult = actualResult;
+	}
+
+	UUID getFoundInReleaseId() {
+		return foundInReleaseId;
 	}
 
 }

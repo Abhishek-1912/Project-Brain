@@ -477,6 +477,18 @@ paths:
           in: query
           description: Filter by assignee
           schema: { type: string, format: uuid }
+        - name: type
+          in: query
+          description: Filter by task type. With DEFECT, results are open first, then Critical to Low, then newest.
+          schema: { $ref: '#/components/schemas/TaskType' }
+        - name: severity
+          in: query
+          description: Filter defects by severity
+          schema: { $ref: '#/components/schemas/DefectSeverity' }
+        - name: open
+          in: query
+          description: true for tasks not Done, false for Done tasks
+          schema: { type: boolean }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
       responses:
@@ -500,6 +512,49 @@ paths:
       responses:
         '201':
           description: Task created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /organizations/{orgId}/tasks/{taskId}/defects:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Tasks]
+      operationId: listTaskDefects
+      summary: Defects linked to a task, open first, then Critical to Low, at most 100
+      responses:
+        '200':
+          description: Defects
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Task' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Tasks]
+      operationId: reportDefect
+      summary: Report a defect of a Done task (owner, admin or member)
+      description: >
+        Creates a DEFECT task in Backlog in the source task's project, with its job role.
+        The title defaults to "Defect: <source title>".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DefectReport' }
+      responses:
+        '201':
+          description: Defect created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
@@ -3077,6 +3132,37 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
+        type: { $ref: '#/components/schemas/TaskType' }
+        testingMode: { $ref: '#/components/schemas/TestingMode' }
+        severity:
+          oneOf:
+            - $ref: '#/components/schemas/DefectSeverity'
+            - type: 'null'
+        stepsToReproduce: { type: [string, 'null'] }
+        expectedResult: { type: [string, 'null'] }
+        actualResult: { type: [string, 'null'] }
+        defectOfTaskId: { type: [string, 'null'], format: uuid }
+        foundInReleaseId: { type: [string, 'null'], format: uuid }
+    TaskType:
+      type: string
+      enum: [TASK, DEFECT]
+    DefectSeverity:
+      type: string
+      enum: [CRITICAL, HIGH, MEDIUM, LOW]
+    TestingMode:
+      type: string
+      enum: [DEFAULT, 'ON', 'OFF']
+    DefectReport:
+      type: object
+      additionalProperties: false
+      required: [severity]
+      properties:
+        title: { type: [string, 'null'], minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 10000 }
+        severity: { $ref: '#/components/schemas/DefectSeverity' }
+        stepsToReproduce: { type: [string, 'null'], maxLength: 4000 }
+        expectedResult: { type: [string, 'null'], maxLength: 4000 }
+        actualResult: { type: [string, 'null'], maxLength: 4000 }
     TaskCreate:
       type: object
       additionalProperties: false
@@ -3096,6 +3182,19 @@ components:
           type: string
           format: uuid
           description: Must be an active job role. New tasks cannot start in IN_REVIEW or DONE.
+        type:
+          $ref: '#/components/schemas/TaskType'
+          default: TASK
+        severity:
+          $ref: '#/components/schemas/DefectSeverity'
+          description: Required for defects, refused for plain tasks
+        stepsToReproduce: { type: [string, 'null'], maxLength: 4000, description: Defects only }
+        expectedResult: { type: [string, 'null'], maxLength: 4000, description: Defects only }
+        actualResult: { type: [string, 'null'], maxLength: 4000, description: Defects only }
+        defectOfTaskId:
+          type: [string, 'null']
+          format: uuid
+          description: Defects only. Must be a Done task in the same project.
     TaskPatch:
       type: object
       additionalProperties: false
@@ -3111,6 +3210,13 @@ components:
           type: string
           format: uuid
           description: Cannot be cleared once set, or changed while the task is in review
+        type:
+          $ref: '#/components/schemas/TaskType'
+          description: Accepted only when unchanged; a task's type cannot be changed
+        severity: { $ref: '#/components/schemas/DefectSeverity' }
+        stepsToReproduce: { type: [string, 'null'], maxLength: 4000, description: Defects only }
+        expectedResult: { type: [string, 'null'], maxLength: 4000, description: Defects only }
+        actualResult: { type: [string, 'null'], maxLength: 4000, description: Defects only }
         version: { type: integer, format: int64 }
 
     TaskReviewRequest:

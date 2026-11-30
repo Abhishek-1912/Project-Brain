@@ -23,7 +23,11 @@ import com.projectbrain.shared.web.PageResponse;
 import com.projectbrain.shared.web.UnprocessableException;
 import com.projectbrain.task.api.TaskCreator;
 import com.projectbrain.team.api.JobRoleLookup;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -64,29 +68,128 @@ class TaskService implements TaskCreator {
 		this.auditLog = auditLog;
 	}
 
-	PageResponse<TaskView> list(UUID orgId, UUID projectId, TaskStatus status, UUID assigneeId, PageParams paging) {
+	PageResponse<TaskView> list(UUID orgId, UUID projectId, TaskFilter filter, PageParams paging) {
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
 			projects.requireStatus(orgId, projectId);
-			Specification<Task> filter = (root, query, builder) -> {
+			boolean defectOrder = filter.type() == TaskType.DEFECT;
+			Specification<Task> spec = (root, query, builder) -> {
 				List<Predicate> predicates = new ArrayList<>();
 				predicates.add(builder.equal(root.get("organizationId"), orgId));
 				predicates.add(builder.equal(root.get("projectId"), projectId));
-				if (status != null) {
-					predicates.add(builder.equal(root.get("status"), status));
+				if (filter.status() != null) {
+					predicates.add(builder.equal(root.get("status"), filter.status()));
 				}
-				if (assigneeId != null) {
-					predicates.add(builder.equal(root.get("assigneeId"), assigneeId));
+				if (filter.assigneeId() != null) {
+					predicates.add(builder.equal(root.get("assigneeId"), filter.assigneeId()));
+				}
+				if (filter.type() != null) {
+					predicates.add(builder.equal(root.get("type"), filter.type()));
+				}
+				if (filter.severity() != null) {
+					predicates.add(builder.equal(root.get("severity"), filter.severity()));
+				}
+				if (filter.open() != null) {
+					predicates.add(filter.open() ? builder.notEqual(root.get("status"), TaskStatus.DONE)
+							: builder.equal(root.get("status"), TaskStatus.DONE));
+				}
+				// Count queries return Long and must not be ordered.
+				if (defectOrder && query.getResultType() != Long.class && query.getResultType() != long.class) {
+					query.orderBy(defectOrder(root, builder));
 				}
 				return builder.and(predicates.toArray(Predicate[]::new));
 			};
-			long total = tasks.count(filter);
+			long total = tasks.count(spec);
+			Sort sort = defectOrder ? Sort.unsorted() : NEWEST_FIRST;
 			// Checked first because the query layer cannot express an offset beyond the int range.
 			List<TaskView> items = paging.offset() >= total ? List.of()
-					: tasks.findAll(filter, PageRequest.of(paging.page(), paging.size(), NEWEST_FIRST))
+					: tasks.findAll(spec, PageRequest.of(paging.page(), paging.size(), sort))
 						.map(TaskView::from)
 						.getContent();
 			return new PageResponse<>(items, paging.page(), paging.size(), total);
 		});
+	}
+
+	/** Open before Done, then Critical to Low, then newest. */
+	private static List<Order> defectOrder(Root<Task> root, CriteriaBuilder builder) {
+		Expression<Integer> closed = builder.<Integer>selectCase()
+			.when(builder.equal(root.get("status"), TaskStatus.DONE), 1)
+			.otherwise(0);
+		Expression<Integer> rank = builder.<Integer>selectCase()
+			.when(builder.equal(root.get("severity"), DefectSeverity.CRITICAL), 0)
+			.when(builder.equal(root.get("severity"), DefectSeverity.HIGH), 1)
+			.when(builder.equal(root.get("severity"), DefectSeverity.MEDIUM), 2)
+			.otherwise(3);
+		return List.of(builder.asc(closed), builder.asc(rank), builder.desc(root.get("createdAt")),
+				builder.asc(root.get("id")));
+	}
+
+	List<TaskView> defectsOf(UUID orgId, UUID taskId) {
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			Task source = require(orgId, taskId);
+			Specification<Task> spec = (root, query, builder) -> {
+				query.orderBy(defectOrder(root, builder));
+				return builder.and(builder.equal(root.get("organizationId"), orgId),
+						builder.equal(root.get("projectId"), source.getProjectId()),
+						builder.equal(root.get("defectOfTaskId"), taskId));
+			};
+			return tasks.findAll(spec, PageRequest.of(0, 100)).map(TaskView::from).getContent();
+		});
+	}
+
+	/** A defect of a Done task, in that task's project, with its job role. */
+	TaskView reportDefect(UUID orgId, UUID sourceId, DefectReport report) {
+		UUID userId = currentUser.get().id();
+		return orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
+			Task source = require(orgId, sourceId);
+			requireWritableProject(orgId, source.getProjectId());
+			requireDefectSource(orgId, source.getProjectId(), sourceId);
+			String title = report.title() != null ? report.title().strip()
+					: cut("Defect: " + source.getTitle(), 200);
+			Task task = new Task(UUID.randomUUID(), orgId, source.getProjectId(), title, report.description(),
+					TaskStatus.BACKLOG, TaskPriority.MEDIUM, null, null, source.getResponsibleJobRoleId(), userId);
+			task.makeDefect(report.severity(), sourceId, null);
+			task.setStepsToReproduce(report.stepsToReproduce());
+			task.setExpectedResult(report.expectedResult());
+			task.setActualResult(report.actualResult());
+			tasks.saveAndFlush(task);
+			auditDefect(task);
+			return TaskView.from(task);
+		});
+	}
+
+	private void auditDefect(Task task) {
+		Map<String, Object> metadata = new java.util.HashMap<>();
+		metadata.put("projectId", task.getProjectId().toString());
+		metadata.put("severity", task.getSeverity().name());
+		if (task.getDefectOfTaskId() != null) {
+			metadata.put("defectOfTaskId", task.getDefectOfTaskId().toString());
+		}
+		auditLog.record(task.getOrganizationId(), "DEFECT_REPORTED", "TASK", task.getId(), metadata);
+	}
+
+	private void requireDefectSource(UUID orgId, UUID projectId, UUID sourceId) {
+		boolean ok = tasks.findByOrganizationIdAndId(orgId, sourceId)
+			.filter(source -> source.getProjectId().equals(projectId) && source.getStatus() == TaskStatus.DONE)
+			.isPresent();
+		if (!ok) {
+			throw new UnprocessableException("A defect can only be linked to a Done task in the same project.");
+		}
+	}
+
+	private static String cut(String text, int max) {
+		return text.length() <= max ? text : text.substring(0, max);
+	}
+
+	private static void requireDefectFields(NewTask request) {
+		boolean defect = request.type() == TaskType.DEFECT;
+		if (defect && request.severity() == null) {
+			throw new UnprocessableException("A defect needs a severity.");
+		}
+		if (!defect && (request.severity() != null || request.stepsToReproduce() != null
+				|| request.expectedResult() != null || request.actualResult() != null
+				|| request.defectOfTaskId() != null)) {
+			throw new UnprocessableException("Only defects have a severity and defect details.");
+		}
 	}
 
 	TaskView create(UUID orgId, UUID projectId, NewTask request) {
@@ -94,19 +197,32 @@ class TaskService implements TaskCreator {
 		if (isReviewControlled(request.status())) {
 			throw new UnprocessableException("A new task cannot start in review or done.");
 		}
+		requireDefectFields(request);
 		return orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
 			requireWritableProject(orgId, projectId);
 			if (request.assigneeId() != null) {
 				requireMember(orgId, request.assigneeId());
 			}
 			jobRoles.requireActive(orgId, request.responsibleJobRoleId());
+			if (request.defectOfTaskId() != null) {
+				requireDefectSource(orgId, projectId, request.defectOfTaskId());
+			}
 			Task task = new Task(UUID.randomUUID(), orgId, projectId, request.title(), request.description(),
 					request.status() == null ? TaskStatus.BACKLOG : request.status(),
 					request.priority() == null ? TaskPriority.MEDIUM : request.priority(), request.assigneeId(),
 					request.dueDate(), request.responsibleJobRoleId(), userId);
+			if (request.type() == TaskType.DEFECT) {
+				task.makeDefect(request.severity(), request.defectOfTaskId(), null);
+				task.setStepsToReproduce(request.stepsToReproduce());
+				task.setExpectedResult(request.expectedResult());
+				task.setActualResult(request.actualResult());
+			}
 			tasks.saveAndFlush(task);
 			auditLog.record(orgId, "TASK_CREATED", "TASK", task.getId(),
 					Map.of("projectId", projectId.toString(), "status", task.getStatus().name()));
+			if (task.getType() == TaskType.DEFECT) {
+				auditDefect(task);
+			}
 			return TaskView.from(task);
 		});
 	}
@@ -138,6 +254,7 @@ class TaskService implements TaskCreator {
 			rejectExplicitNull(patch.title(), "title");
 			rejectExplicitNull(patch.status(), "status");
 			rejectExplicitNull(patch.priority(), "priority");
+			applyDefectFields(task, patch);
 			if (patch.status() != null && patch.status().get() != task.getStatus()) {
 				requireNoAgentRun(orgId, taskId);
 			}
@@ -231,6 +348,36 @@ class TaskService implements TaskCreator {
 				|| changes(patch.dueDate(), task.getDueDate());
 	}
 
+	private static void applyDefectFields(Task task, TaskPatch patch) {
+		if (patch.type() != null && patch.type().orElse(null) != task.getType()) {
+			throw new UnprocessableException("A task's type cannot be changed.");
+		}
+		boolean touchesDefect = patch.severity() != null || patch.stepsToReproduce() != null
+				|| patch.expectedResult() != null || patch.actualResult() != null;
+		if (!touchesDefect) {
+			return;
+		}
+		if (task.getType() != TaskType.DEFECT) {
+			throw new UnprocessableException("Only defects have a severity and defect details.");
+		}
+		if (task.getStatus() == TaskStatus.DONE) {
+			throw new ConflictException("Reopen the task before changing it.");
+		}
+		rejectExplicitNull(patch.severity(), "severity");
+		if (patch.severity() != null) {
+			task.setSeverity(patch.severity().get());
+		}
+		if (patch.stepsToReproduce() != null) {
+			task.setStepsToReproduce(patch.stepsToReproduce().orElse(null));
+		}
+		if (patch.expectedResult() != null) {
+			task.setExpectedResult(patch.expectedResult().orElse(null));
+		}
+		if (patch.actualResult() != null) {
+			task.setActualResult(patch.actualResult().orElse(null));
+		}
+	}
+
 	private static <T> boolean changes(Optional<T> requested, T current) {
 		return requested != null && !Objects.equals(requested.orElse(null), current);
 	}
@@ -265,18 +412,58 @@ class TaskService implements TaskCreator {
 	}
 
 	record NewTask(String title, String description, TaskStatus status, TaskPriority priority, UUID assigneeId,
-			LocalDate dueDate, UUID responsibleJobRoleId) {
+			LocalDate dueDate, UUID responsibleJobRoleId, TaskType type, DefectSeverity severity,
+			String stepsToReproduce, String expectedResult, String actualResult, UUID defectOfTaskId) {
+
+		NewTask(String title, String description, TaskStatus status, TaskPriority priority, UUID assigneeId,
+				LocalDate dueDate, UUID responsibleJobRoleId) {
+			this(title, description, status, priority, assigneeId, dueDate, responsibleJobRoleId, TaskType.TASK, null,
+					null, null, null, null);
+		}
+
+	}
+
+	record TaskFilter(TaskStatus status, UUID assigneeId, TaskType type, DefectSeverity severity, Boolean open) {
+
+		static TaskFilter of(TaskStatus status, UUID assigneeId) {
+			return new TaskFilter(status, assigneeId, null, null, null);
+		}
+
+	}
+
+	record DefectReport(String title, String description, DefectSeverity severity, String stepsToReproduce,
+			String expectedResult, String actualResult) {
 	}
 
 	record TaskView(UUID id, UUID organizationId, UUID projectId, String title, String description, TaskStatus status,
 			TaskPriority priority, UUID assigneeId, LocalDate dueDate, UUID responsibleJobRoleId, UUID createdBy,
-			OffsetDateTime createdAt, OffsetDateTime updatedAt, long version) {
+			OffsetDateTime createdAt, OffsetDateTime updatedAt, long version, TaskType type, TestingMode testingMode,
+			DefectSeverity severity, String stepsToReproduce, String expectedResult, String actualResult,
+			UUID defectOfTaskId, UUID foundInReleaseId) {
 
 		static TaskView from(Task task) {
 			return new TaskView(task.getId(), task.getOrganizationId(), task.getProjectId(), task.getTitle(),
 					task.getDescription(), task.getStatus(), task.getPriority(), task.getAssigneeId(),
 					task.getDueDate(), task.getResponsibleJobRoleId(), task.getCreatedBy(), task.getCreatedAt(),
-					task.getUpdatedAt(), task.getVersion());
+					task.getUpdatedAt(), task.getVersion(), task.getType(), task.getTestingMode(), task.getSeverity(),
+					task.getStepsToReproduce(), task.getExpectedResult(), task.getActualResult(),
+					task.getDefectOfTaskId(), task.getFoundInReleaseId());
+		}
+
+		/** From a row holding every column of brain.tasks. */
+		static TaskView fromRow(java.sql.ResultSet row) throws java.sql.SQLException {
+			String severity = row.getString("severity");
+			return new TaskView(row.getObject("id", UUID.class), row.getObject("organization_id", UUID.class),
+					row.getObject("project_id", UUID.class), row.getString("title"), row.getString("description"),
+					TaskStatus.valueOf(row.getString("status")), TaskPriority.valueOf(row.getString("priority")),
+					row.getObject("assignee_id", UUID.class), row.getObject("due_date", LocalDate.class),
+					row.getObject("responsible_job_role_id", UUID.class), row.getObject("created_by", UUID.class),
+					row.getObject("created_at", OffsetDateTime.class), row.getObject("updated_at", OffsetDateTime.class),
+					row.getLong("version"), TaskType.valueOf(row.getString("task_type")),
+					TestingMode.valueOf(row.getString("testing_mode")),
+					severity == null ? null : DefectSeverity.valueOf(severity), row.getString("steps_to_reproduce"),
+					row.getString("expected_result"), row.getString("actual_result"),
+					row.getObject("defect_of_task_id", UUID.class), row.getObject("found_in_release_id", UUID.class));
 		}
 
 	}

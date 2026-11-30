@@ -59,7 +59,11 @@ class McpReadToolsTest extends TeamApiTestBase {
 			assertThat(text(mcp.call("get_architecture", args(f)))).contains("Architecture version 1")
 				.contains("A booking app");
 			assertThat(text(mcp.call("list_stories", args(f)))).contains("Book a table").contains("APPROVED");
-			assertThat(text(mcp.call("list_tasks", args(f)))).contains("Set up the database");
+			assertThat(text(mcp.call("list_tasks", args(f)))).contains("Set up the database")
+				.contains("\"type\":\"DEFECT\"")
+				.contains("\"severity\":\"CRITICAL\"")
+				.contains("Open the form")
+				.contains("An error");
 			assertThat(text(mcp.call("list_tasks", Map.of("projectId", f.project.toString(), "status", "DONE"))))
 				.doesNotContain("Set up the database");
 			assertThat(text(mcp.call("list_notes", args(f)))).contains("Release checklist");
@@ -217,6 +221,12 @@ class McpReadToolsTest extends TeamApiTestBase {
 		execute("""
 				INSERT INTO brain.tasks (id, organization_id, project_id, title, status, priority, created_by)
 				VALUES (?, ?, ?, 'Set up the database', 'BACKLOG', 'HIGH', ?)
+				""", UUID.randomUUID(), org, project, owner);
+		execute("""
+				INSERT INTO brain.tasks (id, organization_id, project_id, title, status, priority, created_by, task_type,
+				    severity, steps_to_reproduce, expected_result, actual_result)
+				VALUES (?, ?, ?, 'Booking fails', 'BACKLOG', 'HIGH', ?, 'DEFECT', 'CRITICAL', 'Open the form',
+				        'A seat', 'An error')
 				""", UUID.randomUUID(), org, project, owner);
 		execute("""
 				INSERT INTO brain.knowledge_notes (id, organization_id, project_id, title, body, created_by, updated_by)

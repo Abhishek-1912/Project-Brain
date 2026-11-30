@@ -11,6 +11,7 @@ import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.organization.api.Permission;
 import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.UnprocessableException;
+import com.projectbrain.task.TaskService.TaskFilter;
 import com.projectbrain.task.api.TaskReader;
 import com.projectbrain.team.api.JobRoleLookup;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -58,11 +59,13 @@ class TaskReaderAdapter implements TaskReader {
 
 	@Override
 	public List<TaskSummary> list(UUID orgId, UUID projectId, String status) {
-		return tasks.list(orgId, projectId, parse(status), null, PageParams.of(0, 100))
+		return tasks.list(orgId, projectId, TaskFilter.of(parse(status), null), PageParams.of(0, 100))
 			.items()
 			.stream()
 			.map(task -> new TaskSummary(task.id(), task.title(), task.description(), task.status().name(),
-					task.priority().name(), task.assigneeId(), task.dueDate()))
+					task.priority().name(), task.assigneeId(), task.dueDate(), task.type().name(),
+					task.severity() == null ? null : task.severity().name(), task.stepsToReproduce(),
+					task.expectedResult(), task.actualResult(), task.defectOfTaskId()))
 			.toList();
 	}
 

@@ -122,14 +122,7 @@ class TaskReviewQueryService {
 				.param("limit", paging.size())
 				.param("offset", paging.offset())
 				.query((row, rowNumber) -> {
-					TaskView task = new TaskView(row.getObject("id", UUID.class),
-							row.getObject("organization_id", UUID.class), row.getObject("project_id", UUID.class),
-							row.getString("title"), row.getString("description"),
-							TaskStatus.valueOf(row.getString("status")), TaskPriority.valueOf(row.getString("priority")),
-							row.getObject("assignee_id", UUID.class), row.getObject("due_date", LocalDate.class),
-							row.getObject("responsible_job_role_id", UUID.class), row.getObject("created_by", UUID.class),
-							row.getObject("created_at", OffsetDateTime.class),
-							row.getObject("updated_at", OffsetDateTime.class), row.getLong("version"));
+					TaskView task = TaskView.fromRow(row);
 					UUID submitter = row.getObject("submitter", UUID.class);
 					ApprovalBasis basis = row.getBoolean("has_eligible_holder") ? ApprovalBasis.ROLE_HOLDER
 							: ApprovalBasis.OWNER_FALLBACK;
