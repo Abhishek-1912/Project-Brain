@@ -25,7 +25,7 @@ def prepare(claim, root: Path) -> CoderContext:
                                   claim.allowed_tools)
         except Exception:  # noqa: BLE001 - the coder still works with files alone
             log.warning("Project tools are not available for this run.")
-    return CoderContext(claim=claim, workspace=Workspace(root), git=git, backend=None,
+    return CoderContext(claim=claim, workspace=Workspace(root, test_only=claim.mode == "QA"), git=git, backend=None,
                         runner=Runner(root, detect(root), timeout_seconds=claim.command_seconds), toolbox=toolbox)
 
 
