@@ -10,7 +10,7 @@ Phase 5: Working model complete for dummy data only, and merged into `main` thro
 Phase 6: Working model complete for dummy data only, and merged into `main` through PR #12. The browser test was started, then paused by the developer, to be run fresh for the whole app after all phases are built. No browser step is recorded as passed.
 Phase 7: Working model built for dummy data only on branch `phase-7-github-coding-agents`, not merged and not pushed. A fresh review of the whole branch found one Critical and five Important issues, all fixed with tests; seven minor findings are deferred. Applying `V9` to Supabase, the one real end-to-end coding run and the browser check have not been done.
 Finished: Phase 1 Tasks 0 through 14, Phase 1.5 Tasks 1 through 12, Phase 2 Tasks 1 through 10, Phase 3 Tasks 1 through 8, Phase 4 Tasks 1 through 9, Phase 5 Tasks 1 through 7, Phase 6 Tasks 1 through 14, Phase 7 Tasks 1 through 15
-Current task: Phase 7 Task 16 (records, final review, real end-to-end run)
+Current task: Phase 7 is built and reviewed. The one real end-to-end coding run (GitHub App, test repo, local worker) is deferred by the developer to later; the worker network and proxy are set up locally.
 Blockers: none
 Phase 1 acceptance: On 2026-11-23, 135 backend tests, 83 frontend tests and the production build passed. The developer confirmed the browser flow against Supabase and the running backend.
 Phase 1.5 acceptance: On 2026-11-23, 236 backend tests, 134 frontend tests, the production build and lint passed. A fresh review found no Critical issues, and its Important findings were fixed. The developer confirmed the two-user browser flow against Supabase and the running backend.
