@@ -2102,6 +2102,153 @@ paths:
         '204': { description: Recorded }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /organizations/{orgId}/jira-connection:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Jira]
+      operationId: getJiraConnection
+      summary: The organization's Jira connection, without its token (owner or admin)
+      responses:
+        '200':
+          description: The connection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JiraConnection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Jira]
+      operationId: connectJira
+      summary: Connect Jira Cloud with an account email and API token (owner only); the token is stored encrypted and never returned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [siteUrl, accountEmail, apiToken]
+              properties:
+                siteUrl: { type: string, pattern: '^https://[a-z0-9-]+\.atlassian\.net$' }
+                accountEmail: { type: string, format: email }
+                apiToken: { type: string, writeOnly: true }
+      responses:
+        '200':
+          description: The saved connection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JiraConnection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Jira]
+      operationId: disconnectJira
+      summary: Remove the Jira connection (owner only)
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/projects/{projectId}/jira:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Jira]
+      operationId: getProjectJira
+      summary: The Jira project linked to this project
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectJiraLink' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Jira]
+      operationId: linkProjectJira
+      summary: Link a Jira project (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jiraProjectKey]
+              properties:
+                jiraProjectKey: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,19}$' }
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectJiraLink' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/projects/{projectId}/jira/import:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [Jira]
+      operationId: importJiraTickets
+      summary: Create Backlog tasks from open Jira tickets, skipping ones already imported (at most 200)
+      responses:
+        '200':
+          description: How many were created and skipped
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created: { type: integer }
+                  skipped: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /organizations/{orgId}/tasks/{taskId}/jira:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Jira]
+      operationId: getTaskJira
+      summary: The task's Jira ticket and whether Jira has heard about its pull request and Done
+      responses:
+        '200':
+          description: The ticket
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskJira' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/tasks/{taskId}/jira/retry:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    post:
+      tags: [Jira]
+      operationId: retryTaskJira
+      summary: Send Jira whatever it has not heard about yet
+      responses:
+        '200':
+          description: The ticket after the retry
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskJira' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2207,6 +2354,26 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    JiraConnection:
+      type: object
+      properties:
+        connected: { type: boolean }
+        configured: { type: boolean, description: False when the server has no JIRA_TOKEN_KEY }
+        siteUrl: { type: string }
+        accountEmail: { type: string }
+    ProjectJiraLink:
+      type: object
+      properties:
+        jiraProjectKey: { type: string, nullable: true }
+        connected: { type: boolean }
+    TaskJira:
+      type: object
+      properties:
+        key: { type: string }
+        url: { type: string, nullable: true }
+        lastError: { type: string, description: The last Jira failure or warning, shown on the task }
+        prLinked: { type: boolean }
+        doneSynced: { type: boolean }
     WorkerClaim:
       type: object
       required: [runId, ticket]

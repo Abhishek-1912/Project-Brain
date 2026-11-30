@@ -74,12 +74,16 @@ class CodingRunService implements CodingRuns {
 
 	private final AuditLog auditLog;
 
+	private final org.springframework.context.ApplicationEventPublisher events;
+
 	private final String appUrl;
 
 	CodingRunService(OrgTx orgTx, RepositoryStore repositories, PullRequestStore pullRequests, WorkerStore workers,
 			WorkerTickets tickets, WorkerSlots slots, WorkerRunner runner, WorkerProperties properties,
 			GitHubAppTokens tokens, GitHubClient github, TaskRunAccess tasks, TaskContractReader contracts,
-			CodingRunSupport runs, AuditLog auditLog, @Value("${projectbrain.app-url:http://localhost:5173}") String appUrl) {
+			CodingRunSupport runs, AuditLog auditLog, org.springframework.context.ApplicationEventPublisher events,
+			@Value("${projectbrain.app-url:http://localhost:5173}") String appUrl) {
+		this.events = events;
 		this.orgTx = orgTx;
 		this.repositories = repositories;
 		this.pullRequests = pullRequests;
@@ -197,6 +201,8 @@ class CodingRunService implements CodingRuns {
 					Map.of("number", pr.number(), "branch", branch));
 			return null;
 		});
+		events.publishEvent(new com.projectbrain.delivery.api.PullRequestOpenedEvent(orgId, task.id(), pr.number(),
+				pr.url()));
 	}
 
 	/** A later run works on the same pull request, as a draft again until it finishes. */
