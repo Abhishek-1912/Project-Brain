@@ -239,6 +239,16 @@ class TestRoundService implements Testing {
 	}
 
 	@Override
+	public Optional<RoundView> open(UUID orgId, UUID taskId) {
+		return store.open(orgId, taskId);
+	}
+
+	@Override
+	public void linkQaRun(UUID orgId, UUID roundId, UUID runId) {
+		store.linkQaRun(orgId, roundId, runId);
+	}
+
+	@Override
 	public void updateTestedSha(UUID orgId, UUID taskId, String sha) {
 		store.lockOpen(orgId, taskId).ifPresent(round -> store.setTestedSha(orgId, round, sha));
 	}

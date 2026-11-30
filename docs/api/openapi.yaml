@@ -680,6 +680,30 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /organizations/{orgId}/tasks/{taskId}/test-rounds/current/qa-run:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TaskId'
+    post:
+      tags: [Testing]
+      operationId: startQaRun
+      summary: Run the QA agent on the open testing round (anyone who can edit tasks)
+      description: >
+        Uses the organization's active QA agent. With an open pull request it runs in a worker on the same branch and
+        may change test files only; otherwise it writes test cases as text. The task stays in testing.
+      responses:
+        '202':
+          description: The accepted run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentRun' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /organizations/{orgId}/tasks/{taskId}/test-rounds/current/sign-off:
     parameters:
       - $ref: '#/components/parameters/OrgId'
@@ -2716,6 +2740,13 @@ components:
         allowedTools: { type: array, items: { $ref: '#/components/schemas/AgentTool' } }
         provider: { type: string }
         model: { type: string }
+        mode:
+          type: string
+          enum: [DEVELOP, QA]
+          description: QA runs may change test files only
+        baseSha:
+          type: [string, 'null']
+          description: QA only. The commit the testing round started from.
     WorkerModelCall:
       type: object
       required: [messages, maxOutputTokens]
@@ -2777,6 +2808,17 @@ components:
               criterion: { type: string }
               met: { type: boolean }
               reason: { type: string }
+        testCases:
+          type: array
+          maxItems: 50
+          description: QA runs only. Manual test cases for the testing round.
+          items:
+            type: object
+            required: [title]
+            properties:
+              title: { type: string, maxLength: 200 }
+              steps: { type: [string, 'null'], maxLength: 4000 }
+              expectedResult: { type: [string, 'null'], maxLength: 4000 }
     WorkerStep:
       type: object
       required: [step, kind, summary, outcome]

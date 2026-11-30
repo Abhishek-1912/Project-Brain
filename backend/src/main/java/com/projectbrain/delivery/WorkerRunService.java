@@ -12,6 +12,7 @@ import com.projectbrain.delivery.GitHubAppTokens.InstallationToken;
 import com.projectbrain.delivery.WorkerController.Caps;
 import com.projectbrain.delivery.WorkerController.ClaimResponse;
 import com.projectbrain.delivery.WorkerController.ContractView;
+import com.projectbrain.delivery.WorkerController.CheckReport;
 import com.projectbrain.delivery.WorkerController.FinishRequest;
 import com.projectbrain.delivery.GitHubClient.ChangedFile;
 import com.projectbrain.delivery.GitHubClient.RepoRef;
@@ -21,6 +22,10 @@ import com.projectbrain.delivery.WorkerController.StepRequest;
 import com.projectbrain.delivery.WorkerTickets.Redeemed;
 import com.projectbrain.identity.api.AccessTokenResolver.ResolvedToken;
 import com.projectbrain.organization.api.OrgTx;
+import com.projectbrain.quality.api.AutomatedResults;
+import com.projectbrain.quality.api.NewCase;
+import com.projectbrain.quality.api.RoundView;
+import com.projectbrain.quality.api.Testing;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.ServiceUnavailableException;
 import com.projectbrain.shared.web.UnprocessableException;
@@ -68,9 +73,12 @@ class WorkerRunService {
 
 	private final WorkerTokens workerTokens;
 
+	private final Testing testing;
+
 	WorkerRunService(WorkerTickets tickets, WorkerStore store, CodingRunSupport runs, GitHubAppTokens githubTokens,
 			WorkerProperties limits, OrgTx orgTx, PullRequestStore pullRequests, GitHubClient github,
-			CodingRunService coding, JsonMapper json, WorkerTokens workerTokens) {
+			CodingRunService coding, JsonMapper json, WorkerTokens workerTokens, Testing testing) {
+		this.testing = testing;
 		this.workerTokens = workerTokens;
 		this.pullRequests = pullRequests;
 		this.github = github;
@@ -101,6 +109,15 @@ class WorkerRunService {
 		WorkerStore.Target target = orgTx.withOrgContext(redeemed.requestedBy(), redeemed.orgId(),
 				() -> store.target(redeemed.orgId(), brief.taskId()))
 			.orElse(null);
+		record Mode(String name, String baseSha) {
+		}
+		Mode mode = orgTx.withOrgContext(redeemed.requestedBy(), redeemed.orgId(), () -> {
+			String name = store.run(redeemed.orgId(), runId).map(WorkerStore.RunInfo::mode).orElse("DEVELOP");
+			String base = "QA".equals(name) ? testing.open(redeemed.orgId(), brief.taskId())
+				.map(RoundView::startSha)
+				.orElse(null) : null;
+			return new Mode(name, base);
+		});
 		InstallationToken github;
 		try {
 			if (target == null) {
@@ -122,7 +139,7 @@ class WorkerRunService {
 				target.branch(), new ContractView(brief.goal(), brief.acceptanceCriteria(), brief.inputs()),
 				brief.rolePrompt(), brief.playbook(), brief.rejectionComments(),
 				new Caps(limits.timeSeconds(), brief.maxSteps(), limits.commandSeconds()), brief.tokenCap(),
-				brief.allowedTools(), brief.provider(), brief.model());
+				brief.allowedTools(), brief.provider(), brief.model(), mode.name(), mode.baseSha());
 	}
 
 	void step(ResolvedToken token, UUID runId, StepRequest request) {
@@ -174,18 +191,22 @@ class WorkerRunService {
 				runs.end(orgId, runId, actor, request.outcome(), code, request.reason());
 				return;
 			}
-			record Found(UUID taskId, WorkerStore.Target target, TaskPullRequest pr) {
+			record Found(UUID taskId, WorkerStore.Target target, TaskPullRequest pr, boolean qa) {
 			}
 			Found found = orgTx.withOrgContext(actor, orgId, () -> {
-				UUID taskId = store.run(orgId, runId).orElseThrow().taskId();
-				return new Found(taskId, store.target(orgId, taskId).orElseThrow(),
-						pullRequests.open(orgId, taskId).orElseThrow());
+				WorkerStore.RunInfo run = store.run(orgId, runId).orElseThrow();
+				return new Found(run.taskId(), store.target(orgId, run.taskId()).orElseThrow(),
+						pullRequests.open(orgId, run.taskId()).orElseThrow(), "QA".equals(run.mode()));
 			});
 			RepoRef ref = new RepoRef(found.target().owner(), found.target().name());
 			InstallationToken github = githubTokens.installationToken(found.target().installationId(),
 					found.target().repoId(), CodingRunService.SPRING_PERMISSIONS);
 			if (!request.headSha().equals(this.github.branchHead(github, ref, found.target().branch()))) {
 				runs.end(orgId, runId, actor, "FAILED", "HEAD_MISMATCH");
+				return;
+			}
+			if (found.qa()) {
+				finishQa(orgId, runId, actor, found.taskId(), github, ref, request);
 				return;
 			}
 			this.github.markReadyForReview(github, ref, found.pr().number());
@@ -211,6 +232,71 @@ class WorkerRunService {
 		finally {
 			coding.stopWorker(orgId, runId);
 		}
+	}
+
+	/**
+	 * A QA run may only have added or changed tests. Its results and test cases go on the open round; the task stays
+	 * in testing and the pull request is left as it is. Product changes fail the run and the round.
+	 */
+	private void finishQa(UUID orgId, UUID runId, UUID actor, UUID taskId, InstallationToken github, RepoRef ref,
+			FinishRequest request) {
+		RoundView round = orgTx.withOrgContext(actor, orgId, () -> testing.open(orgId, taskId).orElseThrow());
+		List<String> product = (round.startSha() == null ? List.<ChangedFile>of()
+				: this.github.compare(github, ref, round.startSha(), request.headSha()))
+			.stream()
+			.map(ChangedFile::path)
+			.filter(path -> !QaPaths.isTestPath(path))
+			.toList();
+		if (!product.isEmpty()) {
+			runs.end(orgId, runId, actor, "FAILED", "QA_CHANGED_PRODUCT_CODE");
+			orgTx.withOrgContext(actor, orgId, () -> {
+				testing.failByAgent(orgId, round.id(), actor, "QA agent changed non-test files: "
+						+ String.join(", ", product.subList(0, Math.min(10, product.size()))));
+				return null;
+			});
+			return;
+		}
+		List<NewCase> cases = request.testCases() == null ? List.of()
+				: request.testCases()
+					.stream()
+					.map(item -> new NewCase(item.title().strip(), item.steps(), item.expectedResult()))
+					.toList();
+		orgTx.withOrgContext(actor, orgId, () -> {
+			pullRequests.open(orgId, taskId).ifPresent(pr -> pullRequests.updateHead(orgId, pr.id(), request.headSha()));
+			testing.recordQaResult(orgId, round.id(), runId, request.headSha(), results(request.checks()), cases);
+			return null;
+		});
+		runs.succeedWithoutSubmission(orgId, runId, actor);
+	}
+
+	private static AutomatedResults results(List<CheckReport> checks) {
+		Integer passed = null;
+		Integer failed = null;
+		Integer skipped = null;
+		Boolean lint = null;
+		StringBuilder tail = new StringBuilder();
+		for (CheckReport check : checks) {
+			if (check.name().toLowerCase(java.util.Locale.ROOT).contains("lint")) {
+				lint = (lint == null || lint) && (check.failed() == null || check.failed() == 0);
+			}
+			else {
+				passed = add(passed, check.passed());
+				failed = add(failed, check.failed());
+				if (check.total() != null && check.passed() != null) {
+					int rest = check.total() - check.passed() - (check.failed() == null ? 0 : check.failed());
+					skipped = add(skipped, Math.max(0, rest));
+				}
+			}
+			if (check.outputTail() != null) {
+				tail.append(tail.isEmpty() ? "" : "\n").append(check.outputTail());
+			}
+		}
+		String text = tail.length() <= 8000 ? tail.toString() : tail.substring(tail.length() - 8000);
+		return new AutomatedResults(passed, failed, skipped, lint, text.isEmpty() ? null : text);
+	}
+
+	private static Integer add(Integer total, Integer value) {
+		return value == null ? total : (total == null ? 0 : total) + value;
 	}
 
 	void heartbeat(ResolvedToken token, UUID runId) {

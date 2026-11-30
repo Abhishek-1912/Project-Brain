@@ -63,6 +63,9 @@ public interface CodingRunSupport {
 
 	void end(UUID orgId, UUID runId, UUID actor, String status, String errorCode, String reason);
 
+	/** Ends a QA run whose results went on its testing round: SUCCEEDED, no submission, task unchanged. */
+	void succeedWithoutSubmission(UUID orgId, UUID runId, UUID actor);
+
 	/** Saves a finished coding run's submission and puts its task in review. False if the run had to fail instead. */
 	boolean submit(UUID orgId, UUID runId, UUID actor, JsonNode content);
 

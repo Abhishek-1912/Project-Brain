@@ -143,6 +143,15 @@ class TestRoundStore {
 			.update();
 	}
 
+	void linkQaRun(UUID orgId, UUID roundId, UUID runId) {
+		jdbc.sql("UPDATE brain.test_rounds SET qa_run_id = :runId, updated_at = now(), version = version + 1 "
+				+ "WHERE organization_id = :orgId AND id = :id")
+			.param("orgId", orgId)
+			.param("id", roundId)
+			.param("runId", runId)
+			.update();
+	}
+
 	void setTestedSha(UUID orgId, UUID roundId, String sha) {
 		jdbc.sql("""
 				UPDATE brain.test_rounds SET tested_sha = :sha, updated_at = now(), version = version + 1

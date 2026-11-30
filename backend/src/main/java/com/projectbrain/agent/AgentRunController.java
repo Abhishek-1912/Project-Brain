@@ -35,6 +35,12 @@ class AgentRunController {
 		return runs.start(orgId, taskId, request.agentId());
 	}
 
+	@PostMapping("/tasks/{taskId}/test-rounds/current/qa-run")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	RunView startQa(@PathVariable UUID orgId, @PathVariable UUID taskId) {
+		return runs.startQa(orgId, taskId);
+	}
+
 	@GetMapping("/tasks/{taskId}/agent-runs")
 	List<RunView> forTask(@PathVariable UUID orgId, @PathVariable UUID taskId) {
 		return runs.forTask(orgId, taskId);

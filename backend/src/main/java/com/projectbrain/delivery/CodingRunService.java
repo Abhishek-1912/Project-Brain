@@ -121,8 +121,28 @@ class CodingRunService implements CodingRuns {
 		if (repo.isEmpty()) {
 			return Optional.empty();
 		}
+		hold(repo.get(), runId);
+		return Optional.of(new Reservation(orgId, taskId, runId));
+	}
+
+	@Override
+	public Optional<Reservation> reserveQa(UUID orgId, UUID taskId, UUID runId) {
+		Optional<LinkedRepository> repo = orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
+			if (pullRequests.open(orgId, taskId).isEmpty()) {
+				return Optional.<LinkedRepository>empty();
+			}
+			return tasks.find(orgId, taskId).flatMap(task -> repositories.find(orgId, task.projectId()));
+		});
+		if (repo.isEmpty()) {
+			return Optional.empty();
+		}
+		hold(repo.get(), runId);
+		return Optional.of(new Reservation(orgId, taskId, runId, true));
+	}
+
+	private void hold(LinkedRepository repo, UUID runId) {
 		try {
-			github.repo(token(repo.get()), repo.get().owner(), repo.get().name());
+			github.repo(token(repo), repo.owner(), repo.name());
 		}
 		catch (GitHubException ex) {
 			throw new ConflictException(UNREACHABLE);
@@ -130,7 +150,6 @@ class CodingRunService implements CodingRuns {
 		if (!slots.tryAcquire(runId)) {
 			throw new ConflictException("A coding agent is already running. Try again when it finishes.");
 		}
-		return Optional.of(new Reservation(orgId, taskId, runId));
 	}
 
 	@Override
@@ -153,7 +172,11 @@ class CodingRunService implements CodingRuns {
 			});
 			InstallationToken token = token(context.repo());
 			RepoRef ref = new RepoRef(context.repo().owner(), context.repo().name());
-			if (context.open().isPresent()) {
+			if (reservation.qa()) {
+				// A QA run adds tests to the open pull request as it stands, draft or not.
+				context.open().orElseThrow();
+			}
+			else if (context.open().isPresent()) {
 				draft(token, ref, context.open().get().number());
 			}
 			else {

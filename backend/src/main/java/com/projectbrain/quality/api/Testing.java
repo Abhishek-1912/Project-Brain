@@ -17,6 +17,12 @@ public interface Testing {
 
 	Optional<RoundView> lastPassed(UUID orgId, UUID taskId);
 
+	/** The task's open round. */
+	Optional<RoundView> open(UUID orgId, UUID taskId);
+
+	/** Notes the QA run working on the round. */
+	void linkQaRun(UUID orgId, UUID roundId, UUID runId);
+
 	/** Moves the open round's tested commit. Does nothing without an open round. */
 	void updateTestedSha(UUID orgId, UUID taskId, String sha);
 

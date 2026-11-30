@@ -189,6 +189,11 @@ class CodingRunSupportAdapter implements CodingRunSupport {
 	}
 
 	@Override
+	public void succeedWithoutSubmission(UUID orgId, UUID runId, UUID actor) {
+		completion.succeedWithoutSubmission(new RunRef(runId, orgId, actor));
+	}
+
+	@Override
 	public boolean submit(UUID orgId, UUID runId, UUID actor, JsonNode content) {
 		return completion.submitCoding(new RunRef(runId, orgId, actor), content);
 	}

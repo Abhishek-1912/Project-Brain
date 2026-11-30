@@ -17,6 +17,7 @@ import com.projectbrain.delivery.api.CodingRuns.Reservation;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.organization.api.OrgTx;
+import com.projectbrain.quality.api.Testing;
 import com.projectbrain.organization.api.Permission;
 import com.projectbrain.project.api.ProjectLookup;
 import com.projectbrain.project.api.ProjectStatus;
@@ -62,10 +63,13 @@ class AgentRunService {
 
 	private final AgentRunCompletion completion;
 
+	private final Testing testing;
+
 	AgentRunService(OrgTx orgTx, AgentRunStore runs, AgentStore agents, TaskRunAccess tasks,
 			TaskContractReader contracts, ProjectLookup projects, SpendGuard spend, CurrentUserProvider currentUser,
 			AuditLog auditLog, AgentRunWorker worker, ModelPricing models, CodingRuns coding,
-			AgentRunCompletion completion) {
+			AgentRunCompletion completion, Testing testing) {
+		this.testing = testing;
 		this.coding = coding;
 		this.completion = completion;
 		this.models = models;
@@ -103,6 +107,73 @@ class AgentRunService {
 			throw new ServiceUnavailableException("Too many agent runs are waiting. Try again shortly.");
 		}
 		return accepted;
+	}
+
+	/**
+	 * Runs the organization's QA agent on a task in testing. With an open pull request it works in the worker on the
+	 * same branch; otherwise it writes test cases as text. The task's status is left alone.
+	 */
+	RunView startQa(UUID orgId, UUID taskId) {
+		UUID actor = currentUser.get().id();
+		UUID runId = UUID.randomUUID();
+		Optional<Reservation> reservation = coding.reserveQa(orgId, taskId, runId);
+		AgentRunWorker.Job job;
+		try {
+			job = saveQa(orgId, taskId, actor, runId, reservation.isPresent());
+		}
+		catch (RuntimeException ex) {
+			reservation.ifPresent(coding::cancel);
+			throw ex;
+		}
+		RunView accepted = get(orgId, runId);
+		if (reservation.isPresent()) {
+			coding.launch(reservation.get(), actor);
+		}
+		else if (!worker.submit(job)) {
+			throw new ServiceUnavailableException("Too many agent runs are waiting. Try again shortly.");
+		}
+		return accepted;
+	}
+
+	private AgentRunWorker.Job saveQa(UUID orgId, UUID taskId, UUID actor, UUID runId, boolean code) {
+		return orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
+			RunnableTask task = tasks.lock(orgId, taskId).orElseThrow(() -> new NotFoundException("Task not found."));
+			if (projects.requireStatus(orgId, task.projectId()) == ProjectStatus.ARCHIVED) {
+				throw new ConflictException("The project is archived.");
+			}
+			if (!"IN_TESTING".equals(task.status())) {
+				throw new ConflictException("Only a task in testing can be tested by the QA agent.");
+			}
+			UUID round = testing.open(orgId, taskId)
+				.orElseThrow(() -> new ConflictException("Only a task in testing can be tested by the QA agent."))
+				.id();
+			if (runs.hasActiveRun(orgId, taskId)) {
+				throw new ConflictException("An agent is already working on this task.");
+			}
+			AgentDefinition agent = agents.activeByKey(orgId, "QA")
+				.orElseThrow(() -> new UnprocessableException("Add an active QA agent first."));
+			AgentVersion version = agents.version(orgId, agent.currentVersionId()).orElseThrow();
+			if (models.find(version.provider(), version.model()).isEmpty()) {
+				throw new UnprocessableException(
+						"This agent's model is no longer available. Edit the agent to choose one.");
+			}
+			String kind = code ? "CODE_CHANGE" : "TEST_CASES";
+			if (!version.outputKinds().contains(kind)) {
+				throw new UnprocessableException("The QA agent cannot produce " + kind + ". Edit the agent to add it.");
+			}
+			TaskContract contract = contracts.current(orgId, taskId)
+				.orElseThrow(() -> new ConflictException("Add a contract first."));
+			spend.requireAvailable(orgId);
+			runs.insert(new NewRun(runId, orgId, task.projectId(), actor, taskId, version.id(), contract.version(),
+					"IN_TESTING", version.provider(), version.model()));
+			runs.setMode(orgId, runId, "QA");
+			testing.linkQaRun(orgId, round, runId);
+			auditLog.record(orgId, "AGENT_RUN_STARTED", "AI_RUN", runId,
+					Map.of("taskId", taskId.toString(), "agentId", agent.id().toString(), "agentVersion",
+							version.version(), "contractVersion", contract.version(), "mode", "QA"));
+			return new AgentRunWorker.Job(runId, orgId, task.projectId(), taskId, actor, version.id(),
+					contract.version());
+		});
 	}
 
 	/** Ends a running coding agent at once. Its commits stay on the branch. */

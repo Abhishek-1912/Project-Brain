@@ -89,6 +89,23 @@ class AgentRunStore implements AgentRunGuard {
 			.update();
 	}
 
+	void setMode(UUID orgId, UUID runId, String mode) {
+		jdbc.sql("UPDATE brain.ai_runs SET run_mode = :mode WHERE organization_id = :orgId AND id = :id")
+			.param("orgId", orgId)
+			.param("id", runId)
+			.param("mode", mode)
+			.update();
+	}
+
+	boolean isQa(UUID orgId, UUID runId) {
+		return jdbc.sql("SELECT run_mode = 'QA' FROM brain.ai_runs WHERE organization_id = :orgId AND id = :id")
+			.param("orgId", orgId)
+			.param("id", runId)
+			.query(Boolean.class)
+			.optional()
+			.orElse(false);
+	}
+
 	boolean markRunning(UUID orgId, UUID runId) {
 		return jdbc.sql("""
 				UPDATE brain.ai_runs SET status = 'RUNNING', started_at = now()
