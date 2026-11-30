@@ -108,6 +108,21 @@ class HttpGitHubClientTest {
 	}
 
 	@Test
+	void aLinkingTokenNamesTheRepositoryAndIsNotCached() throws Exception {
+		github.on("POST", "/app/installations/7/access_tokens", 201,
+				"{\"token\":\"ghs_link\",\"expires_at\":\"2026-11-30T11:00:00Z\"}");
+
+		tokens.installationTokenForName(7, "shop", Map.of("metadata", "read"));
+		tokens.installationTokenForName(7, "shop", Map.of("metadata", "read"));
+
+		List<FakeGitHub.Request> calls = github.requests("POST", "/app/installations/7/access_tokens");
+		assertThat(calls).hasSize(2);
+		JsonNode body = json.readTree(calls.get(0).body());
+		assertThat(body.get("repositories").get(0).asString()).isEqualTo("shop");
+		assertThat(body.has("repository_ids")).isFalse();
+	}
+
+	@Test
 	void theTokenIsNeverPrinted() {
 		assertThat(token.toString()).doesNotContain("ghs_secret");
 	}

@@ -1900,6 +1900,77 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organizations/{orgId}/projects/{projectId}/repository:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Delivery]
+      operationId: getProjectRepository
+      summary: Show the project's linked GitHub repository and the app install link
+      responses:
+        '200':
+          description: The link, or linked false
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectRepository' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Delivery]
+      operationId: linkProjectRepository
+      summary: Link a private GitHub repository the Project Brain app is installed on (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RepositoryLink' }
+      responses:
+        '200':
+          description: The saved link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectRepository' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Delivery]
+      operationId: unlinkProjectRepository
+      summary: Unlink the repository (owner or admin); refused while a coding agent runs on the project
+      responses:
+        '204': { description: Unlinked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/projects/{projectId}/repository/recheck:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [Delivery]
+      operationId: recheckProjectRepository
+      summary: Re-read the linked repository, following a move to a new owner or name (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RepositoryRecheck' }
+      responses:
+        '200':
+          description: The updated link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectRepository' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1998,8 +2069,37 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    ServiceUnavailable:
+      description: A service Project Brain depends on is not set up or did not answer
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    ProjectRepository:
+      type: object
+      required: [configured, linked]
+      properties:
+        configured: { type: boolean, description: False when the server has no GitHub App settings }
+        linked: { type: boolean }
+        owner: { type: string, nullable: true }
+        name: { type: string, nullable: true }
+        defaultBranch: { type: string, nullable: true }
+        linkedAt: { type: string, format: date-time, nullable: true }
+        installUrl: { type: string, nullable: true }
+    RepositoryLink:
+      type: object
+      required: [owner, name, installationId]
+      properties:
+        owner: { type: string, pattern: '^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$' }
+        name: { type: string, pattern: '^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$' }
+        installationId: { type: integer, format: int64, minimum: 1 }
+    RepositoryRecheck:
+      type: object
+      properties:
+        owner: { type: string, nullable: true }
+        name: { type: string, nullable: true }
+        installationId: { type: integer, format: int64, minimum: 1, nullable: true }
     AgentActivity:
       type: object
       required: [runId, agentId, agentName, taskId, taskTitle, projectId, projectName, status, currentStep, maxSteps, costUsd, inputTokens, outputTokens, createdAt, startedAt]

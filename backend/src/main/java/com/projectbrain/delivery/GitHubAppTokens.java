@@ -85,13 +85,28 @@ class GitHubAppTokens {
 		return fresh;
 	}
 
+	/**
+	 * A token limited to one repository named in the installation, used only while linking, before its id is known.
+	 * Not cached.
+	 */
+	InstallationToken installationTokenForName(long installationId, String repoName, Map<String, String> permissions) {
+		ObjectNode body = json.createObjectNode();
+		body.putArray("repositories").add(repoName);
+		permissions.forEach(body.putObject("permissions")::put);
+		return send(installationId, body);
+	}
+
 	private InstallationToken request(Key key) {
 		ObjectNode body = json.createObjectNode();
 		body.putArray("repository_ids").add(key.repoId());
 		ObjectNode permissions = body.putObject("permissions");
 		key.permissions().forEach(permissions::put);
+		return send(key.installationId(), body);
+	}
+
+	private InstallationToken send(long installationId, ObjectNode body) {
 		HttpRequest request = HttpRequest
-			.newBuilder(URI.create(properties.apiUrl() + "/app/installations/" + key.installationId() + "/access_tokens"))
+			.newBuilder(URI.create(properties.apiUrl() + "/app/installations/" + installationId + "/access_tokens"))
 			.timeout(Duration.ofSeconds(20))
 			.header("Authorization", "Bearer " + appJwt())
 			.header("Accept", "application/vnd.github+json")
