@@ -9,5 +9,5 @@ record TaskPatch(Optional<String> title, Optional<String> description, Optional<
 		Optional<TaskPriority> priority, Optional<UUID> assigneeId, Optional<LocalDate> dueDate,
 		Optional<UUID> responsibleJobRoleId, Optional<TaskType> type, Optional<DefectSeverity> severity,
 		Optional<String> stepsToReproduce, Optional<String> expectedResult, Optional<String> actualResult,
-		long version) {
+		Optional<TestingMode> testingMode, long version) {
 }

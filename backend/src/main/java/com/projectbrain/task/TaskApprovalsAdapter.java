@@ -3,8 +3,10 @@ package com.projectbrain.task;
 import java.util.Map;
 import java.util.UUID;
 
+import com.projectbrain.agent.api.AgentRunGuard;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.task.api.TaskApprovals;
+import com.projectbrain.task.api.TaskTesting;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +19,17 @@ class TaskApprovalsAdapter implements TaskApprovals {
 
 	private final AuditLog auditLog;
 
-	TaskApprovalsAdapter(TaskRepository tasks, JdbcClient jdbc, AuditLog auditLog) {
+	private final TestingRules testing;
+
+	private final AgentRunGuard agentRuns;
+
+	private final TaskTesting taskTesting;
+
+	TaskApprovalsAdapter(TaskRepository tasks, JdbcClient jdbc, AuditLog auditLog, TestingRules testing,
+			AgentRunGuard agentRuns, TaskTesting taskTesting) {
+		this.testing = testing;
+		this.agentRuns = agentRuns;
+		this.taskTesting = taskTesting;
 		this.tasks = tasks;
 		this.jdbc = jdbc;
 		this.auditLog = auditLog;
@@ -40,6 +52,29 @@ class TaskApprovalsAdapter implements TaskApprovals {
 			.ifPresent(task -> {
 				task.setStatus(TaskStatus.IN_PROGRESS);
 				tasks.saveAndFlush(task);
+			});
+	}
+
+	@Override
+	public void newCommits(UUID orgId, UUID taskId, String headSha) {
+		tasks.lockByOrganizationIdAndId(orgId, taskId)
+			.filter(task -> testing.requiresTesting(orgId, task))
+			.ifPresent(task -> {
+				if (task.getStatus() == TaskStatus.IN_TESTING) {
+					if (!agentRuns.hasActiveRun(orgId, taskId)) {
+						testing.moveTestedCommit(orgId, taskId, headSha);
+					}
+				}
+				else if (task.getStatus() == TaskStatus.IN_REVIEW) {
+					boolean testedHere = testing.latest(orgId, taskId)
+						.map(round -> !"PASSED".equals(round.status()) || headSha.equals(round.testedSha()))
+						.orElse(true);
+					if (!testedHere) {
+						task.setStatus(TaskStatus.IN_TESTING);
+						tasks.saveAndFlush(task);
+						testing.startTesting(orgId, task, taskTesting.latestSubmitter(orgId, taskId), true);
+					}
+				}
 			});
 	}
 

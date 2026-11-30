@@ -216,6 +216,7 @@ class CodingRunApiTest extends TeamApiTestBase {
 	@Test
 	void aFinishedRunPutsTheReadyPullRequestInReview() throws Exception {
 		Fixture f = fixture();
+		execute("UPDATE brain.projects SET testing_required_for_code = false WHERE organization_id = ?", f.org);
 		UUID run = start(f, f.task).andReturn().runId();
 		String token = claim(run);
 		GITHUB.on("GET", REPO + "/git/ref/heads/" + branch(f.task), 200, "{\"object\":{\"sha\":\"a1b2c3d9\"}}");
@@ -241,6 +242,20 @@ class CodingRunApiTest extends TeamApiTestBase {
 		UUID probe = UUID.randomUUID();
 		assertThat(slots.tryAcquire(probe)).isTrue();
 		slots.release(probe);
+	}
+
+	@Test
+	void aFinishedRunGoesToTestingAtItsHeadWhenTestingIsNeeded() throws Exception {
+		Fixture f = fixture();
+		UUID run = start(f, f.task).andReturn().runId();
+		String token = claim(run);
+		GITHUB.on("GET", REPO + "/git/ref/heads/" + branch(f.task), 200, "{\"object\":{\"sha\":\"a1b2c3d9\"}}");
+
+		finish(run, token, "SUCCEEDED", "a1b2c3d9").andExpect(status().isNoContent());
+
+		assertThat(taskStatus(f.task)).isEqualTo("IN_TESTING");
+		assertThat(countRows("SELECT count(*) FROM brain.test_rounds WHERE task_id = ? AND status = 'OPEN' "
+				+ "AND tested_sha = 'a1b2c3d9'", f.task)).isEqualTo(1);
 	}
 
 	@Test

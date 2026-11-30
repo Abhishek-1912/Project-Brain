@@ -142,6 +142,8 @@ class TaskController {
 
 		private Optional<@Size(max = 4000) String> actualResult;
 
+		private Optional<@Pattern(regexp = "DEFAULT|ON|OFF") String> testingMode;
+
 		@NotNull
 		private Long version;
 
@@ -193,6 +195,10 @@ class TaskController {
 			this.actualResult = Optional.ofNullable(actualResult);
 		}
 
+		public void setTestingMode(String testingMode) {
+			this.testingMode = Optional.ofNullable(testingMode);
+		}
+
 		public void setVersion(Long version) {
 			this.version = version;
 		}
@@ -202,7 +208,7 @@ class TaskController {
 					priority == null ? null : priority.map(TaskPriority::valueOf), assigneeId, dueDate,
 					responsibleJobRoleId, type == null ? null : type.map(TaskType::valueOf),
 					severity == null ? null : severity.map(DefectSeverity::valueOf), stepsToReproduce, expectedResult,
-					actualResult, version);
+					actualResult, testingMode == null ? null : testingMode.map(TestingMode::valueOf), version);
 		}
 
 	}

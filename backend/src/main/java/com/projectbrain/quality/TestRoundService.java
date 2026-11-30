@@ -28,6 +28,7 @@ import com.projectbrain.team.api.JobRoleLookup;
 import com.projectbrain.team.api.ProjectTeamLookup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -59,13 +60,14 @@ class TestRoundService implements Testing {
 
 	private final AgentRunGuard agentRuns;
 
-	private final PullRequestReviews pullRequests;
+	/** Looked up when used: pull request reviews depend on task approvals, which depend on testing. */
+	private final ObjectProvider<PullRequestReviews> pullRequests;
 
 	private final JdbcClient jdbc;
 
 	TestRoundService(TestRoundStore store, OrgTx orgTx, CurrentUserProvider currentUser, AuditLog auditLog,
 			TaskTesting tasks, JobRoleLookup jobRoles, ProjectTeamLookup team, ApprovalSettings approvalSettings,
-			AgentRunGuard agentRuns, PullRequestReviews pullRequests, JdbcClient jdbc) {
+			AgentRunGuard agentRuns, ObjectProvider<PullRequestReviews> pullRequests, JdbcClient jdbc) {
 		this.store = store;
 		this.orgTx = orgTx;
 		this.currentUser = currentUser;
@@ -154,7 +156,7 @@ class TestRoundService implements Testing {
 		UUID actor = currentUser.get().id();
 		orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> requireTask(orgId, taskId));
 		// GitHub is asked outside the transaction, as approval does.
-		Optional<String> liveHead = pullRequests.liveHead(orgId, taskId);
+		Optional<String> liveHead = pullRequests.getObject().liveHead(orgId, taskId);
 		if (liveHead.isPresent() && request.headSha() == null) {
 			throw new UnprocessableException("Signing off code needs the commit you tested.");
 		}
@@ -204,7 +206,7 @@ class TestRoundService implements Testing {
 			return new Done(store.byId(orgId, round).orElseThrow(), feedback);
 		});
 		if (done.feedback() != null) {
-			pullRequests.publishRejection(orgId, taskId, displayName(orgId, actor), done.feedback())
+			pullRequests.getObject().publishRejection(orgId, taskId, displayName(orgId, actor), done.feedback())
 				.ifPresent(warning -> log.warn("Testing feedback for task {} did not reach GitHub", taskId));
 		}
 		return done.round();

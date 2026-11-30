@@ -132,6 +132,7 @@ class MergeWatcher {
 			}
 			orgTx.withOrgContext(NO_PERSON, watched.orgId(), () -> {
 				pullRequests.updateHead(watched.orgId(), watched.id(), pr.headSha());
+				approvals.newCommits(watched.orgId(), watched.taskId(), pr.headSha());
 				return null;
 			});
 		}

@@ -59,10 +59,13 @@ class TaskReviewService {
 
 	private final ApplicationEventPublisher events;
 
+	private final TestingRules testing;
+
 	TaskReviewService(TaskRepository tasks, OrgTx orgTx, JdbcClient jdbc, ProjectLookup projects,
 			ProjectTeamLookup team, ApprovalSettings approvalSettings, CurrentUserProvider currentUser,
 			AuditLog auditLog, AgentRunGuard agentRuns, PullRequestReviews pullRequests,
-			ApplicationEventPublisher events) {
+			ApplicationEventPublisher events, TestingRules testing) {
+		this.testing = testing;
 		this.events = events;
 		this.pullRequests = pullRequests;
 		this.agentRuns = agentRuns;
@@ -152,9 +155,22 @@ class TaskReviewService {
 			if (action == TaskReviewAction.REJECTED && comment == null) {
 				throw new UnprocessableException("A rejection needs a comment.");
 			}
-			task.setStatus(approvedSha != null ? TaskStatus.APPROVED : nextStatus(action));
+			boolean needsTesting = testing.requiresTesting(orgId, task);
+			if (action == TaskReviewAction.APPROVED && needsTesting && !testing.passedAt(orgId, task, approvedSha)) {
+				throw new ConflictException("This work has not passed testing at this commit.");
+			}
+			boolean wasTesting = task.getStatus() == TaskStatus.IN_TESTING;
+			boolean startsTesting = action == TaskReviewAction.SUBMITTED && needsTesting;
+			task.setStatus(approvedSha != null ? TaskStatus.APPROVED
+					: startsTesting ? TaskStatus.IN_TESTING : nextStatus(action));
 			// Hibernate checks the version here, so concurrent decisions cannot both succeed.
 			tasks.saveAndFlush(task);
+			if (startsTesting) {
+				testing.startTesting(orgId, task, actor, false);
+			}
+			if (wasTesting && action == TaskReviewAction.WITHDRAWN) {
+				testing.cancel(orgId, taskId);
+			}
 			long reviewedVersion = action == TaskReviewAction.SUBMITTED ? task.getVersion() : version;
 			record(task, action, actor, reviewedVersion, decision, comment, null, approvedSha);
 			if (approvedSha != null) {
@@ -173,8 +189,12 @@ class TaskReviewService {
 		if (task.getStatus() != TaskStatus.IN_PROGRESS || task.getResponsibleJobRoleId() == null) {
 			throw new ConflictException("The task changed while the agent was working.");
 		}
-		task.setStatus(TaskStatus.IN_REVIEW);
+		boolean startsTesting = testing.requiresTesting(orgId, task);
+		task.setStatus(startsTesting ? TaskStatus.IN_TESTING : TaskStatus.IN_REVIEW);
 		tasks.saveAndFlush(task);
+		if (startsTesting) {
+			testing.startTesting(orgId, task, actor, false);
+		}
 		Decision none = new Decision(null, false);
 		record(task, TaskReviewAction.SUBMITTED, actor, task.getVersion(), none, null, runId, null);
 		audit(task, TaskReviewAction.SUBMITTED, actor, task.getVersion(), none);
@@ -247,9 +267,10 @@ class TaskReviewService {
 	private static void requireStatusFor(TaskReviewAction action, TaskStatus status) {
 		boolean allowed = switch (action) {
 			case SUBMITTED -> SUBMITTABLE.contains(status);
-			case APPROVED, REJECTED, WITHDRAWN -> status == TaskStatus.IN_REVIEW;
+			case APPROVED, REJECTED -> status == TaskStatus.IN_REVIEW;
+			case WITHDRAWN -> status == TaskStatus.IN_REVIEW || status == TaskStatus.IN_TESTING;
 			case REOPENED -> status == TaskStatus.DONE;
-			case STALE -> false;
+			case STALE, TESTING_PASSED, TESTING_FAILED -> false;
 		};
 		if (!allowed) {
 			throw new ConflictException("This review action is not available for the task's current status.");
@@ -262,6 +283,8 @@ class TaskReviewService {
 			case APPROVED -> TaskStatus.DONE;
 			case REJECTED, WITHDRAWN, REOPENED -> TaskStatus.IN_PROGRESS;
 			case STALE -> TaskStatus.IN_REVIEW;
+			case TESTING_PASSED -> TaskStatus.IN_REVIEW;
+			case TESTING_FAILED -> TaskStatus.IN_PROGRESS;
 		};
 	}
 

@@ -3136,8 +3136,11 @@ components:
       enum: [ACTIVE, ARCHIVED]
     TaskStatus:
       type: string
-      enum: [BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, APPROVED, DONE]
-      description: APPROVED means approved in Project Brain and waiting for its pull request to be merged. Only approval and the merge watcher set it.
+      enum: [BACKLOG, TODO, IN_PROGRESS, IN_TESTING, IN_REVIEW, APPROVED, DONE]
+      description: >
+        IN_TESTING means a testing round is open; only submission, testing sign-off, withdrawal and the merge
+        watcher set it. APPROVED means approved in Project Brain and waiting for its pull request to be merged.
+        Only approval and the merge watcher set it.
     TaskPriority:
       type: string
       enum: [LOW, MEDIUM, HIGH, URGENT]
@@ -3321,6 +3324,7 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
+        testingRequiredForCode: { type: boolean, description: Code tasks need testing before review by default }
     ProjectCreate:
       type: object
       additionalProperties: false
@@ -3336,6 +3340,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 120 }
         description: { type: [string, 'null'], maxLength: 10000 }
         status: { $ref: '#/components/schemas/ProjectStatus' }
+        testingRequiredForCode: { type: boolean }
         version: { type: integer, format: int64 }
 
     Task:
@@ -3444,6 +3449,9 @@ components:
         stepsToReproduce: { type: [string, 'null'], maxLength: 4000, description: Defects only }
         expectedResult: { type: [string, 'null'], maxLength: 4000, description: Defects only }
         actualResult: { type: [string, 'null'], maxLength: 4000, description: Defects only }
+        testingMode:
+          $ref: '#/components/schemas/TestingMode'
+          description: Refused while the task is in testing, in review or approved. Defects cannot use OFF.
         version: { type: integer, format: int64 }
 
     TaskReviewRequest:
@@ -3463,7 +3471,7 @@ components:
 
     TaskReviewAction:
       type: string
-      enum: [SUBMITTED, APPROVED, REJECTED, WITHDRAWN, REOPENED, STALE]
+      enum: [SUBMITTED, APPROVED, REJECTED, WITHDRAWN, REOPENED, STALE, TESTING_PASSED, TESTING_FAILED]
     TaskReview:
       type: object
       required: [id, taskId, taskVersion, action, actorId, actorName, jobRoleId, jobRoleName, approvalBasis, selfApproved, comment, createdAt]

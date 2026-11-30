@@ -20,4 +20,11 @@ public interface TaskApprovals {
 	 */
 	void closedUnmerged(UUID orgId, UUID taskId);
 
+	/**
+	 * The task's pull request moved to a new head, already stored. For work that needs testing: an open round follows
+	 * the new commit unless an agent is running, and work in review goes back to testing with a new round. Must run
+	 * inside an organization transaction.
+	 */
+	void newCommits(UUID orgId, UUID taskId, String headSha);
+
 }

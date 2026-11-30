@@ -52,6 +52,12 @@ class ProjectService implements ProjectLookup {
 		return projects.findStatus(orgId, projectId).orElseThrow(ProjectService::notFound);
 	}
 
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean testingRequiredForCode(UUID orgId, UUID projectId) {
+		return require(orgId, projectId).isTestingRequiredForCode();
+	}
+
 	PageResponse<ProjectView> list(UUID orgId, PageParams paging) {
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
 			long total = projects.countByOrganizationId(orgId);
@@ -101,10 +107,22 @@ class ProjectService implements ProjectLookup {
 				project.setStatus(changes.status());
 				changed.add("status");
 			}
-			if (changed.isEmpty()) {
+			boolean testingChanged = changes.testingRequiredForCode() != null
+					&& changes.testingRequiredForCode() != project.isTestingRequiredForCode();
+			if (testingChanged) {
+				project.setTestingRequiredForCode(changes.testingRequiredForCode());
+			}
+			if (changed.isEmpty() && !testingChanged) {
 				return ProjectView.from(project);
 			}
 			saveAndFlush(project);
+			if (testingChanged) {
+				auditLog.record(orgId, "PROJECT_TESTING_SETTING_CHANGED", ENTITY_TYPE, projectId,
+						Map.of("testingRequiredForCode", project.isTestingRequiredForCode()));
+			}
+			if (changed.isEmpty()) {
+				return ProjectView.from(project);
+			}
 			auditLog.record(orgId, archived ? "PROJECT_ARCHIVED" : "PROJECT_UPDATED", ENTITY_TYPE, projectId,
 					Map.of("name", project.getName(), "changedFields", changed));
 			return ProjectView.from(project);
@@ -132,16 +150,17 @@ class ProjectService implements ProjectLookup {
 	}
 
 	record ProjectChanges(String name, boolean descriptionProvided, String description, ProjectStatus status,
-			long version) {
+			Boolean testingRequiredForCode, long version) {
 	}
 
 	record ProjectView(UUID id, UUID organizationId, String name, String description, ProjectStatus status,
-			UUID createdBy, OffsetDateTime createdAt, OffsetDateTime updatedAt, long version) {
+			UUID createdBy, OffsetDateTime createdAt, OffsetDateTime updatedAt, long version,
+			boolean testingRequiredForCode) {
 
 		static ProjectView from(Project project) {
 			return new ProjectView(project.getId(), project.getOrganizationId(), project.getName(),
 					project.getDescription(), project.getStatus(), project.getCreatedBy(), project.getCreatedAt(),
-					project.getUpdatedAt(), project.getVersion());
+					project.getUpdatedAt(), project.getVersion(), project.isTestingRequiredForCode());
 		}
 
 	}

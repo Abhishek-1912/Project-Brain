@@ -255,6 +255,7 @@ class TaskService implements TaskCreator {
 			rejectExplicitNull(patch.status(), "status");
 			rejectExplicitNull(patch.priority(), "priority");
 			applyDefectFields(task, patch);
+			applyTestingMode(orgId, task, patch);
 			if (patch.status() != null && patch.status().get() != task.getStatus()) {
 				requireNoAgentRun(orgId, taskId);
 			}
@@ -317,7 +318,8 @@ class TaskService implements TaskCreator {
 		}
 		boolean roleChanged = !Objects.equals(currentRole, nextRole);
 		if (roleChanged) {
-			if (task.getStatus() == TaskStatus.IN_REVIEW || task.getStatus() == TaskStatus.APPROVED) {
+			if (task.getStatus() == TaskStatus.IN_REVIEW || task.getStatus() == TaskStatus.APPROVED
+					|| task.getStatus() == TaskStatus.IN_TESTING) {
 				throw new ConflictException("Move the task out of review before changing its job role.");
 			}
 			if (currentRole != null && task.getStatus() == TaskStatus.DONE) {
@@ -339,13 +341,35 @@ class TaskService implements TaskCreator {
 	}
 
 	private static boolean isReviewControlled(TaskStatus status) {
-		return status == TaskStatus.IN_REVIEW || status == TaskStatus.APPROVED || status == TaskStatus.DONE;
+		return status == TaskStatus.IN_TESTING || status == TaskStatus.IN_REVIEW || status == TaskStatus.APPROVED
+				|| status == TaskStatus.DONE;
 	}
 
 	private static boolean changesContent(Task task, TaskPatch patch) {
 		return changes(patch.title(), task.getTitle()) || changes(patch.description(), task.getDescription())
 				|| changes(patch.priority(), task.getPriority()) || changes(patch.assigneeId(), task.getAssigneeId())
 				|| changes(patch.dueDate(), task.getDueDate());
+	}
+
+	private void applyTestingMode(UUID orgId, Task task, TaskPatch patch) {
+		if (patch.testingMode() == null) {
+			return;
+		}
+		rejectExplicitNull(patch.testingMode(), "testingMode");
+		TestingMode mode = patch.testingMode().get();
+		if (mode == task.getTestingMode()) {
+			return;
+		}
+		if (task.getType() == TaskType.DEFECT && mode == TestingMode.OFF) {
+			throw new UnprocessableException("Defects always need testing.");
+		}
+		if (task.getStatus() == TaskStatus.IN_TESTING || task.getStatus() == TaskStatus.IN_REVIEW
+				|| task.getStatus() == TaskStatus.APPROVED) {
+			throw new ConflictException("Change testing before the task is submitted.");
+		}
+		task.setTestingMode(mode);
+		auditLog.record(orgId, "TASK_TESTING_MODE_CHANGED", "TASK", task.getId(),
+				Map.of("projectId", task.getProjectId().toString(), "testingMode", mode.name()));
 	}
 
 	private static void applyDefectFields(Task task, TaskPatch patch) {

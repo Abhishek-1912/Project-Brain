@@ -74,6 +74,8 @@ class ProjectController {
 		@Pattern(regexp = "ACTIVE|ARCHIVED")
 		private String status;
 
+		private Boolean testingRequiredForCode;
+
 		@NotNull
 		private Long version;
 
@@ -90,13 +92,17 @@ class ProjectController {
 			this.status = status;
 		}
 
+		public void setTestingRequiredForCode(Boolean testingRequiredForCode) {
+			this.testingRequiredForCode = testingRequiredForCode;
+		}
+
 		public void setVersion(Long version) {
 			this.version = version;
 		}
 
 		ProjectChanges toChanges() {
 			return new ProjectChanges(name, descriptionProvided, description,
-					status == null ? null : ProjectStatus.valueOf(status), version);
+					status == null ? null : ProjectStatus.valueOf(status), testingRequiredForCode, version);
 		}
 
 	}
