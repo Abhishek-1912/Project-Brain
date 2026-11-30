@@ -20,6 +20,9 @@ interface GitHubClient {
 	record ChangedFile(String path, String status, int additions, int deletions) {
 	}
 
+	record WorkflowRun(long id, String status) {
+	}
+
 	RepoInfo repo(InstallationToken token, String owner, String name);
 
 	String createBranchWithEmptyCommit(InstallationToken token, RepoRef repo, String fromBranch, String newBranch,
@@ -43,5 +46,14 @@ interface GitHubClient {
 	List<ChangedFile> changedFiles(InstallationToken token, RepoRef repo, int number);
 
 	String branchHead(InstallationToken token, RepoRef repo, String branch);
+
+	void dispatchWorkflow(InstallationToken token, RepoRef repo, String workflowFile, String ref,
+			java.util.Map<String, String> inputs);
+
+	/** The newest of the last 50 dispatched runs of the workflow with this title. */
+	java.util.Optional<WorkflowRun> findWorkflowRun(InstallationToken token, RepoRef repo, String workflowFile,
+			String title);
+
+	void cancelWorkflowRun(InstallationToken token, RepoRef repo, long runId);
 
 }

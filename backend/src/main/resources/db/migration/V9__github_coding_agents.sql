@@ -60,9 +60,10 @@ CREATE TABLE brain.worker_tickets (
 
 -- A worker has no session, so it redeems its ticket through this function. It works once, before expiry, while the
 -- run is still queued.
--- RETURNING also checks the updated row against this, so it covers recent tickets, used or not. Only hashes are stored.
+-- Redeeming (whose RETURNING checks the updated row) and the watchdog both read tickets across organizations. Only
+-- hashes of single-use, short-lived values are stored, so nothing here can be reused.
 CREATE POLICY worker_tickets_redeem_select ON brain.worker_tickets FOR SELECT TO brain_migrator
-    USING (expires_at > now() - interval '10 minutes');
+    USING (true);
 CREATE POLICY worker_tickets_redeem_update ON brain.worker_tickets FOR UPDATE TO brain_migrator
     USING (used_at IS NULL) WITH CHECK (used_at IS NOT NULL);
 
@@ -81,6 +82,28 @@ GRANT EXECUTE ON FUNCTION brain.redeem_worker_ticket(bytea) TO brain_app;
 ALTER TABLE brain.ai_runs ADD COLUMN worker_handle text CHECK (char_length(worker_handle) <= 200);
 ALTER TABLE brain.ai_runs ADD COLUMN last_heartbeat_at timestamptz;
 ALTER TABLE brain.ai_runs ADD COLUMN worker_seconds integer NOT NULL DEFAULT 0 CHECK (worker_seconds >= 0);
+
+-- The watchdog crosses organizations, so it gets only the coding runs whose worker went silent, ran past its time,
+-- or never claimed its ticket. Only coding runs have tickets. It changes nothing itself.
+CREATE FUNCTION brain.stale_coding_runs(heartbeat_seconds integer, time_seconds integer)
+    RETURNS TABLE (run_id uuid, org_id uuid, requested_by uuid, worker_handle text, reason text)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+    SELECT r.id, r.organization_id, r.requested_by, r.worker_handle,
+        CASE
+            WHEN r.status = 'QUEUED' THEN 'WORKER_START_FAILED'
+            WHEN r.started_at < now() - make_interval(secs => time_seconds) THEN 'TIME_CAP'
+            ELSE 'HEARTBEAT_LOST'
+        END
+    FROM brain.ai_runs r
+    JOIN brain.worker_tickets t ON t.organization_id = r.organization_id AND t.ai_run_id = r.id
+    WHERE r.run_type = 'AGENT' AND (
+        (r.status = 'QUEUED' AND t.used_at IS NULL AND t.expires_at < now())
+        OR (r.status = 'RUNNING' AND (r.started_at < now() - make_interval(secs => time_seconds)
+            OR COALESCE(r.last_heartbeat_at, r.started_at) < now() - make_interval(secs => heartbeat_seconds))))
+$$;
+REVOKE ALL ON FUNCTION brain.stale_coding_runs(integer, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION brain.stale_coding_runs(integer, integer) TO brain_app;
+
 
 -- Output kinds: CODE_CHANGE is a pull request. An agent version may produce a set of kinds; output_kind stays as
 -- its default and must be in the set.

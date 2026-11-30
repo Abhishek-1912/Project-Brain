@@ -134,6 +134,34 @@ class HttpGitHubClient implements GitHubClient {
 		return send(token, "GET", path(repo, "/git/ref/heads/" + ref), null).get("object").get("sha").asString();
 	}
 
+	@Override
+	public void dispatchWorkflow(InstallationToken token, RepoRef repo, String workflowFile, String ref,
+			java.util.Map<String, String> inputs) {
+		ObjectNode request = json.createObjectNode();
+		request.put("ref", ref);
+		ObjectNode values = request.putObject("inputs");
+		inputs.forEach(values::put);
+		send(token, "POST", path(repo, "/actions/workflows/" + seg(workflowFile) + "/dispatches"), request);
+	}
+
+	@Override
+	public java.util.Optional<WorkflowRun> findWorkflowRun(InstallationToken token, RepoRef repo, String workflowFile,
+			String title) {
+		JsonNode runs = send(token, "GET",
+				path(repo, "/actions/workflows/" + seg(workflowFile) + "/runs?event=workflow_dispatch&per_page=50"), null);
+		for (JsonNode run : runs.path("workflow_runs")) {
+			if (title.equals(run.path("display_title").asString(""))) {
+				return java.util.Optional.of(new WorkflowRun(run.get("id").asLong(), run.path("status").asString("")));
+			}
+		}
+		return java.util.Optional.empty();
+	}
+
+	@Override
+	public void cancelWorkflowRun(InstallationToken token, RepoRef repo, long runId) {
+		send(token, "POST", path(repo, "/actions/runs/" + runId + "/cancel"), null);
+	}
+
 	private void graphql(InstallationToken token, String query, String nodeId) {
 		ObjectNode request = json.createObjectNode();
 		request.put("query", query);
