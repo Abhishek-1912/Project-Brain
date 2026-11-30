@@ -3,6 +3,7 @@ import { ApiError } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
 import { AgentRunStatus } from '../agentRuns/AgentRunStatus'
 import { ContractSection } from '../agentRuns/ContractSection'
+import { JiraTicketBadge } from '../delivery/JiraTicketBadge'
 import { useCurrentOrg } from '../organizations/useOrganizations'
 import { TaskReviewSection } from '../reviews/TaskReviewSection'
 import type { ReviewQueueItem } from '../reviews/useReviews'
@@ -154,6 +155,7 @@ function TaskDetails({
           </div>
         ))}
       </dl>
+      <JiraTicketBadge orgId={orgId} taskId={task.id} canEdit={false} />
       <ContractSection orgId={orgId} task={task} canEdit={false} />
       <AgentRunStatus orgId={orgId} task={task} canRun={false} />
       {task.responsibleJobRoleId && <TaskReviewSection orgId={orgId} task={task} readOnly />}
@@ -497,6 +499,7 @@ function TaskEditor({
         </form>
         {baseline && (
           <>
+            <JiraTicketBadge orgId={orgId} taskId={baseline.id} canEdit={can('EDIT_TASKS')} />
             <ContractSection orgId={orgId} task={baseline} canEdit={can('EDIT_TASKS')} />
             <AgentRunStatus
               orgId={orgId}

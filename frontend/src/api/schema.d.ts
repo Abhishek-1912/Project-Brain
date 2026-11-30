@@ -1947,8 +1947,10 @@ export interface components {
             currentStep: {
                 step: number;
                 /** @enum {string} */
-                kind: "MODEL" | "TOOL";
+                kind: "MODEL" | "TOOL" | "FILE_WRITE" | "FILE_DELETE" | "COMMAND" | "COMMIT" | "CHECK";
                 toolName?: string | null;
+                /** @description Coding runs only, such as "wrote src/a.ts" */
+                summary?: string | null;
             } | null;
             maxSteps: number;
             costUsd: number;
@@ -1958,6 +1960,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             startedAt: string | null;
+            /** @description The task's open pull request */
+            pullRequestUrl?: string | null;
         };
         AgentRunSummary: {
             /** Format: uuid */
@@ -2198,6 +2202,8 @@ export interface components {
             status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "NEEDS_INPUT" | "LIMIT_REACHED";
             /** Format: date-time */
             createdAt: string;
+            /** @description How long a coding worker ran; 0 for other runs */
+            workerSeconds?: number;
         };
         /** @enum {string} */
         Role: "OWNER" | "ADMIN" | "MEMBER" | "VIEWER";

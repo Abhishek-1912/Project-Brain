@@ -101,8 +101,9 @@ class UsageApiTest extends TeamApiTestBase {
 		UUID task = UUID.randomUUID();
 		execute("""
 				INSERT INTO brain.ai_runs (id, organization_id, project_id, run_type, status, task_id, agent_version_id,
-				    contract_version, previous_task_status, requested_by, provider, model, input_tokens, output_tokens, cost_usd)
-				VALUES (?, ?, ?, 'AGENT', 'SUCCEEDED', ?, ?, 1, 'TODO', ?, 'groq', 'priced-model', 30, 20, 1.25)
+				    contract_version, previous_task_status, requested_by, provider, model, input_tokens, output_tokens, cost_usd,
+				    worker_seconds)
+				VALUES (?, ?, ?, 'AGENT', 'SUCCEEDED', ?, ?, 1, 'TODO', ?, 'groq', 'priced-model', 30, 20, 1.25, 340)
 				""", UUID.randomUUID(), f.org, f.project, task, version, f.owner);
 
 		usage(f, f.owner)
@@ -113,7 +114,8 @@ class UsageApiTest extends TeamApiTestBase {
 			.andExpect(jsonPath("$.byAgent[0].totalTokens").value(50))
 			.andExpect(jsonPath("$.recentRuns[0].agentName").value("Backend agent"))
 			.andExpect(jsonPath("$.recentRuns[0].taskId").value(task.toString()))
-			.andExpect(jsonPath("$.recentRuns[0].model").value("priced-model"));
+			.andExpect(jsonPath("$.recentRuns[0].model").value("priced-model"))
+			.andExpect(jsonPath("$.recentRuns[0].workerSeconds").value(340));
 	}
 
 	@Test

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { ApiError, api } from '../../api/client'
 import type { components } from '../../api/schema'
 
 export type ProjectRepository = components['schemas']['ProjectRepository']
@@ -130,5 +130,70 @@ export function useWorkerRunner(orgId: string) {
       const { data } = await api.GET('/organizations/{orgId}/worker-runner', { params: { path: { orgId } } })
       return data!
     },
+  })
+}
+
+export type TaskPullRequest = components['schemas']['TaskPullRequest']
+export type TaskJira = components['schemas']['TaskJira']
+
+const POLL_MILLIS = 3000
+
+/** The task's pull request, or null when it has none. Polled while an agent works on it. */
+export function usePullRequest(orgId: string, taskId: string, polling: boolean) {
+  return useQuery({
+    queryKey: ['pull-request', orgId, taskId],
+    queryFn: async () => {
+      try {
+        const { data } = await api.GET('/organizations/{orgId}/tasks/{taskId}/pull-request', {
+          params: { path: { orgId, taskId } },
+        })
+        return data ?? null
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
+      }
+    },
+    refetchInterval: polling ? POLL_MILLIS : false,
+  })
+}
+
+/** The task's Jira ticket, or null when it did not come from Jira. */
+export function useTaskJira(orgId: string, taskId: string) {
+  return useQuery({
+    queryKey: ['task-jira', orgId, taskId],
+    queryFn: async () => {
+      try {
+        const { data } = await api.GET('/organizations/{orgId}/tasks/{taskId}/jira', {
+          params: { path: { orgId, taskId } },
+        })
+        return data ?? null
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
+      }
+    },
+  })
+}
+
+export function useRetryJira(orgId: string, taskId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await api.POST('/organizations/{orgId}/tasks/{taskId}/jira/retry', {
+        params: { path: { orgId, taskId } },
+      })
+      return data!
+    },
+    onSuccess: (saved) => client.setQueryData(['task-jira', orgId, taskId], saved),
+  })
+}
+
+export function useStopRun(orgId: string, taskId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (runId: string) => {
+      await api.POST('/organizations/{orgId}/agent-runs/{runId}/stop', { params: { path: { orgId, runId } } })
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ['agent-runs', orgId, taskId] }),
   })
 }

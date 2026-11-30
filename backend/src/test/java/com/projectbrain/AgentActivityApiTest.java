@@ -83,6 +83,21 @@ class AgentActivityApiTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void aCodingRunShowsItsLatestStepSummaryAndPullRequest() throws Exception {
+		Fixture f = fixture();
+		UUID task = task(f, "IN_PROGRESS", "Add login");
+		UUID run = run(f, task, "RUNNING", "1 minute");
+		execute("INSERT INTO brain.agent_run_steps (id, organization_id, ai_run_id, step, kind, summary, link, outcome) "
+				+ "VALUES (?, ?, ?, 1, 'FILE_WRITE', 'wrote src/Login.java', null, 'OK')", UUID.randomUUID(), f.org, run);
+		execute("INSERT INTO brain.task_pull_requests (id, organization_id, project_id, task_id, repository_id, branch, "
+				+ "number, url, state, head_sha) VALUES (?, ?, ?, ?, ?, 'pb/x', 5, 'https://github.com/acme/shop/pull/5', "
+				+ "'OPEN', 'abc1234')", UUID.randomUUID(), f.org, f.project, task, UUID.randomUUID());
+
+		activity(f, f.viewer).andExpect(jsonPath("$[0].currentStep.summary").value("wrote src/Login.java"))
+			.andExpect(jsonPath("$[0].pullRequestUrl").value("https://github.com/acme/shop/pull/5"));
+	}
+
+	@Test
 	void aRunWithoutStepsHasNoCurrentStep() throws Exception {
 		Fixture f = fixture();
 		run(f, task(f, "IN_PROGRESS", "Task"), "QUEUED", "1 minute");

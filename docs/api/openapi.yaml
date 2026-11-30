@@ -2551,8 +2551,9 @@ components:
               required: [step, kind]
               properties:
                 step: { type: integer }
-                kind: { type: string, enum: [MODEL, TOOL] }
+                kind: { type: string, enum: [MODEL, TOOL, FILE_WRITE, FILE_DELETE, COMMAND, COMMIT, CHECK] }
                 toolName: { type: [string, 'null'] }
+                summary: { type: [string, 'null'], description: 'Coding runs only, such as "wrote src/a.ts"' }
             - { type: 'null' }
         maxSteps: { type: integer }
         costUsd: { type: number }
@@ -2560,6 +2561,7 @@ components:
         outputTokens: { type: integer }
         createdAt: { type: string, format: date-time }
         startedAt: { type: [string, 'null'], format: date-time }
+        pullRequestUrl: { type: [string, 'null'], description: The task's open pull request, for coding runs }
     AgentRunSummary:
       type: object
       required: [runId, agentName]
@@ -2843,6 +2845,7 @@ components:
         costUsd: { type: number }
         status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, NEEDS_INPUT, LIMIT_REACHED] }
         createdAt: { type: string, format: date-time }
+        workerSeconds: { type: integer, description: How long a coding worker ran; 0 for other runs }
     Role:
       type: string
       enum: [OWNER, ADMIN, MEMBER, VIEWER]

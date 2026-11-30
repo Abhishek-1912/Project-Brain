@@ -49,19 +49,22 @@ export function useReviewAction(orgId: string, projectId: string) {
       action,
       version,
       comment,
+      headSha,
     }: {
       taskId: string
       action: ReviewAction
       version: number
       comment?: string
+      /** Approve only: the pull request commit the reviewer looked at. */
+      headSha?: string
     }) => {
       // Every review action shares the same request and response shape.
       const path = `/organizations/{orgId}/tasks/{taskId}/${action}` as '/organizations/{orgId}/tasks/{taskId}/submit'
       const { data } = await api.POST(path, {
         params: { path: { orgId, taskId } },
-        body: comment ? { version, comment } : { version },
+        body: { version, ...(comment ? { comment } : {}), ...(headSha ? { headSha } : {}) },
       })
-      return data!
+      return data as typeof data & { githubWarning?: string }
     },
     onSettled: () =>
       Promise.all([
@@ -69,6 +72,7 @@ export function useReviewAction(orgId: string, projectId: string) {
         queryClient.invalidateQueries({ queryKey: ['reviews', orgId] }),
         queryClient.invalidateQueries({ queryKey: ['task-reviews', orgId] }),
         queryClient.invalidateQueries({ queryKey: projectKeys.detail(orgId, projectId) }),
+        queryClient.invalidateQueries({ queryKey: ['pull-request', orgId] }),
       ]),
   })
 }

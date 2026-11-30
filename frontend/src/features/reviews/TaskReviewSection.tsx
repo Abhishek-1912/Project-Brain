@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { isActive, useTaskRuns } from '../agentRuns/useAgentRuns'
+import { usePullRequest } from '../delivery/useDelivery'
 import { useCurrentOrg } from '../organizations/useOrganizations'
 import type { Task } from '../tasks/useTasks'
 import { useProjectTeam, type ProjectTeam } from '../team/useProjectTeam'
@@ -73,6 +74,8 @@ export function TaskReviewSection({
   const [commentError, setCommentError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [stale, setStale] = useState(false)
+  const [warning, setWarning] = useState<string | null>(null)
+  const pullRequest = usePullRequest(orgId, task.id, false)
   const listed = queue.data?.items.find((item) => item.task.id === task.id)
   // The lookup holds the first page only, so a page opened from My reviews stays decidable.
   const queueTruncated = Boolean(queue.data && queue.data.totalItems > queue.data.items.length)
@@ -98,19 +101,24 @@ export function TaskReviewSection({
     setCommentError(null)
     setError(null)
     setStale(false)
+    setWarning(null)
+    const pr = pullRequest.data
     try {
       const updated = await reviewAction.mutateAsync({
         taskId: task.id,
         action,
         version: task.version,
         comment: action === 'approve' || action === 'reject' ? trimmed : undefined,
+        headSha: action === 'approve' && pr?.state === 'OPEN' ? pr.headSha : undefined,
       })
+      setWarning(updated.githubWarning ?? null)
       setComment('')
       onTaskChanged?.(updated)
     } catch (caught) {
       const detail = caught instanceof ApiError ? caught.problem.detail : undefined
       setStale(caught instanceof ApiError && caught.status === 409 && /changed by someone else/i.test(detail ?? ''))
       setError(detail ?? 'The review action didn’t finish. Check your connection and try again.')
+      if (caught instanceof ApiError && caught.status === 409) void pullRequest.refetch()
     }
   }
 
@@ -178,6 +186,11 @@ export function TaskReviewSection({
             </div>
           )}
 
+          {warning && (
+            <p role="status" className="mt-3 rounded-md bg-warning-tint p-3 text-sm text-text-primary">
+              {warning}
+            </p>
+          )}
           {error && (
             <div role="alert" className="mt-3 rounded-md bg-error-tint p-3 text-sm text-error-text">
               <p>{error}</p>

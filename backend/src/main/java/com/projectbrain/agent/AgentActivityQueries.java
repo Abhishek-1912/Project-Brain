@@ -14,7 +14,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * Which agent is working on which task. It shows task and project names and nothing else of their text: no reasons,
+ * Which agent is working on which task. It shows task and project names, and for coding runs the latest step summary
+ * and the pull request link, and nothing else of their text: no reasons,
  * step arguments or contracts.
  */
 @Component
@@ -45,18 +46,20 @@ class AgentActivityQueries {
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
 			List<ActivityRow> runs = jdbc.sql("""
 					SELECT r.id, d.id AS agent_id, d.name AS agent_name, r.task_id, r.project_id, p.name AS project_name,
-					       r.status, s.step, s.kind, s.tool_name, v.max_steps, r.cost_usd, r.input_tokens,
-					       r.output_tokens, r.created_at, r.started_at
+					       r.status, s.step, s.kind, s.tool_name, s.summary, v.max_steps, r.cost_usd, r.input_tokens,
+					       r.output_tokens, r.created_at, r.started_at, pr.url AS pull_request_url
 					FROM brain.ai_runs r
 					JOIN brain.agent_definition_versions v
 					    ON v.organization_id = r.organization_id AND v.id = r.agent_version_id
 					JOIN brain.agent_definitions d ON d.organization_id = v.organization_id AND d.id = v.agent_id
 					JOIN brain.projects p ON p.organization_id = r.organization_id AND p.id = r.project_id
 					LEFT JOIN LATERAL (
-					    SELECT step, kind, tool_name FROM brain.agent_run_steps
+					    SELECT step, kind, tool_name, summary FROM brain.agent_run_steps
 					    WHERE organization_id = r.organization_id AND ai_run_id = r.id
 					    ORDER BY step DESC LIMIT 1
 					) s ON true
+					LEFT JOIN brain.task_pull_requests pr ON pr.organization_id = r.organization_id
+					    AND pr.task_id = r.task_id AND pr.state = 'OPEN'
 					WHERE r.organization_id = :orgId AND r.run_type = 'AGENT'
 					  AND (r.status IN ('QUEUED', 'RUNNING')
 					    OR (r.status = 'NEEDS_INPUT' AND NOT EXISTS (
@@ -74,10 +77,11 @@ class AgentActivityQueries {
 							row.getObject("project_id", UUID.class), row.getString("project_name"),
 							row.getString("status"),
 							step == null ? null
-									: new CurrentStep(step, row.getString("kind"), row.getString("tool_name")),
+									: new CurrentStep(step, row.getString("kind"), row.getString("tool_name"),
+											row.getString("summary")),
 							row.getInt("max_steps"), row.getBigDecimal("cost_usd"), row.getInt("input_tokens"),
 							row.getInt("output_tokens"), row.getObject("created_at", OffsetDateTime.class),
-							row.getObject("started_at", OffsetDateTime.class));
+							row.getObject("started_at", OffsetDateTime.class), row.getString("pull_request_url"));
 				})
 				.list();
 			Map<UUID, TaskHeading> headings = tasks.headings(orgId, runs.stream().map(ActivityRow::taskId).toList());
@@ -91,16 +95,18 @@ class AgentActivityQueries {
 		});
 	}
 
-	record CurrentStep(int step, String kind, String toolName) {
+	/** summary is set for coding steps: a fact-based line such as "wrote src/a.ts", shown to those who see the project. */
+	record CurrentStep(int step, String kind, String toolName, String summary) {
 	}
 
 	record ActivityRow(UUID runId, UUID agentId, String agentName, UUID taskId, String taskTitle, UUID projectId,
 			String projectName, String status, CurrentStep currentStep, int maxSteps, BigDecimal costUsd,
-			int inputTokens, int outputTokens, OffsetDateTime createdAt, OffsetDateTime startedAt) {
+			int inputTokens, int outputTokens, OffsetDateTime createdAt, OffsetDateTime startedAt,
+			String pullRequestUrl) {
 
 		ActivityRow titled(String title) {
 			return new ActivityRow(runId, agentId, agentName, taskId, title, projectId, projectName, status,
-					currentStep, maxSteps, costUsd, inputTokens, outputTokens, createdAt, startedAt);
+					currentStep, maxSteps, costUsd, inputTokens, outputTokens, createdAt, startedAt, pullRequestUrl);
 		}
 
 	}

@@ -125,7 +125,7 @@ class UsageQueries {
 	List<RecentRun> recentRuns(UUID orgId) {
 		return jdbc.sql("""
 				SELECT r.id, r.run_type, r.project_id, r.task_id, d.name AS agent_name, r.provider, r.model,
-				       r.input_tokens, r.output_tokens, r.cost_usd, r.status, r.created_at
+				       r.input_tokens, r.output_tokens, r.cost_usd, r.status, r.created_at, r.worker_seconds
 				FROM brain.ai_runs r
 				LEFT JOIN brain.agent_definition_versions v
 				    ON v.organization_id = r.organization_id AND v.id = r.agent_version_id
@@ -139,7 +139,8 @@ class UsageQueries {
 					row.getObject("project_id", UUID.class), row.getObject("task_id", UUID.class),
 					row.getString("agent_name"), row.getString("provider"), row.getString("model"),
 					row.getInt("input_tokens"), row.getInt("output_tokens"), row.getBigDecimal("cost_usd"),
-					row.getString("status"), row.getObject("created_at", OffsetDateTime.class)))
+					row.getString("status"), row.getObject("created_at", OffsetDateTime.class),
+					row.getInt("worker_seconds")))
 			.list();
 	}
 
@@ -174,7 +175,7 @@ class UsageQueries {
 
 	record RecentRun(UUID runId, String runType, UUID projectId, UUID taskId, String agentName, String provider,
 			String model, int inputTokens, int outputTokens, BigDecimal costUsd, String status,
-			OffsetDateTime createdAt) {
+			OffsetDateTime createdAt, int workerSeconds) {
 	}
 
 }
