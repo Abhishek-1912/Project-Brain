@@ -1,6 +1,6 @@
 # Phase 9 Part B: Proposals, Contracts and Billing Design
 
-Status: Draft, waiting for the developer's approval
+Status: Approved by the developer on 2026-12-01
 Date: 2026-12-01
 Builds on: Phase 9 part A design (`2026-12-01-phase-9a-client-portal-crm-design.md`), ADR 0001 to ADR 0009
 Roadmap line: "Client and commercial modules: Client portal, CRM, proposals, billing". PRD addendum section 6 adds contracts and profitability, and the roadmap notes add reporting.
