@@ -40,6 +40,12 @@ import { ClientsPage } from './features/crm/ClientsPage'
 import { LeadDetailPage } from './features/crm/LeadDetail'
 import { LeadsPage } from './features/crm/LeadsPage'
 import { ProjectClientPage } from './features/portalTeam/ProjectClientPage'
+import { PortalClientPage } from './features/portal/PortalClientPage'
+import { PortalInviteAccept } from './features/portal/PortalInviteAccept'
+import { PortalHome, PortalLayout } from './features/portal/PortalLayout'
+import { PortalProjectPage } from './features/portal/PortalProject'
+import { readPendingPortalInvite } from './features/portal/pendingPortalInvite'
+import { usePortalClients } from './features/portal/usePortal'
 function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -69,10 +75,12 @@ function SignedInApp() {
 
 function OrganizationIndex() {
   const { data, isPending, isFetching, refetch } = useOrganizations()
+  const portalClients = usePortalClients()
 
   // Sign-up always lands here, so an invite in progress resumes from this point.
   if (readPendingInvite()) return <Navigate to="/invite" replace />
-  if (isPending) return <LoadingState label="Loading organizations" />
+  if (readPendingPortalInvite()) return <Navigate to="/portal/invite" replace />
+  if (isPending || (data?.length === 0 && portalClients.isPending)) return <LoadingState label="Loading organizations" />
   if (!data) {
     return (
       <ErrorState
@@ -91,6 +99,8 @@ function OrganizationIndex() {
       />
     )
   }
+  // A client contact with no organization of their own goes to the portal.
+  if (!data[0] && (portalClients.data ?? []).length > 0) return <Navigate to="/portal" replace />
   return <Navigate to={data[0] ? `/orgs/${data[0].id}` : '/orgs/new'} replace />
 }
 
@@ -111,6 +121,7 @@ export function AppRoutes() {
       <Route path="/signup" element={<SignUpPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/invite" element={<InviteAcceptPage />} />
+      <Route path="/portal/invite" element={<PortalInviteAccept />} />
       <Route
         element={
           <RequireAuth>
@@ -120,6 +131,11 @@ export function AppRoutes() {
       >
         <Route index element={<OrganizationIndex />} />
         <Route path="orgs/new" element={<CreateOrganizationPage />} />
+        <Route path="portal" element={<PortalLayout />}>
+          <Route index element={<PortalHome />} />
+          <Route path="clients/:clientId" element={<PortalClientPage />} />
+          <Route path="clients/:clientId/projects/:projectId" element={<PortalProjectPage />} />
+        </Route>
         <Route path="orgs/:orgId" element={<AppLayout />}>
           <Route index element={<ProjectListPage />} />
           <Route path="projects/:projectId" element={<TaskListPage />} />

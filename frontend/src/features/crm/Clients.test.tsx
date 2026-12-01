@@ -53,7 +53,7 @@ describe('clients', () => {
     const access = await screen.findByRole('region', { name: 'Portal access' })
     await user.click(await within(access).findByRole('button', { name: 'Invite Asha' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByDisplayValue(new RegExp(`/portal/invite#${TOKEN}$`))).toBeInTheDocument()
+    expect(within(dialog).getByDisplayValue(new RegExp(`/portal/invite#token=${TOKEN}$`))).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Done' }))
     expect(screen.queryByDisplayValue(new RegExp(TOKEN))).not.toBeInTheDocument()
     expect(screen.queryByText(new RegExp(TOKEN))).not.toBeInTheDocument()

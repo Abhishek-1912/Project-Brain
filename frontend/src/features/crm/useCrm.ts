@@ -255,7 +255,7 @@ export function useRevokePortalAccess(orgId: string) {
 
 /** The link a contact opens to accept. The token stays in the fragment, so it never reaches a server log. */
 export function portalInviteLink(token: string) {
-  return `${window.location.origin}/portal/invite#${token}`
+  return `${window.location.origin}/portal/invite#token=${token}`
 }
 
 /** Today in the browser's time zone, as YYYY-MM-DD, for comparing follow-up dates. */
