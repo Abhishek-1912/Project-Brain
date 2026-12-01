@@ -82,7 +82,7 @@ Payments were also discussed. The developer wants clients to pay in the portal t
 ### 7.2 Who can do what
 
 - A new permission `MANAGE_COMMERCIAL` is given to `OWNER` and `ADMIN` in `Role.java` and the frontend role map. It covers quotations, proposals, contract drafts, invoices, manual payments and billing settings. *(Claude's call: separate from `MANAGE_CRM` so the two can split later, but the same people for now.)*
-- **Sending a contract** to the client: **Owner only**, because it commits the business. *(Claude's call.)*
+- **Sending or withdrawing a contract:** **Owner only**, because it commits the business. *(Claude's call.)*
 - **Sending an invoice:** Owner or Admin.
 - **Cancelling a sent invoice** and **voiding a manual payment:** Owner only, with a reason. *(Claude's call: these undo money records.)*
 - **Billing settings** (seller details): Owner only.
@@ -111,7 +111,7 @@ Sending an invoice or contract **copies** the seller and client details into it,
 
 - Belongs to an opportunity. Title, and sections: **scope summary**, **deliverables** (a list of short items), **timeline** (a list of phases, each with a name, an optional start and end date and a note), **technical approach** (text up to 20,000 characters) and **pricing**, which is one quotation of the same opportunity (optional while drafting, required to send).
 - Status: `DRAFT` (editable), `SENT`, `ACCEPTED`, `REJECTED`, `WITHDRAWN`, `SUPERSEDED`. Only one `SENT` proposal per opportunity. **Revise** works as for quotations.
-- Sending a proposal also sends its quotation if that is still a draft. Recording the proposal as accepted or rejected does the same to its quotation.
+- Sending a proposal also sends its quotation if that is still a draft. Recording the proposal as accepted or rejected does the same to its quotation. While a sent proposal uses a quotation, that quotation's outcome can only be recorded through the proposal. *(Claude's call.)*
 - Accepting a proposal does **not** change the opportunity's stage. The team still moves it to Won in the CRM. *(Claude's call: keeps part A's rules as they are.)*
 - Printable page that includes the quotation.
 
@@ -119,10 +119,11 @@ Sending an invoice or contract **copies** the seller and client details into it,
 
 - Belongs to a client and one of that client's projects, and points to an **approved scope version** of that project (required). It may also point to the accepted proposal it came from.
 - Fields: title, start date, currency, **ownership terms**, **confidentiality terms** and **payment terms** (text, each up to 20,000 characters, required to send), and a total that equals the sum of the milestones.
-- **Milestones:** numbered 1, 2, 3, each with a title, an amount (more than 0) and a due date or a "due when" note (for example "on release acceptance"). At least one is needed to send.
+- **Milestones:** numbered 1, 2, 3, each with a title, an amount (more than 0) and a due date or a "due when" note (for example "on release acceptance"). At least one is needed to send. Milestone amounts and the contract total are **before tax**; the invoice adds tax. *(Claude's call: the usual "plus GST" practice. Part C compares subtotals.)*
 - Status: `DRAFT` (editable), `SENT`, then `ACCEPTED` or `CHANGES_REQUESTED` by a client contact, or `WITHDRAWN` by the team. Sending freezes the terms and milestones and copies the seller and client details. Each contract gets a per-project number (1, 2, 3), as scope versions do. Only one `SENT` contract per project at a time. A project can have several accepted contracts, for example a second phase.
 - **Client decision** in the portal: accept, or ask for changes with a required comment. The decision names the contract number the contact saw, and a stale decision returns `409`. It is final. Changes mean a new contract.
-- The scope version a contract points to must still be `APPROVED` when the contract is sent.
+- The scope version a contract points to must be `APPROVED` when the contract is sent. Decided scope versions never change, so it stays approved. The portal decision re-checks that the project is still linked to the client.
+- **Withdraw** works only on a `SENT` contract. An accepted contract cannot be withdrawn or ended in part B. Further work gets a new contract. *(Claude's call.)*
 
 ### 7.7 Invoices
 
@@ -130,7 +131,7 @@ Sending an invoice or contract **copies** the seller and client details into it,
 - **From a milestone:** on an accepted contract, "Create invoice" on a milestone makes a draft invoice with one line (the milestone title and amount), the contract's currency and the default tax. The milestone records that invoice. A milestone can have only one invoice that is not cancelled. *(Claude's call: one invoice per milestone keeps "what is billed" simple.)*
 - Spring works out the totals as for quotations.
 - Status: `DRAFT`, `SENT`, `PARTLY_PAID`, `PAID`, `CANCELLED`. Drafts can be edited or deleted. **Overdue** is worked out when read (sent or partly paid, and past the due date), not stored.
-- **Cancel:** Owner only, reason required, only while no payment is recorded against it (voided payments excepted). Cancelling frees its milestone for a new invoice.
+- **Cancel:** Owner only, reason required, only while no payment is recorded against it (voided payments excepted). Cancelling frees its milestone for a new invoice. An invoice with a gateway payment can therefore never be cancelled in part B. That is intended, since refunds are out of scope. *(Claude's call.)*
 - **Amount paid** is kept on the invoice and changed in the same transaction as every payment or void. Status follows it: 0 means `SENT`, between 0 and the total means `PARTLY_PAID`, the total or more means `PAID`.
 - Printable page.
 
@@ -146,8 +147,8 @@ Sending an invoice or contract **copies** the seller and client details into it,
 
 - Belongs to an invoice. Amount (more than 0), method (`BANK_TRANSFER`, `UPI`, `CASH`, `CHEQUE`, `OTHER`, `GATEWAY`), date received, reference (for example a UTR number), note, and who recorded it (empty for gateway payments). Gateway payments also store the gateway name, gateway order id and gateway payment id (unique).
 - **Manual payment:** Owner or Admin, only on a `SENT` or `PARTLY_PAID` invoice, and the amount must not exceed the amount still due.
-- Payments are append-only. A wrong manual payment is **voided** by the Owner with a reason. The row stays, is shown struck through, and stops counting. Gateway payments cannot be voided in part B.
-- A gateway payment that arrives after the invoice was already paid by hand is still recorded, because the money did move. The invoice shows **Overpaid** to the team so they can refund by hand. *(Claude's call.)*
+- Payments are append-only. A wrong manual payment is **voided** by the Owner with a reason, on a `SENT`, `PARTLY_PAID` or `PAID` invoice. The row stays, is shown struck through, and stops counting. The amount paid and the status are worked out again, so `PAID` can go back to `PARTLY_PAID` or `SENT`. Gateway payments cannot be voided in part B.
+- A gateway payment that arrives after the invoice was already paid by hand is still recorded, because the money did move. The invoice shows **Overpaid** to the team so they can refund by hand. Overpaid is worked out when read (amount paid more than the total), not stored. A gateway payment's amount is checked against its **payment order's** amount (what the client was asked to pay), not against the amount due now. *(Claude's call.)*
 
 **Online payment (gateway switch)**
 
@@ -174,7 +175,7 @@ The developer asked for the endpoints to be listed. Team paths are under `/api/v
 | GET, POST | `/contracts` (list by project or client; create) | Owner, Admin |
 | GET, PUT, DELETE | `/contracts/{id}` (milestones are edited with the draft) | Owner, Admin |
 | POST | `/contracts/{id}/send` | Owner |
-| POST | `/contracts/{id}/withdraw` | Owner, Admin |
+| POST | `/contracts/{id}/withdraw` (sent only) | Owner |
 | POST | `/contracts/{id}/milestones/{milestoneId}/invoice` | Owner, Admin |
 
 **Team: billing**
@@ -215,7 +216,8 @@ The developer asked for the endpoints to be listed. Team paths are under `/api/v
   - `brain.portal_create_payment_order(invoice, gateway_order_id, amount)`, which checks that the invoice is the client's, is not cancelled or paid, and that the amount equals the amount due
   - `brain.record_gateway_payment(gateway, order_id, payment_id, amount)`, used by both the confirm step and the webhook. It records the payment and updates the invoice once per gateway payment id. The webhook has no signed-in user, so this function finds the order by gateway order id and checks the amount against it.
   - These run as `brain_migrator`. As in `V11`, they need `brain_migrator` policies limited to the rows they touch.
-- Portal decisions and payments are audited through the existing portal audit function. Gateway payments are audited with a system actor and marked as coming from the gateway.
+- **The webhook's transaction** has no signed-in user and sets no organization or client. Spring sets one setting, `app.current_gateway_order_id`, in the same way `V11` uses `app.current_portal_invite_hash` for invite accepts. The `brain_migrator` policies for `record_gateway_payment` allow only the payment order with that gateway order id, its invoice, its payments and the audit row. The confirm step from the portal uses the same function.
+- Portal decisions and payments are audited through the existing portal audit function. `audit_events.actor_id` must name a profile, so a gateway payment is audited with the client user who started the payment order as the actor, and is marked as coming from the gateway. *(Claude's call: no system profile and no change to the audit table.)*
 - Tests must prove: a portal transaction reads zero rows from quotations, proposals and drafts; client A cannot see client B's contracts, invoices or payments; an unlinked project's invoices disappear from the portal; a revoked user is refused; and the payment functions refuse another client's invoice or a wrong amount.
 
 ### 7.12 Telling the team
