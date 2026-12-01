@@ -3569,6 +3569,315 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/quotations:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Commercial]
+      operationId: listQuotations
+      summary: Quotations of an opportunity, newest first. Owner and Admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Quotation' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      parameters:
+        - { name: opportunityId, in: query, required: true, schema: { type: string } }
+    post:
+      tags: [Commercial]
+      operationId: createQuotation
+      summary: Create a draft quotation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuotationCreate' }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/quotations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Commercial]
+      operationId: getQuotation
+      summary: A quotation
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Commercial]
+      operationId: updateQuotation
+      summary: Replace a draft quotation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuotationEdit' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Commercial]
+      operationId: deleteQuotation
+      summary: Delete a draft quotation
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/quotations/{id}/send:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: sendQuotation
+      summary: Number and freeze a draft (a proposal also sends its draft quotation)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/quotations/{id}/revise:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: reviseQuotation
+      summary: Copy a sent one into a new draft and mark the old one superseded
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/quotations/{id}/record-outcome:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: recordOutcomeQuotation
+      summary: Record that a sent one was accepted or rejected
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Outcome' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/proposals:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Commercial]
+      operationId: listProposals
+      summary: Proposals of an opportunity, newest first. Owner and Admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Proposal' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      parameters:
+        - { name: opportunityId, in: query, required: true, schema: { type: string } }
+    post:
+      tags: [Commercial]
+      operationId: createProposal
+      summary: Create a draft proposal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalCreate' }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/proposals/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Commercial]
+      operationId: getProposal
+      summary: A proposal
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Commercial]
+      operationId: updateProposal
+      summary: Replace a draft proposal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalEdit' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Commercial]
+      operationId: deleteProposal
+      summary: Delete a draft proposal
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/proposals/{id}/send:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: sendProposal
+      summary: Number and freeze a draft (a proposal also sends its draft quotation)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/proposals/{id}/revise:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: reviseProposal
+      summary: Copy a sent one into a new draft and mark the old one superseded
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/proposals/{id}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: withdrawProposal
+      summary: Withdraw a sent proposal
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/proposals/{id}/record-outcome:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: recordOutcomeProposal
+      summary: Record that a sent one was accepted or rejected
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Outcome' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
 
 components:
   securitySchemes:
@@ -5580,4 +5889,120 @@ components:
         defaultTaxLabel: { type: [string, 'null'], maxLength: 40 }
         defaultTaxPercent: { type: [string, 'null'], description: 'Percent from 0 to 100, with 2 decimals' }
         paymentTermsDays: { type: integer, minimum: 0, maximum: 365 }
+        version: { type: integer, format: int64 }
+    LineInput:
+      type: object
+      required: [description, quantity, unitPrice]
+      properties:
+        description: { type: string, minLength: 1, maxLength: 500 }
+        quantity: { type: string, description: 'More than 0, up to 2 decimals' }
+        unitPrice: { type: string, description: '0 or more, up to 2 decimals' }
+    Line:
+      type: object
+      required: [position, description, quantity, unitPrice, amount]
+      properties:
+        position: { type: integer }
+        description: { type: string }
+        quantity: { $ref: '#/components/schemas/Money' }
+        unitPrice: { $ref: '#/components/schemas/Money' }
+        amount: { $ref: '#/components/schemas/Money' }
+    Outcome:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [ACCEPTED, REJECTED] }
+    QuotationCreate:
+      type: object
+      required: [opportunityId, title, currency, lines]
+      properties:
+        opportunityId: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        validUntil: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+        taxLabel: { type: [string, 'null'], maxLength: 40 }
+        taxPercent: { type: [string, 'null'] }
+        lines: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/LineInput' } }
+    QuotationEdit:
+      type: object
+      required: [title, currency, lines, version]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        validUntil: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+        taxLabel: { type: [string, 'null'], maxLength: 40 }
+        taxPercent: { type: [string, 'null'] }
+        lines: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/LineInput' } }
+        version: { type: integer, format: int64 }
+    Quotation:
+      type: object
+      required: [id, opportunityId, title, currency, subtotal, taxAmount, total, status, expired, lines, version]
+      properties:
+        id: { type: string, format: uuid }
+        opportunityId: { type: string, format: uuid }
+        number: { type: [string, 'null'], description: 'QUO-year-0001, set when sent' }
+        title: { type: string }
+        currency: { type: string }
+        validUntil: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'] }
+        taxLabel: { type: [string, 'null'] }
+        taxPercent: { type: [string, 'null'] }
+        subtotal: { $ref: '#/components/schemas/Money' }
+        taxAmount: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+        status: { type: string, enum: [DRAFT, SENT, ACCEPTED, REJECTED, SUPERSEDED] }
+        expired: { type: boolean, description: 'Sent and past its valid-until date' }
+        revisedFromId: { type: [string, 'null'], format: uuid }
+        sentAt: { type: [string, 'null'], format: date-time }
+        outcomeAt: { type: [string, 'null'], format: date-time }
+        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }
+        version: { type: integer, format: int64 }
+    TimelinePhase:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        startsOn: { type: [string, 'null'], format: date }
+        endsOn: { type: [string, 'null'], format: date }
+        note: { type: [string, 'null'], maxLength: 1000 }
+    ProposalCreate:
+      type: object
+      required: [opportunityId, title]
+      properties:
+        opportunityId: { type: string, format: uuid }
+        quotationId: { type: [string, 'null'], format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        scopeSummary: { type: [string, 'null'], maxLength: 10000 }
+        deliverables: { type: array, maxItems: 50, items: { type: string, maxLength: 300 } }
+        timeline: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/TimelinePhase' } }
+        technicalApproach: { type: [string, 'null'], maxLength: 20000 }
+    ProposalEdit:
+      type: object
+      required: [title, version]
+      properties:
+        quotationId: { type: [string, 'null'], format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        scopeSummary: { type: [string, 'null'], maxLength: 10000 }
+        deliverables: { type: array, maxItems: 50, items: { type: string, maxLength: 300 } }
+        timeline: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/TimelinePhase' } }
+        technicalApproach: { type: [string, 'null'], maxLength: 20000 }
+        version: { type: integer, format: int64 }
+    Proposal:
+      type: object
+      required: [id, opportunityId, title, deliverables, timeline, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        opportunityId: { type: string, format: uuid }
+        quotationId: { type: [string, 'null'], format: uuid }
+        title: { type: string }
+        scopeSummary: { type: [string, 'null'] }
+        deliverables: { type: array, items: { type: string } }
+        timeline: { type: array, items: { $ref: '#/components/schemas/TimelinePhase' } }
+        technicalApproach: { type: [string, 'null'] }
+        status: { type: string, enum: [DRAFT, SENT, ACCEPTED, REJECTED, WITHDRAWN, SUPERSEDED] }
+        revisedFromId: { type: [string, 'null'], format: uuid }
+        sentAt: { type: [string, 'null'], format: date-time }
+        outcomeAt: { type: [string, 'null'], format: date-time }
+        quotation: { oneOf: [{ $ref: '#/components/schemas/Quotation' }, { type: 'null' }] }
         version: { type: integer, format: int64 }

@@ -33,4 +33,10 @@ class BillingPartiesImpl implements BillingParties {
 		return new Party(client.name(), client.billingAddress(), client.taxId(), null);
 	}
 
+	@Override
+	public Defaults defaults(UUID orgId) {
+		Settings s = settings.find(orgId);
+		return new Defaults(s.defaultCurrency(), s.defaultTaxLabel(), s.defaultTaxPercent(), s.paymentTermsDays());
+	}
+
 }

@@ -13,8 +13,11 @@ class ClientDirectoryImpl implements ClientDirectory {
 
 	private final ClientStore clients;
 
-	ClientDirectoryImpl(ClientStore clients) {
+	private final CrmStore crm;
+
+	ClientDirectoryImpl(ClientStore clients, CrmStore crm) {
 		this.clients = clients;
+		this.crm = crm;
 	}
 
 	@Override
@@ -35,6 +38,12 @@ class ClientDirectoryImpl implements ClientDirectory {
 	@Override
 	public Optional<ContactRef> contact(UUID orgId, UUID contactId) {
 		return clients.contact(orgId, contactId).map(ContactView::ref);
+	}
+
+	@Override
+	public Optional<OpportunityRef> opportunity(UUID orgId, UUID opportunityId) {
+		return crm.findOpportunity(orgId, opportunityId)
+			.map(o -> new OpportunityRef(o.id(), o.leadId(), o.clientId(), o.title(), o.currency()));
 	}
 
 }
