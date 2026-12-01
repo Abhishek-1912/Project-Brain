@@ -3169,7 +3169,7 @@ paths:
       tags: [Portal]
       operationId: invitePortalContact
       summary: Create a one-time portal link for a contact (7 days). Replaces the contact's pending invite.
-      description: The token is returned once and only its hash is stored. The link is <app>/portal/invite#<token>.
+      description: The token is returned once and only its hash is stored. The link is <app>/portal/invite#token=<token>.
       responses:
         '201':
           description: Invite created

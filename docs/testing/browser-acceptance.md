@@ -219,11 +219,34 @@ Use the same made-up repository and project. The organization needs an active **
 | 120 | Click **Download as Markdown**. | A file `release-v0.1.md` holds the notes. |
 | 121 | Optional: unlink or break the repository connection, sign off another release, then restore it and click **Retry GitHub**. | The sign-off stays, the error is shown, and Retry creates the tag and release. |
 
-## Part 10: Records
+## Part 10: CRM and client portal (Phase 9 part A)
+
+Use the same organization as the Owner. You need a second browser profile (or a private window) for the client contact, with a made-up email you can confirm. The organization needs an active **Project Manager** job role.
 
 | Step | Do this | Expect |
 |---|---|---|
-| 122 | As the Owner, open the **Audit log**. | Entries for the organization, invites, job roles, projects, tasks and reviews, the upload, AI runs, story decisions, task conversion, architecture edit, rejection and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, the MCP task marked as coming from MCP, agent versions, contracts saved, agent runs started and ended, tasks submitted, budget changes, the repository linked, the pull request opened, the run stopped, the approval and merge (marked as coming from GitHub), the Jira connection, the Jira project linked and the import, testing started, passed and failed, testing settings changed, defects reported, and releases created, changed, signed off and published to GitHub. No test case, release note, document, story, note, question, answer, prompt, contract, submission, token, ticket or GitHub key appears in them. |
+| 122 | Open **CRM** as the Owner, then sign in as the Member. | The Owner sees **CRM** in the menu with **Leads** and **Clients**. The Member has no CRM link. |
+| 123 | Add a lead "Dummy Foods". Open it, set a contact name and email, set status **Lost** and save without a reason. | Saving is refused with "Give a reason for losing this lead." |
+| 124 | Set the status back to **Contacted**, add an opportunity with a value, and log a call with a next follow-up date in the past. | The opportunity and the follow-up show. The follow-up has no edit or delete control. On **Leads** the date shows as **Overdue**. |
+| 125 | Click **Convert to client** and create the client. | The client page opens with the contact, the opportunity and the follow-up. The lead shows **Won**. |
+| 126 | On the client page, link the project, and add a second contact without an email. | The project is listed. **Invite** is disabled for the contact without an email. |
+| 127 | Open the project. | It shows a **Client** link. The Client tab names the client. |
+| 128 | On the client page click **Invite** for the first contact. Copy the link, then click **Done**. | The link is shown once and is gone after **Done**. The contact shows **Invited**. |
+| 129 | In the second profile, open the link, create an account with the invited email and confirm it, open the link again and click **Accept invite**. | The address bar loses the token at once. After accepting, the portal shows only this client and the linked project with a progress bar. There is no team menu. |
+| 130 | In the portal profile, change the address to `/orgs` or another project's id. | No team page or other project opens. |
+| 131 | As the Project Manager, open the project's **Client** tab, click **New scope version**, write a summary and send it. | All approved stories are ticked. The version shows **Waiting for the client**. |
+| 132 | In the portal, open the project, click **Ask for changes**, try to send it empty, then write a comment and send it. | Sending empty is not possible. The decision shows under **Past decisions**. **My reviews** for the Owner lists **Client decisions** with it. |
+| 133 | Send a second scope version and approve it in the portal. | The Client tab marks it **Agreed scope** and shows who approved it. |
+| 134 | Sign off a release of the project as the Owner and click **Send to client** on it. As the Admin, open the same release. | The Owner's release shows **Waiting for the client**. The Admin has no **Send to client** button. |
+| 135 | In the portal, click **Report a problem** on the release with a comment. | The release shows **Problem reported** with the comment on the team side, and in **Client decisions**. |
+| 136 | As the Owner, archive the client, then refresh the portal. Restore the client and refresh again. | While archived, the portal shows no client access. After restoring, the project is back without a new invite. |
+| 137 | Click **Remove access** for the contact, then refresh the portal. | The portal shows no client access. |
+
+## Part 11: Records
+
+| Step | Do this | Expect |
+|---|---|---|
+| 138 | As the Owner, open the **Audit log**. | Entries for the organization, invites, job roles, projects, tasks and reviews, the upload, AI runs, story decisions, task conversion, architecture edit, rejection and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, the MCP task marked as coming from MCP, agent versions, contracts saved, agent runs started and ended, tasks submitted, budget changes, the repository linked, the pull request opened, the run stopped, the approval and merge (marked as coming from GitHub), the Jira connection, the Jira project linked and the import, testing started, passed and failed, testing settings changed, defects reported, releases created, changed, signed off and published to GitHub, and leads, clients, contacts, opportunities, follow-ups, project links, portal invites and access, scope versions, and releases sent to and decided by the client (client decisions marked as coming from the portal). No email address, phone number, decision comment, scope summary, test case, release note, document, story, note, question, answer, prompt, contract, submission, token, ticket or GitHub key appears in them. |
 
 ## If something goes wrong
 
