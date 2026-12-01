@@ -16,6 +16,8 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: Portal
+    description: Client portal invites and access, and what a client contact sees and decides
   - name: CRM
     description: Leads, clients, contacts, opportunities and follow-ups (Owner and Admin)
   - name: Identity
@@ -3159,6 +3161,132 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /organizations/{orgId}/contacts/{contactId}/portal-invites:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: contactId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: invitePortalContact
+      summary: Create a one-time portal link for a contact (7 days). Replaces the contact's pending invite.
+      description: The token is returned once and only its hash is stored. The link is <app>/portal/invite#<token>.
+      responses:
+        '201':
+          description: Invite created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inviteId, token, expiresAt]
+                properties:
+                  inviteId: { type: string, format: uuid }
+                  token: { type: string }
+                  expiresAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/portal-invites/{inviteId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: inviteId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: cancelPortalInvite
+      summary: Cancel a pending portal invite
+      responses:
+        '204': { description: Cancelled }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/contacts/{contactId}/portal-access:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: contactId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [Portal]
+      operationId: revokePortalAccess
+      summary: Remove a contact's portal access. A new invite is needed to give it back.
+      responses:
+        '204': { description: Access removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/clients/{clientId}/portal-access:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Portal]
+      operationId: listPortalAccess
+      summary: Each contact's portal state
+      responses:
+        '200':
+          description: Contacts with their state
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [contactId, name, state]
+                  properties:
+                    contactId: { type: string, format: uuid }
+                    name: { type: string }
+                    state: { type: string, enum: [NONE, INVITED, ACTIVE] }
+                    inviteId: { type: [string, 'null'], format: uuid }
+                    expiresAt: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /portal/invites/accept:
+    post:
+      tags: [Portal]
+      operationId: acceptPortalInvite
+      summary: Accept a portal invite as the signed-in user, whose email must match the invite
+      description: Every invalid, used, expired, cancelled or mismatched invite returns the same 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clientId]
+                properties:
+                  clientId: { type: string, format: uuid }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /portal/clients:
+    get:
+      tags: [Portal]
+      operationId: listMyPortalClients
+      summary: Active clients the signed-in user can open in the portal
+      responses:
+        '200':
+          description: Portal clients
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [clientId, clientName, organizationName]
+                  properties:
+                    clientId: { type: string, format: uuid }
+                    clientName: { type: string }
+                    organizationName: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -5095,3 +5223,4 @@ components:
           required: [version]
           properties:
             version: { type: integer, format: int64 }
+
