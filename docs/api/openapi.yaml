@@ -2938,6 +2938,227 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organizations/{orgId}/clients:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [CRM]
+      operationId: listClients
+      summary: List clients, active first (Owner and Admin)
+      responses:
+        '200':
+          description: Clients
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ClientSummary' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [CRM]
+      operationId: createClient
+      summary: Create a client. A name another client uses, ignoring case, returns 409 with code CLIENT_NAME_TAKEN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientCreate' }
+      responses:
+        '201':
+          description: Client created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Client' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/clients/{clientId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [CRM]
+      operationId: getClient
+      summary: A client with its contacts, projects, opportunities and follow-ups
+      responses:
+        '200':
+          description: Client
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [CRM]
+      operationId: updateClient
+      summary: Edit, archive or restore a client. Archiving ends its contacts' portal access until it is restored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientEdit' }
+      responses:
+        '200':
+          description: Client updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Client' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/clients/{clientId}/contacts:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [CRM]
+      operationId: addContact
+      summary: Add a contact to a client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactCreate' }
+      responses:
+        '201':
+          description: Contact added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contact' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/contacts/{contactId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: contactId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [CRM]
+      operationId: updateContact
+      summary: Edit a contact. Changing the email cancels the contact's pending portal invite.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactEdit' }
+      responses:
+        '200':
+          description: Contact updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contact' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [CRM]
+      operationId: deleteContact
+      summary: Remove a contact, with its portal access and invites
+      responses:
+        '204': { description: Contact removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/clients/{clientId}/projects:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [CRM]
+      operationId: linkClientProject
+      summary: Link a project to the client. A project belongs to at most one client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId]
+              properties:
+                projectId: { type: string, format: uuid }
+      responses:
+        '204': { description: Linked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/clients/{clientId}/projects/{projectId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - $ref: '#/components/parameters/ProjectId'
+    delete:
+      tags: [CRM]
+      operationId: unlinkClientProject
+      summary: Unlink a project from the client. The portal stops showing it at once.
+      responses:
+        '204': { description: Unlinked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/projects/{projectId}/client:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [CRM]
+      operationId: getProjectClient
+      summary: The project's client id and name, for any member who can see the project
+      responses:
+        '200':
+          description: The client
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+        '204': { description: The project has no client }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/leads/{leadId}/convert:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: leadId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [CRM]
+      operationId: convertLead
+      summary: Turn a lead into a client, or attach it to an existing client
+      description: >
+        With neither field, the new client takes the lead's company name. A clashing name returns 409 with code
+        CLIENT_NAME_TAKEN. Opportunities and follow-ups move to the client, a contact is added from the lead's contact
+        name, and the lead becomes WON.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                clientName: { type: [string, 'null'], maxLength: 200 }
+                existingClientId: { type: [string, 'null'], format: uuid }
+      responses:
+        '200':
+          description: The client
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Client' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4795,3 +5016,82 @@ components:
         summary: { type: string, minLength: 1, maxLength: 4000 }
         happenedAt: { type: [string, 'null'], format: date-time }
         nextFollowUpOn: { type: [string, 'null'], format: date }
+    Client:
+      type: object
+      required: [id, name, status, createdAt, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        notes: { type: [string, 'null'] }
+        leadId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    ClientSummary:
+      type: object
+      required: [id, name, status, contactCount, projectCount, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        contactCount: { type: integer }
+        projectCount: { type: integer }
+        version: { type: integer, format: int64 }
+    ClientCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+    ClientEdit:
+      type: object
+      required: [name, status, version]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        version: { type: integer, format: int64 }
+    ClientDetail:
+      type: object
+      required: [client, contacts, projects, opportunities, followUps]
+      properties:
+        client: { $ref: '#/components/schemas/Client' }
+        contacts: { type: array, items: { $ref: '#/components/schemas/Contact' } }
+        projects:
+          type: array
+          items:
+            type: object
+            required: [id, name, status]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              status: { type: string }
+        opportunities: { type: array, items: { $ref: '#/components/schemas/Opportunity' } }
+        followUps: { type: array, items: { $ref: '#/components/schemas/FollowUp' } }
+    Contact:
+      type: object
+      required: [id, clientId, name, version]
+      properties:
+        id: { type: string, format: uuid }
+        clientId: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        jobTitle: { type: [string, 'null'] }
+        version: { type: integer, format: int64 }
+    ContactCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        email: { type: [string, 'null'], maxLength: 320 }
+        phone: { type: [string, 'null'], maxLength: 40 }
+        jobTitle: { type: [string, 'null'], maxLength: 100 }
+    ContactEdit:
+      allOf:
+        - $ref: '#/components/schemas/ContactCreate'
+        - type: object
+          required: [version]
+          properties:
+            version: { type: integer, format: int64 }
