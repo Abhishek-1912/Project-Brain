@@ -6,6 +6,7 @@ import { errorText } from '../crm/useCrm'
 import { fieldClass, formatDate, labelClass } from '../crm/crmFormat'
 import { useCurrentOrg } from '../organizations/useOrganizations'
 import { primaryButton, quietButton } from '../requirements/TestModeBanner'
+import { ContractList } from './ContractList'
 import {
   SCOPE_STATUS_LABELS,
   useProjectClient,
@@ -18,7 +19,7 @@ import {
 
 /** The project's Client tab: who the client is, and the scope versions sent to them. */
 export function ProjectClientPage() {
-  const { org } = useCurrentOrg()
+  const { org, can } = useCurrentOrg()
   const { projectId = '' } = useParams()
   const client = useProjectClient(org.id, projectId)
   const scopes = useScopeVersions(org.id, projectId)
@@ -65,6 +66,7 @@ export function ProjectClientPage() {
             </ul>
           )}
           {withdraw.error && <p role="alert" className="mt-2 text-error-text">{errorText(withdraw.error, 'It wasn’t withdrawn.')}</p>}
+          {can('MANAGE_COMMERCIAL') && <ContractList orgId={org.id} projectId={projectId} scopes={versions} />}
         </>
       )}
     </section>
