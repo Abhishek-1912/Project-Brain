@@ -4147,6 +4147,54 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/invoices/{id}/payments:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Billing]
+      operationId: recordPayment
+      summary: Record a payment received by hand (not more than the amount due). Owner and Admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManualPayment' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/payments/{paymentId}/void:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: paymentId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Billing]
+      operationId: voidPayment
+      summary: Owner only. Void a wrong manual payment; the invoice's amount due goes back up.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
 
 components:
   securitySchemes:
@@ -6437,3 +6485,12 @@ components:
         lines: { type: array, items: { $ref: '#/components/schemas/Line' } }
         payments: { type: array, items: { $ref: '#/components/schemas/Payment' } }
         version: { type: integer, format: int64 }
+    ManualPayment:
+      type: object
+      required: [amount, method, receivedOn]
+      properties:
+        amount: { type: string, description: 'More than 0, up to 2 decimals' }
+        method: { type: string, enum: [BANK_TRANSFER, UPI, CASH, CHEQUE, OTHER] }
+        receivedOn: { type: string, format: date }
+        reference: { type: [string, 'null'], maxLength: 100 }
+        note: { type: [string, 'null'], maxLength: 4000 }
