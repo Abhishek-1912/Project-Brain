@@ -248,6 +248,31 @@ Use the same organization as the Owner. You need a second browser profile (or a 
 |---|---|---|
 | 138 | As the Owner, open the **Audit log**. | Entries for the organization, invites, job roles, projects, tasks and reviews, the upload, AI runs, story decisions, task conversion, architecture edit, rejection and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, the MCP task marked as coming from MCP, agent versions, contracts saved, agent runs started and ended, tasks submitted, budget changes, the repository linked, the pull request opened, the run stopped, the approval and merge (marked as coming from GitHub), the Jira connection, the Jira project linked and the import, testing started, passed and failed, testing settings changed, defects reported, releases created, changed, signed off and published to GitHub, and leads, clients, contacts, opportunities, follow-ups, project links, portal invites and access, scope versions, and releases sent to and decided by the client (client decisions marked as coming from the portal). No email address, phone number, decision comment, scope summary, test case, release note, document, story, note, question, answer, prompt, contract, submission, token, ticket or GitHub key appears in them. |
 
+## Part 12: Smoke test after going live
+
+Run this on the **real** site after a deploy, following `docs/deployment/go-live.md`. Do not run Parts 1 to 11 there. It needs the code fixes in section 0 of that guide. Do it all after the first deploy; after later deploys, steps 139, 140, 144 and 148 are a quick check.
+
+Use a separate organization called "Smoke test" and made-up data only, because there is no screen to delete an organization or a document. Create the Owner and a second person as in section 4.3 of the guide. For the coding steps, use a made-up private repository.
+
+| Step | Do this | Expect |
+|---|---|---|
+| 139 | Open `https://api.yourdomain.com/actuator/health`, then `https://api.yourdomain.com/api/v1/me`. | The first shows status `UP`. The second says a valid access token is required. |
+| 140 | Open `https://app.yourdomain.com/reset-password` directly, then refresh. | The page loads over HTTPS both times, with no "404". |
+| 141 | While signed out, open **Create account** and try a new address. | Sign-up is refused, and no new user appears in Supabase. |
+| 142 | Click **Forgot password?** for the Owner and for the second person, open each email and set a password. Sign in. | The email arrives from your domain, its link opens your domain, and sign-in works. |
+| 143 | As the Owner, create the organization "Smoke test" and a project. Edit the project and untick **Code tasks need testing**. | Both save, with no error. |
+| 144 | Invite the second person with access role **Member** and let them accept. On the project, open **Project team**, tick **Backend** for them, then reload. | The invite link starts with your app address. The tick is still there. |
+| 145 | Open **Requirements**, upload `docs/test-data/dummy-prd.md` and click **Analyze document**. | The banner and tick box have the new wording. The analysis appears, and usage shows a Gemini model and **Paid tier**. |
+| 146 | Click **Generate stories** and approve one. Open **Knowledge**, click **Rebuild index**, then ask a question about the document. | Sources become **Ready**, and the answer cites them. |
+| 147 | Open **Usage**. Change the monthly limit, save and reload. | The cost is above $0, and the new limit stays. |
+| 148 | Create a Backend task, save its contract with a written output, and click **Run agent**. | Steps appear without a reload, and the task reaches **In review**. |
+| 149 | Open **Code and Jira** and link the made-up repository. | The repository and its default branch show. |
+| 150 | Give another Backend task a small **Code change (pull request)** contract and run the agent. Open the `pb-workers` repository's **Actions** tab. | A run named `worker <run id>` starts, a draft pull request appears, and the task shows steps. The run ends with the task **In review**. |
+| 151 | As the second person, approve it. Merge the pull request on GitHub and wait two minutes. | The task is **Done**. |
+| 152 | Create a made-up client and contact, link the project, and invite the contact. Create that user as in section 4.3, then open the invite link in a private window. | The link starts with your app address. The contact sees only that client's project in the portal. |
+| 153 | Only if you use Jira: connect it, link a made-up Jira project and press **Import from Jira**. | The tickets are imported. |
+| 154 | Open **Audit log**, then both Railway logs and the AI Studio spend page. | The steps are recorded. No repeated errors, no keys in any log, and the spend is small. |
+
 ## If something goes wrong
 
 - **"Approve at least one user story before generating the architecture":** approve a story in this project's **Requirements**, then try again.
