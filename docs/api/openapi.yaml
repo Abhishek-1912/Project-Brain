@@ -36,6 +36,10 @@ tags:
     description: Starting agents and following their work
   - name: Usage
     description: AI spend, budget and models
+  - name: Testing
+    description: Testing rounds, test cases and QA sign-off
+  - name: Releases
+    description: Releases of Done work, signed off by the owner
 
 paths:
   /me:
@@ -521,6 +525,222 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /organizations/{orgId}/projects/{projectId}/releases:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Releases]
+      operationId: listReleases
+      summary: A project's releases, newest first
+      responses:
+        '200':
+          description: Releases
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ReleaseSummary' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Releases]
+      operationId: createRelease
+      summary: Create a draft release (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReleaseCreate' }
+      responses:
+        '201':
+          description: Release created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Release' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /organizations/{orgId}/projects/{projectId}/releases/available-items:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Releases]
+      operationId: listReleasableTasks
+      summary: Done tasks and defects that are in no release
+      responses:
+        '200':
+          description: Tasks
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ReleaseItem' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organizations/{orgId}/releases/{releaseId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: releaseId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Releases]
+      operationId: getRelease
+      summary: A release with its items
+      responses:
+        '200':
+          description: Release
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Release' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Releases]
+      operationId: updateRelease
+      summary: Rename a draft release or edit its notes (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReleasePatch' }
+      responses:
+        '200':
+          description: Release updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Release' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Releases]
+      operationId: deleteRelease
+      summary: Delete a draft release (owner or admin)
+      responses:
+        '204':
+          description: Release deleted
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /organizations/{orgId}/releases/{releaseId}/items:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: releaseId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Releases]
+      operationId: setReleaseItems
+      summary: Replace a draft release's items (owner or admin)
+      description: Each task must be a Done task or defect of the project that is in no other release.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReleaseItems' }
+      responses:
+        '200':
+          description: Release updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Release' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /organizations/{orgId}/releases/{releaseId}/notes/draft:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: releaseId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Releases]
+      operationId: draftReleaseNotes
+      summary: Build draft notes from the items without AI; nothing is saved (owner or admin)
+      responses:
+        '200':
+          description: Draft notes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReleaseNotes' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /organizations/{orgId}/releases/{releaseId}/sign-off:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: releaseId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Releases]
+      operationId: signOffRelease
+      summary: Sign off a draft release (owner only)
+      description: >
+        Refused with 409 when an item is not Done or has not passed testing, and with code OPEN_DEFECTS when the project
+        has open critical or high defects and confirmOpenDefects is false. With a linked repository it then tags the
+        default branch and creates a GitHub release; a GitHub failure is stored in githubError and does not undo the
+        sign-off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReleaseSignOff' }
+      responses:
+        '200':
+          description: Release signed off
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Release' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /organizations/{orgId}/releases/{releaseId}/github/retry:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: releaseId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Releases]
+      operationId: retryReleasePublish
+      summary: Try again to publish a signed-off release to GitHub (owner only)
+      description: Uses the commit stored at sign-off. Check githubError in the response.
+      responses:
+        '200':
+          description: Release
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Release' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /organizations/{orgId}/tasks/{taskId}/defects:
     parameters:
@@ -2599,6 +2819,87 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    ReleaseItem:
+      type: object
+      required: [id, title, type, status]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        type: { $ref: '#/components/schemas/TaskType' }
+        severity: { type: [string, 'null'], enum: [CRITICAL, HIGH, MEDIUM, LOW, null] }
+        status: { $ref: '#/components/schemas/TaskStatus' }
+    ReleaseSummary:
+      type: object
+      required: [id, projectId, name, status, itemCount, createdAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [DRAFT, SIGNED_OFF] }
+        itemCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        signedOffAt: { type: [string, 'null'], format: date-time }
+        gitTag: { type: [string, 'null'] }
+        githubReleaseUrl: { type: [string, 'null'] }
+        githubError: { type: [string, 'null'] }
+        version: { type: integer, format: int64 }
+    Release:
+      type: object
+      required: [id, projectId, name, status, createdBy, createdAt, version, items]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [DRAFT, SIGNED_OFF] }
+        notes: { type: [string, 'null'] }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        signedOffBy: { type: [string, 'null'], format: uuid }
+        signedOffAt: { type: [string, 'null'], format: date-time }
+        gitTag: { type: [string, 'null'] }
+        tagSha: { type: [string, 'null'] }
+        githubReleaseUrl: { type: [string, 'null'] }
+        githubError: { type: [string, 'null'] }
+        version: { type: integer, format: int64 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ReleaseItem' }
+    ReleaseCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+    ReleasePatch:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        notes: { type: [string, 'null'], maxLength: 50000 }
+        version: { type: integer, format: int64 }
+    ReleaseItems:
+      type: object
+      additionalProperties: false
+      required: [taskIds, version]
+      properties:
+        taskIds:
+          type: array
+          maxItems: 500
+          items: { type: string, format: uuid }
+        version: { type: integer, format: int64 }
+    ReleaseNotes:
+      type: object
+      required: [notes]
+      properties:
+        notes: { type: string }
+    ReleaseSignOff:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        confirmOpenDefects: { type: boolean, default: false }
+        version: { type: integer, format: int64 }
     TestRounds:
       type: object
       required: [rounds, canSignOff]

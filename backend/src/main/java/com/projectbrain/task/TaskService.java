@@ -16,6 +16,7 @@ import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.organization.api.Permission;
 import com.projectbrain.project.api.ProjectLookup;
 import com.projectbrain.project.api.ProjectStatus;
+import com.projectbrain.quality.api.Releases;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.PageParams;
@@ -56,8 +57,12 @@ class TaskService implements TaskCreator {
 
 	private final AgentRunGuard agentRuns;
 
+	private final Releases releases;
+
 	TaskService(TaskRepository tasks, OrgTx orgTx, ProjectLookup projects, CurrentUserProvider currentUser,
-			AuditLog auditLog, JobRoleLookup jobRoles, TaskContractService contracts, AgentRunGuard agentRuns) {
+			AuditLog auditLog, JobRoleLookup jobRoles, TaskContractService contracts, AgentRunGuard agentRuns,
+			Releases releases) {
+		this.releases = releases;
 		this.agentRuns = agentRuns;
 		this.contracts = contracts;
 		this.jobRoles = jobRoles;
@@ -147,7 +152,7 @@ class TaskService implements TaskCreator {
 					: cut("Defect: " + source.getTitle(), 200);
 			Task task = new Task(UUID.randomUUID(), orgId, source.getProjectId(), title, report.description(),
 					TaskStatus.BACKLOG, TaskPriority.MEDIUM, null, null, source.getResponsibleJobRoleId(), userId);
-			task.makeDefect(report.severity(), sourceId, null);
+			task.makeDefect(report.severity(), sourceId, foundInRelease(orgId, sourceId));
 			task.setStepsToReproduce(report.stepsToReproduce());
 			task.setExpectedResult(report.expectedResult());
 			task.setActualResult(report.actualResult());
@@ -212,7 +217,8 @@ class TaskService implements TaskCreator {
 					request.priority() == null ? TaskPriority.MEDIUM : request.priority(), request.assigneeId(),
 					request.dueDate(), request.responsibleJobRoleId(), userId);
 			if (request.type() == TaskType.DEFECT) {
-				task.makeDefect(request.severity(), request.defectOfTaskId(), null);
+				task.makeDefect(request.severity(), request.defectOfTaskId(), request.defectOfTaskId() == null ? null
+						: foundInRelease(orgId, request.defectOfTaskId()));
 				task.setStepsToReproduce(request.stepsToReproduce());
 				task.setExpectedResult(request.expectedResult());
 				task.setActualResult(request.actualResult());
@@ -258,6 +264,9 @@ class TaskService implements TaskCreator {
 			applyTestingMode(orgId, task, patch);
 			if (patch.status() != null && patch.status().get() != task.getStatus()) {
 				requireNoAgentRun(orgId, taskId);
+				if (task.getStatus() == TaskStatus.DONE) {
+					requireNotReleased(orgId, taskId);
+				}
 			}
 			UUID nextRole = requireAllowedReviewChange(orgId, task, patch);
 			task.setResponsibleJobRoleId(nextRole);
@@ -294,6 +303,7 @@ class TaskService implements TaskCreator {
 			Task task = require(orgId, taskId);
 			requireWritableProject(orgId, task.getProjectId());
 			requireNoAgentRun(orgId, taskId);
+			requireNotReleased(orgId, taskId);
 			tasks.delete(task);
 			tasks.flush();
 			auditLog.record(orgId, "TASK_DELETED", "TASK", taskId,
@@ -404,6 +414,18 @@ class TaskService implements TaskCreator {
 
 	private static <T> boolean changes(Optional<T> requested, T current) {
 		return requested != null && !Objects.equals(requested.orElse(null), current);
+	}
+
+	/** A signed-off release keeps its tasks as they were. Holds the task, so a sign-off in progress is seen. */
+	private void requireNotReleased(UUID orgId, UUID taskId) {
+		tasks.lockByOrganizationIdAndId(orgId, taskId);
+		releases.signedOffReleaseOf(orgId, taskId).ifPresent(release -> {
+			throw new ConflictException(release.refusal());
+		});
+	}
+
+	private UUID foundInRelease(UUID orgId, UUID sourceId) {
+		return releases.signedOffReleaseOf(orgId, sourceId).map(Releases.ReleaseRef::id).orElse(null);
 	}
 
 	private void requireNoAgentRun(UUID orgId, UUID taskId) {

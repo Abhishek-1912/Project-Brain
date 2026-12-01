@@ -18,6 +18,7 @@ import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.organization.api.Permission;
 import com.projectbrain.project.api.ProjectLookup;
 import com.projectbrain.project.api.ProjectStatus;
+import com.projectbrain.quality.api.Releases;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.ForbiddenException;
 import com.projectbrain.shared.web.NotFoundException;
@@ -61,10 +62,13 @@ class TaskReviewService {
 
 	private final TestingRules testing;
 
+	private final Releases releases;
+
 	TaskReviewService(TaskRepository tasks, OrgTx orgTx, JdbcClient jdbc, ProjectLookup projects,
 			ProjectTeamLookup team, ApprovalSettings approvalSettings, CurrentUserProvider currentUser,
 			AuditLog auditLog, AgentRunGuard agentRuns, PullRequestReviews pullRequests,
-			ApplicationEventPublisher events, TestingRules testing) {
+			ApplicationEventPublisher events, TestingRules testing, Releases releases) {
+		this.releases = releases;
 		this.testing = testing;
 		this.events = events;
 		this.pullRequests = pullRequests;
@@ -136,7 +140,9 @@ class TaskReviewService {
 	private TaskView save(UUID orgId, UUID taskId, TaskReviewAction action, long version, String comment, UUID actor,
 			String approvedSha) {
 		return orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
-			Task task = tasks.findByOrganizationIdAndId(orgId, taskId)
+			// Reopening holds the task first, so a release being signed off at the same time is seen.
+			Task task = (action == TaskReviewAction.REOPENED ? tasks.lockByOrganizationIdAndId(orgId, taskId)
+					: tasks.findByOrganizationIdAndId(orgId, taskId))
 				.orElseThrow(() -> new NotFoundException("Task not found."));
 			if (agentRuns.hasActiveRun(orgId, taskId)) {
 				throw new ConflictException("An agent is working on this task.");
@@ -151,6 +157,11 @@ class TaskReviewService {
 				throw new ConflictException("The task was changed by someone else. Reload and try again.");
 			}
 			requireStatusFor(action, task.getStatus());
+			if (action == TaskReviewAction.REOPENED) {
+				releases.signedOffReleaseOf(orgId, taskId).ifPresent(release -> {
+					throw new ConflictException(release.refusal());
+				});
+			}
 			Decision decision = decide(orgId, task, action, actor);
 			if (action == TaskReviewAction.REJECTED && comment == null) {
 				throw new UnprocessableException("A rejection needs a comment.");
