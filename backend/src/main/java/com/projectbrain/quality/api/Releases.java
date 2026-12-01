@@ -1,5 +1,6 @@
 package com.projectbrain.quality.api;
 
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -8,6 +9,12 @@ public interface Releases {
 
 	/** The signed-off release holding the task, if any. */
 	Optional<ReleaseRef> signedOffReleaseOf(UUID orgId, UUID taskId);
+
+	/** A release's name, notes and sign-off time, which is null for a draft. Empty when not in the organization. */
+	Optional<ReleaseCopy> release(UUID orgId, UUID releaseId);
+
+	record ReleaseCopy(UUID id, UUID projectId, String name, String notes, OffsetDateTime signedOffAt) {
+	}
 
 	record ReleaseRef(UUID id, String name) {
 

@@ -30,4 +30,18 @@ class ReleaseLookup implements Releases {
 			.optional();
 	}
 
+	@Override
+	public Optional<ReleaseCopy> release(UUID orgId, UUID releaseId) {
+		return jdbc.sql("""
+				SELECT id, project_id, name, notes, signed_off_at FROM brain.releases
+				WHERE organization_id = :orgId AND id = :id
+				""")
+			.param("orgId", orgId)
+			.param("id", releaseId)
+			.query((row, n) -> new ReleaseCopy(row.getObject("id", UUID.class), row.getObject("project_id", UUID.class),
+					row.getString("name"), row.getString("notes"),
+					row.getObject("signed_off_at", java.time.OffsetDateTime.class)))
+			.optional();
+	}
+
 }

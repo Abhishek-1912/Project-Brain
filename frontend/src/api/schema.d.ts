@@ -2689,6 +2689,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/releases/{releaseId}/client-acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        /** The client's acceptance of this release, if it was sent */
+        get: operations["getReleaseAcceptance"];
+        put?: never;
+        /**
+         * Send a signed-off release to the project's client for acceptance (Owner only, once)
+         * @description The release name, notes and sign-off time are copied, so later changes never reach the client.
+         */
+        post: operations["sendReleaseToClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/client-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** Scope changes asked for and release problems reported in the last 30 days (Owner and Admin) */
+        get: operations["listClientDecisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/clients/{clientId}/release-acceptances/{acceptanceId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                acceptanceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A client contact accepts the release or reports a problem (with a comment). The decision is final. */
+        post: operations["decideReleaseAcceptance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9427,6 +9492,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScopeVersion"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getReleaseAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Acceptance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseAcceptance"];
+                };
+            };
+            /** @description Not sent to the client */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendReleaseToClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseAcceptance"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listClientDecisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Decisions, newest first, without comment text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        type: "SCOPE_CHANGES" | "RELEASE_PROBLEM";
+                        /** Format: uuid */
+                        projectId: string;
+                        projectName: string;
+                        clientName: string;
+                        title: string;
+                        /** Format: date-time */
+                        decidedAt: string;
+                    }[];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    decideReleaseAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                acceptanceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "ACCEPT" | "REPORT_PROBLEM";
+                    comment?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Decided */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseAcceptance"];
                 };
             };
             401: components["responses"]["Unauthorized"];

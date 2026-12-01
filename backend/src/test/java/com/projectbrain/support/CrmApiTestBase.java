@@ -71,10 +71,11 @@ public abstract class CrmApiTestBase extends TeamApiTestBase {
 			throws SQLException {
 		UUID id = UUID.randomUUID();
 		execute("INSERT INTO brain.scope_versions (id, organization_id, client_id, project_id, number, summary, stories, "
-				+ "status, sent_by, decided_at, decided_by_name) VALUES (?, ?, ?, ?, ?, 'Summary " + number
-				+ "', ?::jsonb, ?, ?, CASE WHEN ? IN ('APPROVED', 'CHANGES_REQUESTED') THEN now() END, "
-				+ "CASE WHEN ? IN ('APPROVED', 'CHANGES_REQUESTED') THEN 'Asha' END)", id, o.id(), client, project,
-				number, storiesJson, status, o.owner(), status, status);
+				+ "status, sent_by, decided_at, decided_by_name, decision_comment) VALUES (?, ?, ?, ?, ?, 'Summary "
+				+ number + "', ?::jsonb, ?, ?, CASE WHEN ? IN ('APPROVED', 'CHANGES_REQUESTED') THEN now() END, "
+				+ "CASE WHEN ? IN ('APPROVED', 'CHANGES_REQUESTED') THEN 'Asha' END, "
+				+ "CASE WHEN ? = 'CHANGES_REQUESTED' THEN 'Please change' END)", id, o.id(), client, project, number,
+				storiesJson, status, o.owner(), status, status, status);
 		return id;
 	}
 

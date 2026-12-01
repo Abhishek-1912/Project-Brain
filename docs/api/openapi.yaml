@@ -3418,6 +3418,94 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /organizations/{orgId}/releases/{releaseId}/client-acceptance:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: releaseId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Portal]
+      operationId: getReleaseAcceptance
+      summary: The client's acceptance of this release, if it was sent
+      responses:
+        '200':
+          description: Acceptance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReleaseAcceptance' }
+        '204': { description: Not sent to the client }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Portal]
+      operationId: sendReleaseToClient
+      summary: Send a signed-off release to the project's client for acceptance (Owner only, once)
+      description: The release name, notes and sign-off time are copied, so later changes never reach the client.
+      responses:
+        '201':
+          description: Sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReleaseAcceptance' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/client-decisions:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Portal]
+      operationId: listClientDecisions
+      summary: Scope changes asked for and release problems reported in the last 30 days (Owner and Admin)
+      responses:
+        '200':
+          description: Decisions, newest first, without comment text
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [type, projectId, projectName, clientName, title, decidedAt]
+                  properties:
+                    type: { type: string, enum: [SCOPE_CHANGES, RELEASE_PROBLEM] }
+                    projectId: { type: string, format: uuid }
+                    projectName: { type: string }
+                    clientName: { type: string }
+                    title: { type: string }
+                    decidedAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /portal/clients/{clientId}/release-acceptances/{acceptanceId}/decision:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: acceptanceId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: decideReleaseAcceptance
+      summary: A client contact accepts the release or reports a problem (with a comment). The decision is final.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [ACCEPT, REPORT_PROBLEM] }
+                comment: { type: [string, 'null'], maxLength: 4000 }
+      responses:
+        '200':
+          description: Decided
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReleaseAcceptance' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
 components:
   securitySchemes:
     bearerAuth:
