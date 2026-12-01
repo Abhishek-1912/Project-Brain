@@ -124,7 +124,7 @@ class ReleaseAcceptanceService {
 		});
 	}
 
-	/** Scope changes asked for and release problems reported in the last 30 days, newest first. No comment text. */
+	/** Scope and contract changes asked for, release problems and online payments in the last 30 days, newest first. No comment text. */
 	List<ClientDecision> recentProblems(UUID orgId) {
 		return orgTx.inOrg(orgId, Permission.MANAGE_CRM, () -> jdbc.sql("""
 				SELECT 'SCOPE_CHANGES' AS type, sv.project_id, p.name AS project_name, c.name AS client_name,
@@ -141,6 +141,21 @@ class ReleaseAcceptanceService {
 				JOIN brain.clients c ON c.organization_id = ra.organization_id AND c.id = ra.client_id
 				WHERE ra.organization_id = :orgId AND ra.status = 'PROBLEM_REPORTED'
 				  AND ra.decided_at > now() - interval '30 days'
+				UNION ALL
+				SELECT 'CONTRACT_CHANGES', ct.project_id, p.name, c.name, 'Contract ' || ct.number, ct.decided_at
+				FROM brain.contracts ct
+				JOIN brain.projects p ON p.organization_id = ct.organization_id AND p.id = ct.project_id
+				JOIN brain.clients c ON c.organization_id = ct.organization_id AND c.id = ct.client_id
+				WHERE ct.organization_id = :orgId AND ct.status = 'CHANGES_REQUESTED'
+				  AND ct.decided_at > now() - interval '30 days'
+				UNION ALL
+				SELECT 'ONLINE_PAYMENT', i.project_id, p.name, c.name, 'Online payment for ' || i.number, pm.created_at
+				FROM brain.payments pm
+				JOIN brain.invoices i ON i.organization_id = pm.organization_id AND i.id = pm.invoice_id
+				JOIN brain.projects p ON p.organization_id = i.organization_id AND p.id = i.project_id
+				JOIN brain.clients c ON c.organization_id = i.organization_id AND c.id = i.client_id
+				WHERE pm.organization_id = :orgId AND pm.method = 'GATEWAY'
+				  AND pm.created_at > now() - interval '30 days'
 				ORDER BY decided_at DESC LIMIT 100
 				""")
 			.param("orgId", orgId)
