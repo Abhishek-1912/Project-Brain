@@ -31,6 +31,8 @@ const ACTION_VERBS: Record<TaskReview['action'], string> = {
   WITHDRAWN: 'withdrew',
   REOPENED: 'reopened',
   STALE: 'approved earlier, but new commits arrived after',
+  TESTING_PASSED: 'passed testing',
+  TESTING_FAILED: 'failed testing',
 }
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -212,7 +214,7 @@ export function TaskReviewSection({
                 Submit for review
               </button>
             )}
-            {inReview && (
+            {(inReview || task.status === 'IN_TESTING') && (
               <button type="button" disabled={busy} className={quietButton} onClick={() => void run('withdraw')}>
                 Withdraw
               </button>

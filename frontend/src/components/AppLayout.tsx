@@ -2,6 +2,7 @@ import { Link, Outlet, useLocation, useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { OrganizationSwitcher } from '../features/organizations/OrganizationSwitcher'
+import { useTestingQueue } from '../features/quality/useTesting'
 import { useMyReviews } from '../features/reviews/useReviews'
 import {
   CurrentOrgContext,
@@ -23,7 +24,8 @@ function OrganizationNav() {
   const { org, can } = useCurrentOrg()
   const { pathname } = useLocation()
   const reviews = useMyReviews(org.id, 0, 1)
-  const reviewCount = reviews.data?.totalItems ?? 0
+  const testing = useTestingQueue(org.id, 1)
+  const reviewCount = (reviews.data?.totalItems ?? 0) + (testing.data?.totalItems ?? 0)
   const reviewsPath = `/orgs/${org.id}/reviews`
   const teamPath = `/orgs/${org.id}/team`
   const auditPath = `/orgs/${org.id}/audit`

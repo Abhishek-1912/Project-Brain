@@ -47,7 +47,10 @@ export function AgentActivityPage() {
             <tbody>
               {activity.data.map((row) => (
                 <tr key={row.runId} className="border-b border-hairline last:border-b-0">
-                  <td className="px-4 py-3 whitespace-nowrap text-text-primary">{row.agentName}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-text-primary">
+                    {row.agentName}
+                    {row.mode === 'QA' && <span className="block text-xs text-text-meta">QA run</span>}
+                  </td>
                   <td className="max-w-xs px-4 py-3 break-words">
                     <Link to={`/orgs/${org.id}/projects/${row.projectId}?task=${row.taskId}`}>{row.taskTitle}</Link>
                   </td>

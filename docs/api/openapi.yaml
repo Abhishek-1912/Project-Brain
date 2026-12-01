@@ -1204,6 +1204,26 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /organizations/{orgId}/reviews/testing:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Testing]
+      operationId: listMyTestingQueue
+      summary: Tasks in testing whose results the caller may sign off, oldest submission first
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Testing queue
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestingQueuePage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
   /organizations/{orgId}/reviews/mine:
     parameters:
       - $ref: '#/components/parameters/OrgId'
@@ -2858,6 +2878,29 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    TestingQueuePage:
+      type: object
+      required: [items, page, size, totalItems]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/TestingQueueItem' }
+        page: { type: integer }
+        size: { type: integer }
+        totalItems: { type: integer, format: int64 }
+    TestingQueueItem:
+      type: object
+      required: [task, projectName, submittedAt, roundNumber]
+      properties:
+        task: { $ref: '#/components/schemas/Task' }
+        projectName: { type: string }
+        submittedByName: { type: [string, 'null'] }
+        submittedAt: { type: string, format: date-time }
+        roundNumber: { type: integer }
+    RunMode:
+      type: string
+      enum: [DEVELOP, QA]
+      description: QA runs test a task and leave its status alone
     ReleaseItem:
       type: object
       required: [id, title, type, status]
@@ -3226,6 +3269,7 @@ components:
         createdAt: { type: string, format: date-time }
         startedAt: { type: [string, 'null'], format: date-time }
         pullRequestUrl: { type: [string, 'null'], description: The task's open pull request, for coding runs }
+        mode: { $ref: '#/components/schemas/RunMode' }
     AgentRunSummary:
       type: object
       required: [runId, agentName]
@@ -3296,6 +3340,7 @@ components:
             - { type: 'null' }
         createdAt: { type: string, format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }
+        mode: { $ref: '#/components/schemas/RunMode' }
     ContractInputs:
       type: object
       additionalProperties: false
@@ -3798,7 +3843,7 @@ components:
           description: Must be an active job role. New tasks cannot start in IN_REVIEW or DONE.
         type:
           $ref: '#/components/schemas/TaskType'
-          default: TASK
+          description: TASK when left out
         severity:
           $ref: '#/components/schemas/DefectSeverity'
           description: Required for defects, refused for plain tasks

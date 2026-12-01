@@ -13,6 +13,7 @@ const RUN_TYPES: Record<UsageReport['recentRuns'][number]['runType'], string> = 
   ARCHITECTURE: 'Architecture',
   AGENT: 'Agent',
   CONTRACT_DRAFT: 'Contract draft',
+  RELEASE_NOTES: 'Release notes',
 }
 
 const count = (value: number) => value.toLocaleString('en-US')

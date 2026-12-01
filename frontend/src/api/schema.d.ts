@@ -325,6 +325,358 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/projects/{projectId}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** A project's releases, newest first */
+        get: operations["listReleases"];
+        put?: never;
+        /** Create a draft release (owner or admin) */
+        post: operations["createRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/projects/{projectId}/releases/available-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** Done tasks and defects that are in no release */
+        get: operations["listReleasableTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/releases/{releaseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        /** A release with its items */
+        get: operations["getRelease"];
+        put?: never;
+        post?: never;
+        /** Delete a draft release (owner or admin) */
+        delete: operations["deleteRelease"];
+        options?: never;
+        head?: never;
+        /** Rename a draft release or edit its notes (owner or admin) */
+        patch: operations["updateRelease"];
+        trace?: never;
+    };
+    "/organizations/{orgId}/releases/{releaseId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a draft release's items (owner or admin)
+         * @description Each task must be a Done task or defect of the project that is in no other release.
+         */
+        put: operations["setReleaseItems"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/releases/{releaseId}/notes/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Build draft notes from the items without AI; nothing is saved (owner or admin) */
+        post: operations["draftReleaseNotes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/releases/{releaseId}/notes/improve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rewrite draft notes with AI; nothing is saved (owner or admin)
+         * @description One model call with the Project Manager agent's model, within the monthly budget, recorded as a RELEASE_NOTES run. 502 when no usable answer comes back.
+         */
+        post: operations["improveReleaseNotes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/releases/{releaseId}/sign-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign off a draft release (owner only)
+         * @description Refused with 409 when an item is not Done or has not passed testing, and with code OPEN_DEFECTS when the project has open critical or high defects and confirmOpenDefects is false. With a linked repository it then tags the default branch and creates a GitHub release; a GitHub failure is stored in githubError and does not undo the sign-off.
+         */
+        post: operations["signOffRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/releases/{releaseId}/github/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try again to publish a signed-off release to GitHub (owner only)
+         * @description Uses the commit stored at sign-off. Check githubError in the response.
+         */
+        post: operations["retryReleasePublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/defects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        /** Defects linked to a task, open first, then Critical to Low, at most 100 */
+        get: operations["listTaskDefects"];
+        put?: never;
+        /**
+         * Report a defect of a Done task (owner, admin or member)
+         * @description Creates a DEFECT task in Backlog in the source task's project, with its job role. The title defaults to "Defect: <source title>".
+         */
+        post: operations["reportDefect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/test-rounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        /** A task's testing rounds, newest first, and whether the caller can sign off */
+        get: operations["listTestRounds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/test-rounds/current/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a test case to the open round (owner, admin or member). At most 50 per round. */
+        post: operations["addTestCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/test-rounds/current/cases/{caseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a test case from the open round (owner, admin or member) */
+        delete: operations["deleteTestCase"];
+        options?: never;
+        head?: never;
+        /** Edit or move a test case in the open round (owner, admin or member) */
+        patch: operations["updateTestCase"];
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/test-rounds/current/cases/{caseId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Record a test case result (people who can sign off testing) */
+        put: operations["setTestCaseResult"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/test-rounds/current/qa-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the QA agent on the open testing round (anyone who can edit tasks)
+         * @description Uses the organization's active QA agent. With an open pull request it runs in a worker on the same branch and may change test files only; otherwise it writes test cases as text. The task stays in testing.
+         */
+        post: operations["startQaRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/tasks/{taskId}/test-rounds/current/sign-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pass or fail the open round (people who can sign off testing)
+         * @description Signers are holders of the active QA job role on the project, with the Owner fallback and the organization's self-approval setting. Passed moves the task to In review; Failed moves it to In progress and sends the failed cases to the next developer run and the pull request.
+         */
+        post: operations["signOffTesting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{orgId}/tasks/{taskId}": {
         parameters: {
             query?: never;
@@ -480,6 +832,26 @@ export interface paths {
         head?: never;
         /** Change organization approval settings (owner only) */
         patch: operations["updateOrganizationSettings"];
+        trace?: never;
+    };
+    "/organizations/{orgId}/reviews/testing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** Tasks in testing whose results the caller may sign off, oldest submission first */
+        get: operations["listMyTestingQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/organizations/{orgId}/reviews/mine": {
@@ -1783,6 +2155,178 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        TestingQueuePage: {
+            items: components["schemas"]["TestingQueueItem"][];
+            page: number;
+            size: number;
+            /** Format: int64 */
+            totalItems: number;
+        };
+        TestingQueueItem: {
+            task: components["schemas"]["Task"];
+            projectName: string;
+            submittedByName?: string | null;
+            /** Format: date-time */
+            submittedAt: string;
+            roundNumber: number;
+        };
+        /**
+         * @description QA runs test a task and leave its status alone
+         * @enum {string}
+         */
+        RunMode: "DEVELOP" | "QA";
+        ReleaseItem: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            type: components["schemas"]["TaskType"];
+            /** @enum {string|null} */
+            severity?: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | null;
+            status: components["schemas"]["TaskStatus"];
+        };
+        ReleaseSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            /** @enum {string} */
+            status: "DRAFT" | "SIGNED_OFF";
+            itemCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            signedOffAt?: string | null;
+            gitTag?: string | null;
+            githubReleaseUrl?: string | null;
+            githubError?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        Release: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            /** @enum {string} */
+            status: "DRAFT" | "SIGNED_OFF";
+            notes?: string | null;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            signedOffBy?: string | null;
+            /** Format: date-time */
+            signedOffAt?: string | null;
+            gitTag?: string | null;
+            tagSha?: string | null;
+            githubReleaseUrl?: string | null;
+            githubError?: string | null;
+            /** Format: int64 */
+            version: number;
+            items: components["schemas"]["ReleaseItem"][];
+        };
+        ReleaseCreate: {
+            name: string;
+        };
+        ReleasePatch: {
+            name?: string;
+            notes?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        ReleaseItems: {
+            taskIds: string[];
+            /** Format: int64 */
+            version: number;
+        };
+        ReleaseNotes: {
+            notes: string;
+        };
+        ReleaseSignOff: {
+            /** @default false */
+            confirmOpenDefects: boolean;
+            /** Format: int64 */
+            version: number;
+        };
+        TestRounds: {
+            rounds: components["schemas"]["TestRound"][];
+            canSignOff: boolean;
+        };
+        TestRound: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            /** @enum {string} */
+            status: "OPEN" | "PASSED" | "FAILED" | "CANCELLED";
+            testedSha?: string | null;
+            startSha?: string | null;
+            /** Format: uuid */
+            qaRunId?: string | null;
+            testsPassed?: number | null;
+            testsFailed?: number | null;
+            testsSkipped?: number | null;
+            lintPassed?: boolean | null;
+            outputTail?: string | null;
+            note?: string | null;
+            /** Format: uuid */
+            signedOffBy?: string | null;
+            /** Format: date-time */
+            signedOffAt?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            version: number;
+            cases: components["schemas"]["TestCase"][];
+        };
+        TestCase: {
+            /** Format: uuid */
+            id: string;
+            position: number;
+            title: string;
+            steps?: string | null;
+            expectedResult?: string | null;
+            /** @enum {string} */
+            result: "PENDING" | "PASS" | "FAIL" | "SKIP";
+            resultNote?: string | null;
+            /** @enum {string} */
+            source: "AGENT" | "PERSON";
+            /** Format: uuid */
+            updatedBy?: string | null;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        TestCaseCreate: {
+            title: string;
+            steps?: string | null;
+            expectedResult?: string | null;
+        };
+        TestCasePatch: {
+            title?: string;
+            steps?: string | null;
+            expectedResult?: string | null;
+            position?: number;
+        };
+        TestCaseResult: {
+            /** @enum {string} */
+            result: "PENDING" | "PASS" | "FAIL" | "SKIP";
+            note?: string | null;
+        };
+        TestSignOff: {
+            /** @enum {string} */
+            outcome: "PASSED" | "FAILED";
+            /** @description Needed to pass with failing automated tests, or to fail with no failed case */
+            note?: string | null;
+            /** @description Required when the task has an open pull request; must still be its head on GitHub */
+            headSha?: string | null;
+            /**
+             * Format: int64
+             * @description The round's version
+             */
+            version: number;
+        };
         JiraConnection: {
             connected?: boolean;
             /** @description False when the server has no JIRA_TOKEN_KEY */
@@ -1838,6 +2382,13 @@ export interface components {
             allowedTools?: components["schemas"]["AgentTool"][];
             provider?: string;
             model?: string;
+            /**
+             * @description QA runs may change test files only
+             * @enum {string}
+             */
+            mode?: "DEVELOP" | "QA";
+            /** @description QA only. The commit the testing round started from. */
+            baseSha?: string | null;
         };
         WorkerModelCall: {
             messages: {
@@ -1890,6 +2441,12 @@ export interface components {
                 criterion?: string;
                 met?: boolean;
                 reason?: string;
+            }[];
+            /** @description QA runs only. Manual test cases for the testing round. */
+            testCases?: {
+                title: string;
+                steps?: string | null;
+                expectedResult?: string | null;
             }[];
         };
         WorkerStep: {
@@ -1962,6 +2519,7 @@ export interface components {
             startedAt: string | null;
             /** @description The task's open pull request */
             pullRequestUrl?: string | null;
+            mode?: components["schemas"]["RunMode"];
         };
         AgentRunSummary: {
             /** Format: uuid */
@@ -2025,6 +2583,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             finishedAt?: string | null;
+            mode?: components["schemas"]["RunMode"];
         };
         /** @description Links an agent reads when it runs. Stories must be approved and, like notes, belong to the task's project. */
         ContractInputs: {
@@ -2187,7 +2746,7 @@ export interface components {
             /** Format: uuid */
             runId: string;
             /** @enum {string} */
-            runType: "ANALYSIS" | "STORIES" | "ARCHITECTURE" | "AGENT" | "CONTRACT_DRAFT";
+            runType: "ANALYSIS" | "STORIES" | "ARCHITECTURE" | "AGENT" | "CONTRACT_DRAFT" | "RELEASE_NOTES";
             /** Format: uuid */
             projectId: string;
             /** Format: uuid */
@@ -2210,10 +2769,10 @@ export interface components {
         /** @enum {string} */
         ProjectStatus: "ACTIVE" | "ARCHIVED";
         /**
-         * @description APPROVED means approved in Project Brain and waiting for its pull request to be merged. Only approval and the merge watcher set it.
+         * @description IN_TESTING means a testing round is open; only submission, testing sign-off, withdrawal and the merge watcher set it. APPROVED means approved in Project Brain and waiting for its pull request to be merged. Only approval and the merge watcher set it.
          * @enum {string}
          */
-        TaskStatus: "BACKLOG" | "TODO" | "IN_PROGRESS" | "IN_REVIEW" | "APPROVED" | "DONE";
+        TaskStatus: "BACKLOG" | "TODO" | "IN_PROGRESS" | "IN_TESTING" | "IN_REVIEW" | "APPROVED" | "DONE";
         /** @enum {string} */
         TaskPriority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
         Me: {
@@ -2361,6 +2920,8 @@ export interface components {
             updatedAt: string;
             /** Format: int64 */
             version: number;
+            /** @description Code tasks need testing before review by default */
+            testingRequiredForCode?: boolean;
         };
         ProjectCreate: {
             name: string;
@@ -2370,6 +2931,7 @@ export interface components {
             name?: string;
             description?: string | null;
             status?: components["schemas"]["ProjectStatus"];
+            testingRequiredForCode?: boolean;
             /** Format: int64 */
             version: number;
         };
@@ -2401,6 +2963,30 @@ export interface components {
             updatedAt: string;
             /** Format: int64 */
             version: number;
+            type?: components["schemas"]["TaskType"];
+            testingMode?: components["schemas"]["TestingMode"];
+            severity?: components["schemas"]["DefectSeverity"] | null;
+            stepsToReproduce?: string | null;
+            expectedResult?: string | null;
+            actualResult?: string | null;
+            /** Format: uuid */
+            defectOfTaskId?: string | null;
+            /** Format: uuid */
+            foundInReleaseId?: string | null;
+        };
+        /** @enum {string} */
+        TaskType: "TASK" | "DEFECT";
+        /** @enum {string} */
+        DefectSeverity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+        /** @enum {string} */
+        TestingMode: "DEFAULT" | "ON" | "OFF";
+        DefectReport: {
+            title?: string | null;
+            description?: string | null;
+            severity: components["schemas"]["DefectSeverity"];
+            stepsToReproduce?: string | null;
+            expectedResult?: string | null;
+            actualResult?: string | null;
         };
         TaskCreate: {
             title: string;
@@ -2418,6 +3004,21 @@ export interface components {
              * @description Must be an active job role. New tasks cannot start in IN_REVIEW or DONE.
              */
             responsibleJobRoleId: string;
+            /** @description TASK when left out */
+            type?: components["schemas"]["TaskType"];
+            /** @description Required for defects, refused for plain tasks */
+            severity?: components["schemas"]["DefectSeverity"];
+            /** @description Defects only */
+            stepsToReproduce?: string | null;
+            /** @description Defects only */
+            expectedResult?: string | null;
+            /** @description Defects only */
+            actualResult?: string | null;
+            /**
+             * Format: uuid
+             * @description Defects only. Must be a Done task in the same project.
+             */
+            defectOfTaskId?: string | null;
         };
         TaskPatch: {
             title?: string;
@@ -2433,6 +3034,17 @@ export interface components {
              * @description Cannot be cleared once set, or changed while the task is in review
              */
             responsibleJobRoleId?: string;
+            /** @description Accepted only when unchanged; a task's type cannot be changed */
+            type?: components["schemas"]["TaskType"];
+            severity?: components["schemas"]["DefectSeverity"];
+            /** @description Defects only */
+            stepsToReproduce?: string | null;
+            /** @description Defects only */
+            expectedResult?: string | null;
+            /** @description Defects only */
+            actualResult?: string | null;
+            /** @description Refused while the task is in testing, in review or approved. Defects cannot use OFF. */
+            testingMode?: components["schemas"]["TestingMode"];
             /** Format: int64 */
             version: number;
         };
@@ -2445,7 +3057,7 @@ export interface components {
             headSha?: string | null;
         };
         /** @enum {string} */
-        TaskReviewAction: "SUBMITTED" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "REOPENED" | "STALE";
+        TaskReviewAction: "SUBMITTED" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "REOPENED" | "STALE" | "TESTING_PASSED" | "TESTING_FAILED";
         TaskReview: {
             /** @description Set when an agent run made the submission */
             agentRun?: components["schemas"]["AgentRunSummary"] | null;
@@ -2497,7 +3109,7 @@ export interface components {
              */
             documentId: string | null;
             /** @enum {string} */
-            runType: "ANALYSIS" | "STORIES" | "ARCHITECTURE" | "AGENT" | "CONTRACT_DRAFT";
+            runType: "ANALYSIS" | "STORIES" | "ARCHITECTURE" | "AGENT" | "CONTRACT_DRAFT" | "RELEASE_NOTES";
             /** @enum {string} */
             status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "NEEDS_INPUT" | "LIMIT_REACHED";
             provider: string | null;
@@ -3727,6 +4339,12 @@ export interface operations {
                 status?: components["schemas"]["TaskStatus"];
                 /** @description Filter by assignee */
                 assigneeId?: string;
+                /** @description Filter by task type. With DEFECT, results are open first, then Critical to Low, then newest. */
+                type?: components["schemas"]["TaskType"];
+                /** @description Filter defects by severity */
+                severity?: components["schemas"]["DefectSeverity"];
+                /** @description true for tasks not Done, false for Done tasks */
+                open?: boolean;
                 /** @description Zero-based page number */
                 page?: components["parameters"]["Page"];
                 /** @description Page size. Values above 100 are capped at 100. */
@@ -3785,6 +4403,637 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listReleases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Releases */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseSummary"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseCreate"];
+            };
+        };
+        responses: {
+            /** @description Release created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listReleasableTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tasks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseItem"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Release */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Release deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleasePatch"];
+            };
+        };
+        responses: {
+            /** @description Release updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    setReleaseItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseItems"];
+            };
+        };
+        responses: {
+            /** @description Release updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    draftReleaseNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Draft notes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseNotes"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    improveReleaseNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    draft: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Rewritten notes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseNotes"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            /** @description The notes could not be improved */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    signOffRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseSignOff"];
+            };
+        };
+        responses: {
+            /** @description Release signed off */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    retryReleasePublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Release */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listTaskDefects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Defects */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    reportDefect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefectReport"];
+            };
+        };
+        responses: {
+            /** @description Defect created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listTestRounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rounds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRounds"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addTestCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestCaseCreate"];
+            };
+        };
+        responses: {
+            /** @description The open round */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRound"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    deleteTestCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open round */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRound"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    updateTestCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestCasePatch"];
+            };
+        };
+        responses: {
+            /** @description The open round */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRound"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    setTestCaseResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestCaseResult"];
+            };
+        };
+        responses: {
+            /** @description The open round */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRound"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    startQaRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accepted run */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRun"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    signOffTesting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Task ID */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestSignOff"];
+            };
+        };
+        responses: {
+            /** @description The signed-off round */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRound"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -4088,6 +5337,37 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listMyTestingQueue: {
+        parameters: {
+            query?: {
+                /** @description Zero-based page number */
+                page?: components["parameters"]["Page"];
+                /** @description Page size. Values above 100 are capped at 100. */
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Testing queue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestingQueuePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
         };
     };

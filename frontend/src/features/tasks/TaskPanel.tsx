@@ -5,6 +5,7 @@ import { AgentRunStatus } from '../agentRuns/AgentRunStatus'
 import { ContractSection } from '../agentRuns/ContractSection'
 import { JiraTicketBadge } from '../delivery/JiraTicketBadge'
 import { useCurrentOrg } from '../organizations/useOrganizations'
+import { TestingCard } from '../quality/TestingCard'
 import { TaskReviewSection } from '../reviews/TaskReviewSection'
 import type { ReviewQueueItem } from '../reviews/useReviews'
 import { useJobRoles, type JobRole } from '../team/useProjectTeam'
@@ -44,6 +45,15 @@ interface TaskForm {
   assigneeId: string
   dueDate: string
   responsibleJobRoleId: string
+  testingMode: TestingMode
+}
+
+type TestingMode = NonNullable<Task['testingMode']>
+
+const TESTING_LABELS: Record<TestingMode, string> = {
+  DEFAULT: 'Project default',
+  ON: 'On',
+  OFF: 'Off',
 }
 
 interface PanelErrors {
@@ -62,6 +72,7 @@ function toForm(task?: Task): TaskForm {
     assigneeId: task?.assigneeId ?? '',
     dueDate: task?.dueDate ?? '',
     responsibleJobRoleId: task?.responsibleJobRoleId ?? '',
+    testingMode: task?.testingMode ?? 'DEFAULT',
   }
 }
 
@@ -92,6 +103,8 @@ function toPatch(task: Task, form: TaskForm): TaskPatch | null {
   if (values.responsibleJobRoleId && values.responsibleJobRoleId !== saved.responsibleJobRoleId) {
     patch.responsibleJobRoleId = values.responsibleJobRoleId
   }
+  // Not part of a new task, so it is compared apart from the other values.
+  if (form.testingMode !== (task.testingMode ?? 'DEFAULT')) patch.testingMode = form.testingMode
   return Object.keys(patch).length > 1 ? patch : null
 }
 
@@ -111,7 +124,7 @@ function toPanelErrors(error: unknown): PanelErrors {
 }
 
 function isReviewControlled(status: TaskStatus) {
-  return status === 'IN_REVIEW' || status === 'APPROVED' || status === 'DONE'
+  return status === 'IN_TESTING' || status === 'IN_REVIEW' || status === 'APPROVED' || status === 'DONE'
 }
 
 function assigneeLabel(assigneeId: string | null, members?: Member[]) {
@@ -158,6 +171,7 @@ function TaskDetails({
       <JiraTicketBadge orgId={orgId} taskId={task.id} canEdit={false} />
       <ContractSection orgId={orgId} task={task} canEdit={false} />
       <AgentRunStatus orgId={orgId} task={task} canRun={false} />
+      <TestingCard orgId={orgId} task={task} readOnly />
       {task.responsibleJobRoleId && <TaskReviewSection orgId={orgId} task={task} readOnly />}
       <div className="mt-6 flex justify-end">
         <button type="button" className={cancelButton} onClick={onClose}>
@@ -263,7 +277,14 @@ function TaskEditor({
   const hasSavedRole = Boolean(baseline?.responsibleJobRoleId)
   const locked = hasSavedRole && baseline?.status === 'DONE'
   const statusLocked = hasSavedRole && Boolean(baseline && isReviewControlled(baseline.status))
-  const roleLocked = baseline?.status === 'IN_REVIEW' || baseline?.status === 'APPROVED' || locked
+  const roleLocked =
+    baseline?.status === 'IN_TESTING' || baseline?.status === 'IN_REVIEW' || baseline?.status === 'APPROVED' || locked
+  // A Done task can still change it, so old work can be released.
+  const testingLocked =
+    baseline?.status === 'IN_TESTING' || baseline?.status === 'IN_REVIEW' || baseline?.status === 'APPROVED'
+  const testingModes = (Object.keys(TESTING_LABELS) as TestingMode[]).filter(
+    (mode) => mode !== 'OFF' || baseline?.type !== 'DEFECT',
+  )
   const usesReview = !baseline || Boolean(form.responsibleJobRoleId)
   const statusOptions = TASK_STATUSES.filter(
     (status) => !usesReview || !isReviewControlled(status) || status === baseline?.status,
@@ -457,6 +478,23 @@ function TaskEditor({
 
           </fieldset>
 
+          {baseline && (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="task-testing" className={labelClass}>Testing</label>
+              <select
+                id="task-testing"
+                className={fieldClass}
+                disabled={testingLocked}
+                value={form.testingMode}
+                onChange={(event) => setField('testingMode', event.target.value as TestingMode)}
+              >
+                {testingModes.map((mode) => (
+                  <option key={mode} value={mode}>{TESTING_LABELS[mode]}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {errors.form && (
             <div role="alert" className="rounded-md bg-error-tint p-3 text-sm text-error-text">
               <p>{errors.form}</p>
@@ -489,7 +527,7 @@ function TaskEditor({
               <button type="button" className={cancelButton} onClick={onClose}>
                 Cancel
               </button>
-              {!locked && (
+              {(!locked || dirty) && (
                 <button type="submit" disabled={saving} className={primaryButton}>
                   {task ? 'Save changes' : 'Create task'}
                 </button>
@@ -512,6 +550,16 @@ function TaskEditor({
               }}
             />
           </>
+        )}
+        {baseline && (
+          <TestingCard
+            orgId={orgId}
+            task={baseline}
+            readOnly={!can('EDIT_TASKS')}
+            onTaskChanged={() => {
+              if (!dirty) void reload()
+            }}
+          />
         )}
         {baseline?.responsibleJobRoleId && (
           <TaskReviewSection

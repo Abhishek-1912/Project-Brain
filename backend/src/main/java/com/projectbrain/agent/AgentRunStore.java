@@ -28,7 +28,7 @@ class AgentRunStore implements AgentRunGuard {
 	private static final String SELECT = """
 			SELECT r.id, r.task_id, d.id AS agent_id, d.name AS agent_name, v.version AS agent_version,
 			       r.contract_version, r.status, r.error_code, r.reason, r.provider, r.model, r.input_tokens,
-			       r.output_tokens, r.cost_usd, r.steps_used, r.created_at, r.finished_at
+			       r.output_tokens, r.cost_usd, r.steps_used, r.created_at, r.finished_at, r.run_mode
 			FROM brain.ai_runs r
 			JOIN brain.agent_definition_versions v ON v.organization_id = r.organization_id AND v.id = r.agent_version_id
 			JOIN brain.agent_definitions d ON d.organization_id = v.organization_id AND d.id = v.agent_id
@@ -435,7 +435,7 @@ class AgentRunStore implements AgentRunGuard {
 				row.getString("reason"), row.getString("provider"), row.getString("model"),
 				row.getInt("input_tokens"), row.getInt("output_tokens"), row.getBigDecimal("cost_usd"),
 				row.getInt("steps_used"), steps, submission, row.getObject("created_at", OffsetDateTime.class),
-				row.getObject("finished_at", OffsetDateTime.class));
+				row.getObject("finished_at", OffsetDateTime.class), row.getString("run_mode"));
 	}
 
 	/** Fits text from the AI service to its column. A null character cannot be stored. */
@@ -470,7 +470,7 @@ class AgentRunStore implements AgentRunGuard {
 	record RunView(UUID id, UUID taskId, UUID agentId, String agentName, int agentVersion, int contractVersion,
 			String status, String errorCode, String reason, String provider, String model, int inputTokens,
 			int outputTokens, BigDecimal costUsd, int stepsUsed, List<Step> steps, SubmissionView submission,
-			OffsetDateTime createdAt, OffsetDateTime finishedAt) {
+			OffsetDateTime createdAt, OffsetDateTime finishedAt, String mode) {
 	}
 
 }

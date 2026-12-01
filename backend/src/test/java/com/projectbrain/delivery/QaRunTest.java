@@ -2,6 +2,7 @@ package com.projectbrain.delivery;
 
 import static com.projectbrain.support.GitHubTestSupport.GITHUB;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -121,6 +122,10 @@ class QaRunTest extends TeamApiTestBase {
 		assertThat(text("SELECT qa_run_id::text FROM brain.test_rounds WHERE id = ?", f.round)).isEqualTo(run.toString());
 		assertThat(runner.started).hasSize(1);
 		assertThat(GITHUB.requests("POST", "/graphql")).isEmpty();
+		mvc.perform(get(ORGS + "/" + f.org + "/agent-runs/" + run).with(as(f.owner)))
+			.andExpect(jsonPath("$.mode").value("QA"));
+		mvc.perform(get(ORGS + "/" + f.org + "/agent-activity").with(as(f.owner)))
+			.andExpect(jsonPath("$..[?(@.runId == '" + run + "')].mode").value("QA"));
 
 		String claim = claim(run);
 		assertThat((String) JsonPath.read(claim, "$.mode")).isEqualTo("QA");

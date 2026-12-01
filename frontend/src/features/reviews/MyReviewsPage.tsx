@@ -3,8 +3,9 @@ import { EmptyState } from '../../components/EmptyState'
 import { InlineAlert } from '../../components/InlineAlert'
 import { LoadingState } from '../../components/LoadingState'
 import { useCurrentOrg } from '../organizations/useOrganizations'
+import { useTestingQueue } from '../quality/useTesting'
 import { TaskPanel } from '../tasks/TaskPanel'
-import { useMembers } from '../tasks/useTasks'
+import { useMembers, type Task } from '../tasks/useTasks'
 import { reviewReason, useMyReviews, type ReviewQueueItem } from './useReviews'
 
 const quietButton =
@@ -18,7 +19,8 @@ export function MyReviewsPage() {
 
 function OrganizationReviews({ orgId }: { orgId: string }) {
   const [page, setPage] = useState(0)
-  const [openItem, setOpenItem] = useState<ReviewQueueItem | null>(null)
+  const [openItem, setOpenItem] = useState<{ task: Task; queueItem?: ReviewQueueItem } | null>(null)
+  const testing = useTestingQueue(orgId)
   const reviews = useMyReviews(orgId, page)
   const members = useMembers(orgId)
   const data = reviews.data
@@ -69,7 +71,7 @@ function OrganizationReviews({ orgId }: { orgId: string }) {
                       <button
                         type="button"
                         className="text-left font-medium break-words text-text-primary hover:underline"
-                        onClick={() => setOpenItem(item)}
+                        onClick={() => setOpenItem({ task: item.task, queueItem: item })}
                       >
                         {item.task.title}
                       </button>
@@ -136,13 +138,42 @@ function OrganizationReviews({ orgId }: { orgId: string }) {
       <h2 className="text-lg font-semibold text-text-primary">Waiting for my review</h2>
       <p className="mt-1 mb-4 text-sm">Tasks you can approve or reject, oldest first.</p>
       {content}
+      {testing.isError && <p className="mt-6 text-sm text-text-meta">Testing sign-offs didn’t load.</p>}
+      {testing.data && testing.data.items.length > 0 && (
+        <section aria-label="Testing" className="mt-8">
+          <h2 className="text-lg font-semibold text-text-primary">Testing</h2>
+          <p className="mt-1 mb-4 text-sm">Work waiting for your testing sign-off, oldest first.</p>
+          <ul className="rounded-lg border border-border bg-surface text-sm">
+            {testing.data.items.map((item) => (
+              <li key={item.task.id} className="border-b border-hairline px-4 py-3 last:border-b-0">
+                <button
+                  type="button"
+                  className="text-left font-medium break-words text-text-primary hover:underline"
+                  onClick={() => setOpenItem({ task: item.task })}
+                >
+                  {item.task.title}
+                </button>
+                <p className="mt-1 text-xs break-words text-text-meta">
+                  {item.projectName}, <span>Round {item.roundNumber}</span>, submitted by{' '}
+                  {item.submittedByName ?? 'Former member'} on {dateFormat.format(new Date(item.submittedAt))}
+                </p>
+              </li>
+            ))}
+          </ul>
+          {testing.data.totalItems > testing.data.items.length && (
+            <p className="mt-2 text-sm text-text-meta">
+              {testing.data.totalItems - testing.data.items.length} more are waiting.
+            </p>
+          )}
+        </section>
+      )}
       {openItem && (
         <TaskPanel
           key={openItem.task.id}
           orgId={orgId}
           projectId={openItem.task.projectId}
           task={openItem.task}
-          queueItem={openItem}
+          queueItem={openItem.queueItem}
           members={members.data}
           readOnly={false}
           onClose={() => setOpenItem(null)}

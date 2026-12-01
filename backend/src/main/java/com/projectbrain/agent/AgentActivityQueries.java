@@ -47,7 +47,7 @@ class AgentActivityQueries {
 			List<ActivityRow> runs = jdbc.sql("""
 					SELECT r.id, d.id AS agent_id, d.name AS agent_name, r.task_id, r.project_id, p.name AS project_name,
 					       r.status, s.step, s.kind, s.tool_name, s.summary, v.max_steps, r.cost_usd, r.input_tokens,
-					       r.output_tokens, r.created_at, r.started_at, pr.url AS pull_request_url
+					       r.output_tokens, r.created_at, r.started_at, pr.url AS pull_request_url, r.run_mode
 					FROM brain.ai_runs r
 					JOIN brain.agent_definition_versions v
 					    ON v.organization_id = r.organization_id AND v.id = r.agent_version_id
@@ -81,7 +81,7 @@ class AgentActivityQueries {
 											row.getString("summary")),
 							row.getInt("max_steps"), row.getBigDecimal("cost_usd"), row.getInt("input_tokens"),
 							row.getInt("output_tokens"), row.getObject("created_at", OffsetDateTime.class),
-							row.getObject("started_at", OffsetDateTime.class), row.getString("pull_request_url"));
+							row.getObject("started_at", OffsetDateTime.class), row.getString("pull_request_url"), row.getString("run_mode"));
 				})
 				.list();
 			Map<UUID, TaskHeading> headings = tasks.headings(orgId, runs.stream().map(ActivityRow::taskId).toList());
@@ -102,11 +102,11 @@ class AgentActivityQueries {
 	record ActivityRow(UUID runId, UUID agentId, String agentName, UUID taskId, String taskTitle, UUID projectId,
 			String projectName, String status, CurrentStep currentStep, int maxSteps, BigDecimal costUsd,
 			int inputTokens, int outputTokens, OffsetDateTime createdAt, OffsetDateTime startedAt,
-			String pullRequestUrl) {
+			String pullRequestUrl, String mode) {
 
 		ActivityRow titled(String title) {
 			return new ActivityRow(runId, agentId, agentName, taskId, title, projectId, projectName, status,
-					currentStep, maxSteps, costUsd, inputTokens, outputTokens, createdAt, startedAt, pullRequestUrl);
+					currentStep, maxSteps, costUsd, inputTokens, outputTokens, createdAt, startedAt, pullRequestUrl, mode);
 		}
 
 	}

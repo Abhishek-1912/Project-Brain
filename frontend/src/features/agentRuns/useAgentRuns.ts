@@ -134,7 +134,7 @@ export function useWhenRunEnds(run: AgentRun | undefined, ended: () => void) {
   useEffect(() => {
     if (wasActive.current && !active) {
       callback.current()
-      for (const key of ['tasks', 'task-reviews', 'reviews']) {
+      for (const key of ['tasks', 'task-reviews', 'reviews', 'test-rounds', 'testing-queue']) {
         void queryClient.invalidateQueries({ queryKey: [key] })
       }
     }
