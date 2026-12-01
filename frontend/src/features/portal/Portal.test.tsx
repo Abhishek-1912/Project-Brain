@@ -163,6 +163,33 @@ describe('client portal', () => {
     await waitFor(() => expect(loads).toBeGreaterThan(1))
   })
 
+  it('starts a fresh decision when a new scope version replaces the open one', async () => {
+    const user = userEvent.setup()
+    let loads = 0
+    serve({
+      'GET /portal/clients': () => json(200, [acme]),
+      [`GET /portal/clients/${ACME}/projects/${PROJECT}`]: () => {
+        loads += 1
+        if (loads === 1) return json(200, projectDetail())
+        const next = projectDetail().scopeVersions[0]
+        return json(200, projectDetail({ scopeVersions: [{ ...next, id: crypto.randomUUID(), number: 3, summary: 'Phase two' }] }))
+      },
+      [`POST /portal/clients/${ACME}/scope-versions/${SCOPE}/decision`]: () =>
+        json(409, { title: 'Conflict', status: 409, detail: 'This scope changed. Reload to see the latest version.' }),
+    })
+    renderAt(`/portal/clients/${ACME}/projects/${PROJECT}`)
+
+    const scope = await screen.findByRole('region', { name: 'Scope waiting for you' })
+    await user.click(within(scope).getByRole('button', { name: 'Ask for changes' }))
+    await user.type(within(scope).getByLabelText('What needs to change?'), 'Comment about the old version')
+    await user.click(within(scope).getByRole('button', { name: 'Send' }))
+
+    expect(await screen.findByText('Phase two')).toBeInTheDocument()
+    const fresh = screen.getByRole('region', { name: 'Scope waiting for you' })
+    expect(within(fresh).queryByLabelText('What needs to change?')).not.toBeInTheDocument()
+    expect(within(fresh).getByRole('button', { name: 'Approve scope' })).toBeInTheDocument()
+  })
+
   it('needs a comment to report a problem with a release', async () => {
     const user = userEvent.setup()
     serve({

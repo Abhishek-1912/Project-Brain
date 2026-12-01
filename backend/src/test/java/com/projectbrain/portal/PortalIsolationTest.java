@@ -86,6 +86,11 @@ class PortalIsolationTest extends CrmApiTestBase {
 		execute("UPDATE brain.clients SET status = 'ACTIVE' WHERE id = ?", acme);
 		assertThat(portalTx.inClient(acme, () -> true)).isTrue();
 
+		addMember(o.id(), asha, "MEMBER");
+		assertThatThrownBy(() -> portalTx.inClient(acme, () -> true)).isInstanceOf(NotFoundException.class);
+		execute("DELETE FROM brain.organization_members WHERE user_id = ?", asha);
+		assertThat(portalTx.inClient(acme, () -> true)).isTrue();
+
 		execute("DELETE FROM brain.client_users WHERE user_id = ?", asha);
 		assertThatThrownBy(() -> portalTx.inClient(acme, () -> true)).isInstanceOf(NotFoundException.class);
 	}

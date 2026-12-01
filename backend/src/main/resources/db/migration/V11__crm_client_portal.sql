@@ -326,6 +326,9 @@ CREATE POLICY client_portal_invites_accept_select ON brain.client_portal_invites
     USING (token_hash = brain.current_portal_invite_hash());
 CREATE POLICY client_portal_invites_accept_update ON brain.client_portal_invites FOR UPDATE TO brain_migrator
     USING (token_hash = brain.current_portal_invite_hash());
+-- Lets the portal functions refuse a person who is a member of the client's own organization.
+CREATE POLICY organization_members_portal_owner_select ON brain.organization_members FOR SELECT TO brain_migrator
+    USING (user_id = brain.current_user_id());
 CREATE POLICY profiles_portal_owner_select ON brain.profiles FOR SELECT TO brain_migrator
     USING (id = brain.current_user_id());
 CREATE POLICY scope_versions_portal_owner_select ON brain.scope_versions FOR SELECT TO brain_migrator
@@ -343,13 +346,16 @@ CREATE POLICY release_acceptances_portal_owner_update ON brain.release_acceptanc
 CREATE POLICY audit_events_portal_owner_insert ON brain.audit_events FOR INSERT TO brain_migrator
     WITH CHECK (actor_id = brain.current_user_id() AND metadata ->> 'source' = 'PORTAL');
 
--- True when the signed-in user is a client user of this active client.
+-- True when the signed-in user is a client user of this active client and not a member of its organization, so a
+-- team member can never record a client's decision.
 CREATE FUNCTION brain.is_portal_user_of(p_client uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
     SELECT EXISTS (
         SELECT 1 FROM brain.client_users cu
         JOIN brain.clients c ON c.organization_id = cu.organization_id AND c.id = cu.client_id
         WHERE cu.client_id = p_client AND cu.user_id = brain.current_user_id() AND c.status = 'ACTIVE'
+          AND NOT EXISTS (SELECT 1 FROM brain.organization_members m
+                          WHERE m.organization_id = cu.organization_id AND m.user_id = brain.current_user_id())
     )
 $$;
 
@@ -379,7 +385,8 @@ CREATE FUNCTION brain.my_portal_clients()
     ORDER BY c.name
 $$;
 
--- Accepts a pending, unexpired portal invite for the signed-in user's own email. Returns the client id, else null.
+-- Accepts a pending, unexpired portal invite for the signed-in user's own email, unless they are a member of the
+-- client's organization. Returns the client id, else null.
 CREATE FUNCTION brain.accept_portal_invite(p_hash text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -392,7 +399,9 @@ BEGIN
     FOR UPDATE;
     SELECT p.email INTO my_email FROM brain.profiles p WHERE p.id = brain.current_user_id();
     IF invite.id IS NULL OR my_email IS NULL OR lower(btrim(my_email)) <> lower(btrim(invite.email))
-            OR NOT EXISTS (SELECT 1 FROM brain.contacts c WHERE c.id = invite.contact_id) THEN
+            OR NOT EXISTS (SELECT 1 FROM brain.contacts c WHERE c.id = invite.contact_id)
+            OR EXISTS (SELECT 1 FROM brain.organization_members m
+                       WHERE m.organization_id = invite.organization_id AND m.user_id = brain.current_user_id()) THEN
         PERFORM set_config('app.current_portal_invite_hash', '', true);
         RETURN NULL;
     END IF;

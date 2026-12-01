@@ -126,6 +126,15 @@ class PortalInviteApiTest extends CrmApiTestBase {
 	}
 
 	@Test
+	void aTeamMemberCannotBecomeAClientUserOfTheirOwnOrganization() throws Exception {
+		Org o = org();
+		UUID client = seedClient(o, "Acme");
+		UUID contact = seedContact(o, client, "Not really a client", emailOf(o.admin()));
+		notFound(o.admin(), invite(o, o.owner(), contact));
+		assertThat(countRows("SELECT count(*) FROM brain.client_users WHERE user_id = ?", o.admin())).isZero();
+	}
+
+	@Test
 	void anArchivedClientIsNotListed() throws Exception {
 		Org o = org();
 		UUID client = seedClient(o, "Acme");

@@ -29,7 +29,7 @@ export function PortalProjectPage() {
       <Link to={`/portal/clients/${clientId}`}>Back to projects</Link>
       <h1 className="mt-3 text-2xl font-semibold text-text-primary">{project.data.project.name}</h1>
       <Progress project={project.data.project} />
-      {open && <ScopeDecision clientId={clientId} projectId={projectId} scope={open} />}
+      {open && <ScopeDecision key={open.id} clientId={clientId} projectId={projectId} scope={open} />}
       {pending.length > 0 && (
         <section aria-label="Releases waiting for you" className="mt-8">
           <h2 className="text-lg font-semibold text-text-primary">Releases waiting for you</h2>
