@@ -39,6 +39,8 @@ import { ClientDetailPage } from './features/crm/ClientDetail'
 import { ClientsPage } from './features/crm/ClientsPage'
 import { LeadDetailPage } from './features/crm/LeadDetail'
 import { LeadsPage } from './features/crm/LeadsPage'
+import { CommercialPage } from './features/commercial/CommercialPage'
+import { ProposalPrint, QuotationPrint } from './features/commercial/CommercialPrint'
 import { ProjectClientPage } from './features/portalTeam/ProjectClientPage'
 import { PortalClientPage } from './features/portal/PortalClientPage'
 import { PortalInviteAccept } from './features/portal/PortalInviteAccept'
@@ -154,6 +156,9 @@ export function AppRoutes() {
           <Route path="crm/leads/:leadId" element={<LeadDetailPage />} />
           <Route path="crm/clients" element={<ClientsPage />} />
           <Route path="crm/clients/:clientId" element={<ClientDetailPage />} />
+          <Route path="crm/opportunities/:opportunityId/commercial" element={<CommercialPage />} />
+          <Route path="print/quotations/:id" element={<QuotationPrint />} />
+          <Route path="print/proposals/:id" element={<ProposalPrint />} />
           <Route path="reviews" element={<MyReviewsPage />} />
           <Route path="team" element={<TeamPage />} />
           <Route path="audit" element={<AuditLogPage />} />

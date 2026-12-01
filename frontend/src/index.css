@@ -73,3 +73,17 @@
     outline-offset: 2px;
   }
 }
+
+/* Printable quotations, proposals and invoices: hide the app's navigation and buttons. */
+@media print {
+  nav[aria-label='Main'],
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+  }
+}
