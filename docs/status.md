@@ -1,6 +1,6 @@
 # Project Status
 
-Branch: main
+Branch: phase-8-qa-delivery
 Phase 1: Complete
 Phase 1.5: Complete and merged into `main` through PR #2
 Phase 2: Working model complete for dummy data only, and merged into `main` through PR #4
@@ -9,8 +9,9 @@ Phase 4: Working model complete for dummy data only, and merged into `main` thro
 Phase 5: Working model complete for dummy data only, and merged into `main` through PR #10. The browser and Claude Code checks have not been done yet.
 Phase 6: Working model complete for dummy data only, and merged into `main` through PR #12. The browser test was started, then paused by the developer, to be run fresh for the whole app after all phases are built. No browser step is recorded as passed.
 Phase 7: Working model complete for dummy data only, and merged into `main` through PR #13. A fresh review of the whole branch found one Critical and five Important issues, all fixed with tests; seven minor findings are deferred. Applying `V9` to Supabase, the one real end-to-end coding run and the browser check have not been done.
-Finished: Phase 1 Tasks 0 through 14, Phase 1.5 Tasks 1 through 12, Phase 2 Tasks 1 through 10, Phase 3 Tasks 1 through 8, Phase 4 Tasks 1 through 9, Phase 5 Tasks 1 through 7, Phase 6 Tasks 1 through 14, Phase 7 Tasks 1 through 15
-Current task: Plan Phase 8 (QA and delivery). The one real end-to-end Phase 7 coding run (GitHub App, test repo, local worker) and the full-app browser test are deferred by the developer.
+Phase 8: Working model built for dummy data only on branch `phase-8-qa-delivery`, not merged and not pushed. The whole-branch review, applying `V10`, a QA agent run with a real model, a release published to real GitHub and the browser check have not been done.
+Finished: Phase 1 Tasks 0 through 14, Phase 1.5 Tasks 1 through 12, Phase 2 Tasks 1 through 10, Phase 3 Tasks 1 through 8, Phase 4 Tasks 1 through 9, Phase 5 Tasks 1 through 7, Phase 6 Tasks 1 through 14, Phase 7 Tasks 1 through 15, Phase 8 Tasks 1 through 13
+Current task: Phase 8 is built; a review of the whole branch is next. The one real end-to-end Phase 7 coding run (GitHub App, test repo, local worker) and the full-app browser test are deferred by the developer.
 Blockers: none
 Phase 1 acceptance: On 2026-11-23, 135 backend tests, 83 frontend tests and the production build passed. The developer confirmed the browser flow against Supabase and the running backend.
 Phase 1.5 acceptance: On 2026-11-23, 236 backend tests, 134 frontend tests, the production build and lint passed. A fresh review found no Critical issues, and its Important findings were fixed. The developer confirmed the two-user browser flow against Supabase and the running backend.
@@ -21,17 +22,28 @@ Phase 5 acceptance: On 2026-11-26, 107 AI service tests, 498 backend tests, 197 
 Phase 6 acceptance: On 2026-11-29, 202 AI service tests, 604 backend tests, 241 frontend tests, the production build and lint passed. The tests use fake model replies. One-off checks showed the real Python agent client works against the real `/mcp`, and the real backend client against the real AI service without provider keys. No agent has run with a real model. The browser check, Part 7 of `docs/testing/browser-acceptance.md`, has not been done yet.
 Phase 6 review: On 2026-11-30 a fresh review of the whole branch found no Critical issues and one Important issue (an agent whose model had been removed from the list could run with no cost limit), fixed with a test. Eight minor findings are deferred. Download as ZIP for draft files was added afterwards. On the same day, before the merge, 202 AI service tests, 605 backend tests, 272 frontend tests, the production build and lint passed.
 Phase 7 acceptance: On 2026-11-30, after the review fixes, 209 AI service tests, 51 worker tests, 723 backend tests, 292 frontend tests, the production build and lint passed. Tests use a fake GitHub, a fake Jira and fake model replies. The real Docker runner was checked once with the worker limits, and the worker image builds and runs read-only as a non-root user (1.46 GB on disk, about 57 MB of memory at idle). No coding agent has run against a real GitHub repository or a real model yet. The browser check, Part 8 of `docs/testing/browser-acceptance.md`, has not been done.
+Phase 8 acceptance: On 2026-12-01, 219 AI service tests, 74 worker tests, 847 backend tests, 324 frontend tests, the production build and lint passed. Tests use a fake GitHub, a fake Jira and fake model replies. The AI service tests ran on the main checkout's Python environment with packages borrowed from the worker's. The browser check, Part 9 of `docs/testing/browser-acceptance.md`, has not been done.
 AI provider: `AI_PROVIDER` chooses `groq` or `gemini` (default). Local development currently uses Groq's free tier.
-Database: Migrations through `V7` and pgvector 0.8.2 are applied to Supabase. `V8` (Phase 6) was applied when the Phase 6 backend started against Supabase on 2026-11-30; this is taken from the backend starting successfully, not read from `brain.flyway_schema_history`. Do not edit `V8`. `V9` (Phase 7) is not applied yet; it is applied when the Phase 7 backend first starts against Supabase.
+Database: Migrations through `V7` and pgvector 0.8.2 are applied to Supabase. `V8` (Phase 6) was applied when the Phase 6 backend started against Supabase on 2026-11-30; this is taken from the backend starting successfully, not read from `brain.flyway_schema_history`. Do not edit `V8`. `V9` (Phase 7) and `V10` (Phase 8) are not applied yet; they are applied when the Phase 8 backend first starts against Supabase.
 MCP: The backend serves MCP at `/mcp` for personal access tokens created on the Access tokens page, and for short-lived read-only agent run tokens.
 Agents: A person runs a role-based agent on a task with a contract. LangGraph runs in the AI service and reads only through `/mcp`. Submissions go through the normal review. A Code change task runs in an isolated worker (local Docker or GitHub Actions) that commits to a branch of the project's linked GitHub repository and opens a pull request; a person approves it at a commit in Project Brain and merges it on GitHub, and the task becomes Done at merge.
+Testing and releases: Work that needs testing goes to In testing, where the QA agent and a person with the QA job role test it before review. Bugs found after Done are Defect tasks. The Owner signs off releases of Done work, tagged on GitHub when a repository is linked.
 GitHub: One Project Brain GitHub App, installed per repository, with short-lived tokens per repository. Set up with `docs/setup/github-app.md`; workers with `docs/setup/local-worker.md`.
 Jira: The Owner connects Jira Cloud with an encrypted API token; tickets import as Backlog tasks and hear about the pull request and Done. Set up with `docs/setup/jira.md`.
 Embeddings: The AI service uses local `BAAI/bge-small-en-v1.5` through `fastembed`. Start it with `FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed`, or it downloads the model again into a temporary folder.
-Decisions: `docs/decisions/0001-auth-and-tenant-isolation.md`, `docs/decisions/0002-team-and-approval-model.md`, `docs/decisions/0003-ai-service-boundary.md`, `docs/decisions/0004-knowledge-engine.md`, `docs/decisions/0005-universal-mcp.md`, `docs/decisions/0006-agent-orchestration.md` and `docs/decisions/0007-github-workers-jira.md`.
+Decisions: `docs/decisions/0001-auth-and-tenant-isolation.md`, `docs/decisions/0002-team-and-approval-model.md`, `docs/decisions/0003-ai-service-boundary.md`, `docs/decisions/0004-knowledge-engine.md`, `docs/decisions/0005-universal-mcp.md`, `docs/decisions/0006-agent-orchestration.md`, `docs/decisions/0007-github-workers-jira.md` and `docs/decisions/0008-qa-delivery.md`.
 
 ## Known gaps
 
+- Phase 8 is not checked in a browser. Its steps are Part 9 of `docs/testing/browser-acceptance.md`.
+- No QA agent has run against a real repository or a real model, and no release has been published to real GitHub.
+- A GitHub failure while posting testing feedback on the pull request is only logged; the tester is not told.
+- Code tasks finished before Phase 8 have no testing record and block a release sign-off until their testing is set to Off.
+- A task that never had a testing round can be approved even if testing was switched on while it was in review.
+- The QA agent's test-file rule is by path. A product change it pushes cannot be undone by Project Brain; the round fails instead.
+- Two release names that clean to the same git tag cannot both be published on different commits.
+- A task in a signed-off release can never be deleted.
+- The My reviews testing list shows the oldest 100 sign-offs.
 - Refreshing an expired token has automated tests only.
 - The project screen has no restore action, although the API can set an archived project back to `ACTIVE`.
 - Task updates are not audited as general edits. Task creation is audited from Phase 5. Review actions and organization, project, team, invite and task deletion changes are audited.

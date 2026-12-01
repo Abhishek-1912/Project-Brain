@@ -1,15 +1,15 @@
 # Browser Acceptance Test
 
-Use this checklist to test the whole app from the beginning, Phase 1 to Phase 7, in a real browser and in Claude Code. Run it top to bottom on a clean start. It uses made-up data only.
+Use this checklist to test the whole app from the beginning, Phase 1 to Phase 8, in a real browser and in Claude Code. Run it top to bottom on a clean start. It uses made-up data only.
 
 ## Before you start
 
-Until Phase 7 is merged, run everything from the branch folder, `.superpowers/worktrees/phase-7`.
+Until Phase 8 is merged, run everything from the branch folder, `.superpowers/worktrees/phase-8`.
 
 - The branch folder has no settings file. Copy your root `.env` into it. Git ignores it there too. Never commit it or paste its values anywhere.
 
 ```bash
-cp .env .superpowers/worktrees/phase-7/.env
+cp .env .superpowers/worktrees/phase-8/.env
 ```
 
 - The `.env` has the AI settings.
@@ -17,7 +17,7 @@ cp .env .superpowers/worktrees/phase-7/.env
   - Gemini: `AI_PROVIDER=gemini` (or unset) and `GEMINI_API_KEY`.
   - Both need `AI_SERVICE_TOKEN`.
 - Supabase has pgvector enabled (`backend/db/bootstrap/enable_vector.sql`).
-- Starting the backend from this folder applies the Phase 7 database change (`V9`) to Supabase. It cannot be edited afterwards, so start it only when the branch's review is finished.
+- Starting the backend from this folder applies the Phase 7 and Phase 8 database changes (`V9`, `V10`) to Supabase. They cannot be edited afterwards, so start it only when the branch's review is finished.
 - For Part 8: the GitHub App is set up (`docs/setup/github-app.md`), a made-up private test repository with one commit exists, local workers are ready (`docs/setup/local-worker.md`), and `JIRA_TOKEN_KEY` is set with a Jira test site and account (`docs/setup/jira.md`). Use a throwaway Jira project with two made-up tickets.
 - Three services are running, each from the branch folder:
   - Backend on port 8080, started with the `local` profile (in `backend`: `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`).
@@ -168,6 +168,8 @@ Sign in as the **Owner**. Use Groq's free tier and dummy data. The project needs
 
 Use the made-up test repository and Jira project only. A free model is slow and may stop on its limits; if a run ends with **Limit reached**, note it and run it again.
 
+Before step 84, as the Owner, edit the project and untick **Code tasks need testing**, so these steps go straight to review. Part 9 switches it back on.
+
 | Step | Do this | Expect |
 |---|---|---|
 | 84 | As the Owner, open the project, then **Code and Jira**. | The GitHub section shows **Install the Project Brain GitHub app** and a form. The Jira section says Jira is not connected. |
@@ -188,11 +190,40 @@ Use the made-up test repository and Jira project only. A free model is slow and 
 | 99 | Give one imported task the Backend role and a Code change contract, run it, approve it and merge it on GitHub. | The ticket in Jira gets a "Pull request #…" link, then moves to Done. If the Jira workflow has no Done step, a comment is added and the task shows a warning with **Retry Jira**. |
 | 99a | As the Owner, open **Usage**. | The coding runs show tokens, cost and **Worker time**. |
 
-## Part 9: Records
+## Part 9: Testing, defects and releases (Phase 8)
+
+Use the same made-up repository and project. The organization needs an active **QA** job role, held on the project by a second person (here the Member, called the tester), and an active QA agent and Project Manager agent. As the Owner, edit the project and tick **Code tasks need testing**.
 
 | Step | Do this | Expect |
 |---|---|---|
-| 100 | As the Owner, open the **Audit log**. | Entries for the organization, invites, job roles, projects, tasks and reviews, the upload, AI runs, story decisions, task conversion, architecture edit, rejection and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, the MCP task marked as coming from MCP, agent versions, contracts saved, agent runs started and ended, tasks submitted, budget changes, the repository linked, the pull request opened, the run stopped, the approval and merge (marked as coming from GitHub), the Jira connection, the Jira project linked and the import. No document, story, note, question, answer, prompt, contract, submission, token, ticket or GitHub key appears in them. |
+| 100 | As the Owner, make a Backend task with a **Code change (pull request)** contract and run the Backend agent. | When the run ends, the task is **In testing**, not In review, and the task shows **Testing**, **Round 1**, with the tested commit. |
+| 101 | Open **My reviews** as the tester. | The task is under **Testing** with its round number, and the sidebar count includes it. |
+| 102 | Click **Run QA agent**. Watch the task and **Agent activity**. | The run is marked **QA run**. The task stays In testing and the pull request's draft state does not change. New commits on GitHub change test files only. A refused write shows as a refused step. |
+| 103 | When it ends, read the Testing section. | Automated test counts, the new commit, and test cases to try by hand. **Pass testing** is disabled with the reason shown. |
+| 104 | Add a test case of your own, edit it, move it up and delete one of the agent's cases. | The list updates each time. |
+| 105 | As the tester, mark one case **Fail** with a note and the others **Pass**, add a testing note, and click **Fail testing**. | The task is **In progress**. The pull request has a comment with the failed case and is a draft again. The history says the tester failed testing. |
+| 106 | As the Owner, run the Backend agent again. | The result responds to the failed case. The task is In testing, **Round 2**, with the same cases reset to **Not tested**. Round 1 is listed below as Failed. |
+| 107 | Push a small commit to the branch on GitHub, then at once mark the cases and click **Pass testing**. | Refused: "The pull request changed. Look at the new commits and test again." After at most two minutes the shown commit updates. |
+| 108 | Mark every case and click **Pass testing**. | The task is **In review**. |
+| 109 | Approve as the job role holder, then push another commit before merging. Wait up to two minutes. | The task returns to **In testing** with **Round 3**. |
+| 110 | Pass testing, approve again and merge on GitHub. | The task is **Done**. |
+| 111 | On the Done task click **Report defect**. Try without a severity, then choose **Critical** and fill in the steps. | A severity is required. The new defect opens, links back to the task, and the task lists it. It is in Backlog. |
+| 112 | Open **Defects**. Change **State** and **Severity**. | Open defects show first, worst first. The filters work. The task list marks the defect. |
+| 113 | Import a Jira **Bug** ticket with priority Highest. | It arrives as a **Critical** defect. |
+| 114 | Make a text task (for example a Plan), set its **Testing** to **On**, and submit it. Pass it with hand-written cases. | It goes through In testing without a commit, then to In review and Done. |
+| 115 | As the Owner, open **Releases**, create "v0.1", tick the Done tasks and **Save items**. | Only Done tasks and defects not in another release are offered. |
+| 116 | Click **Draft notes**, then **Improve with AI**, edit the text and **Save notes**. | The draft lists new work, fixed defects and known issues. Replacing text asks first. **Usage** shows a **Release notes** run. |
+| 117 | Open the release as the Admin, then as the Member. | The Admin can edit but has no **Sign off**. The Member can only read and download. |
+| 118 | As the Owner, click **Sign off** while the critical defect is open. | The open defect is named and **Sign off anyway** is needed. Afterwards the release is locked, with its git tag and a **GitHub release** link. The tag and release exist on GitHub. |
+| 119 | Open a released task and try **Reopen**, then **Delete task**. | Both are refused: "This task is in signed-off release v0.1. Report a defect instead." A defect reported from it shows **Found in** v0.1 on the Defects page. |
+| 120 | Click **Download as Markdown**. | A file `release-v0.1.md` holds the notes. |
+| 121 | Optional: unlink or break the repository connection, sign off another release, then restore it and click **Retry GitHub**. | The sign-off stays, the error is shown, and Retry creates the tag and release. |
+
+## Part 10: Records
+
+| Step | Do this | Expect |
+|---|---|---|
+| 122 | As the Owner, open the **Audit log**. | Entries for the organization, invites, job roles, projects, tasks and reviews, the upload, AI runs, story decisions, task conversion, architecture edit, rejection and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, the MCP task marked as coming from MCP, agent versions, contracts saved, agent runs started and ended, tasks submitted, budget changes, the repository linked, the pull request opened, the run stopped, the approval and merge (marked as coming from GitHub), the Jira connection, the Jira project linked and the import, testing started, passed and failed, testing settings changed, defects reported, and releases created, changed, signed off and published to GitHub. No test case, release note, document, story, note, question, answer, prompt, contract, submission, token, ticket or GitHub key appears in them. |
 
 ## If something goes wrong
 
@@ -200,6 +231,8 @@ Use the made-up test repository and Jira project only. A free model is slow and 
 - **Approve button missing:** another person may hold the required job role, or self-approval may be off in the organization settings.
 - **An agent run fails or waits:** read the reason on the task. Groq's free tier may refuse large requests; setting `AGENT_MAX_OUTPUT_TOKENS` lower for the AI service can help.
 - **A coding run fails to start:** read the reason. The worker network may be missing (`docs/setup/local-worker.md`), Docker may not be running, or the repository may need **Re-check**.
+- **Pass testing or the result buttons are missing:** the person needs the **QA** job role on the project, and may not be the one who submitted the work when self-approval is off.
+- **A release sign-off says items have not passed testing:** a task finished before testing existed has no record; set its **Testing** to **Off** and save, then sign off.
 - **A merged pull request does not make the task Done:** wait two minutes; the backend asks GitHub every two minutes.
 - **Rate limit or timeout:** wait a minute, then click **Try again**. Finished architecture steps are reused.
 - **AI service unavailable:** check that the AI service is running on port 8090 and that `AI_SERVICE_TOKEN` matches for both services.
