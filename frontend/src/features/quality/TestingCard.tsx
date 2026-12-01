@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ApiError } from '../../api/client'
 import { isActive, useTaskRuns } from '../agentRuns/useAgentRuns'
 import { usePullRequest } from '../delivery/useDelivery'
@@ -76,6 +76,7 @@ interface TestingCardProps {
 
 export function TestingCard({ orgId, task, readOnly, onTaskChanged }: TestingCardProps) {
   const { can } = useCurrentOrg()
+  const noteId = useId()
   const runs = useTaskRuns(orgId, task.id)
   const working = isActive(runs.data?.[0])
   const query = useTestRounds(orgId, task.id, task.version, working)
@@ -161,9 +162,9 @@ export function TestingCard({ orgId, task, readOnly, onTaskChanged }: TestingCar
 
       {signer && (
         <div className="mt-3 flex flex-col gap-2">
-          <label className="font-medium text-text-primary" htmlFor="testing-note">Testing note</label>
+          <label className="font-medium text-text-primary" htmlFor={noteId}>Testing note</label>
           <textarea
-            id="testing-note"
+            id={noteId}
             maxLength={4000}
             className="min-h-16 w-full resize-y rounded-md border border-border bg-surface-low px-3 py-2 text-text-primary"
             value={note}

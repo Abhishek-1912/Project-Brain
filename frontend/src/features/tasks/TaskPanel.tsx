@@ -1,11 +1,15 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { ApiError } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
 import { AgentRunStatus } from '../agentRuns/AgentRunStatus'
 import { ContractSection } from '../agentRuns/ContractSection'
 import { JiraTicketBadge } from '../delivery/JiraTicketBadge'
 import { useCurrentOrg } from '../organizations/useOrganizations'
+import { DefectFields, type DefectValues } from '../quality/DefectFields'
+import { DefectLinks } from '../quality/DefectLinks'
+import { ReportDefectDialog } from '../quality/ReportDefectDialog'
 import { TestingCard } from '../quality/TestingCard'
+import { SEVERITY_LABELS } from '../quality/useDefects'
 import { TaskReviewSection } from '../reviews/TaskReviewSection'
 import type { ReviewQueueItem } from '../reviews/useReviews'
 import { useJobRoles, type JobRole } from '../team/useProjectTeam'
@@ -37,7 +41,7 @@ const primaryButton =
 const dangerButton =
   'rounded-md bg-error px-4 py-2 text-sm font-medium text-on-primary disabled:opacity-60'
 
-interface TaskForm {
+interface TaskForm extends DefectValues {
   title: string
   description: string
   status: TaskStatus
@@ -59,6 +63,7 @@ const TESTING_LABELS: Record<TestingMode, string> = {
 interface PanelErrors {
   title?: string
   role?: string
+  severity?: string
   form?: string
   stale?: boolean
 }
@@ -73,6 +78,20 @@ function toForm(task?: Task): TaskForm {
     dueDate: task?.dueDate ?? '',
     responsibleJobRoleId: task?.responsibleJobRoleId ?? '',
     testingMode: task?.testingMode ?? 'DEFAULT',
+    severity: task?.severity ?? '',
+    stepsToReproduce: task?.stepsToReproduce ?? '',
+    expectedResult: task?.expectedResult ?? '',
+    actualResult: task?.actualResult ?? '',
+  }
+}
+
+const DEFECT_TEXTS = ['stepsToReproduce', 'expectedResult', 'actualResult'] as const
+
+function defectTexts(form: TaskForm) {
+  return {
+    stepsToReproduce: form.stepsToReproduce.trim() || null,
+    expectedResult: form.expectedResult.trim() || null,
+    actualResult: form.actualResult.trim() || null,
   }
 }
 
@@ -105,6 +124,14 @@ function toPatch(task: Task, form: TaskForm): TaskPatch | null {
   }
   // Not part of a new task, so it is compared apart from the other values.
   if (form.testingMode !== (task.testingMode ?? 'DEFAULT')) patch.testingMode = form.testingMode
+  if (task.type === 'DEFECT') {
+    if (form.severity && form.severity !== task.severity) patch.severity = form.severity
+    const texts = defectTexts(form)
+    const stored = defectTexts(toForm(task))
+    for (const field of DEFECT_TEXTS) {
+      if (texts[field] !== stored[field]) patch[field] = texts[field]
+    }
+  }
   return Object.keys(patch).length > 1 ? patch : null
 }
 
@@ -144,6 +171,7 @@ function TaskDetails({
   members?: Member[]
   onClose(): void
 }) {
+  const [related, setRelated] = useState<Task | null>(null)
   const jobRoles = useJobRoles(orgId)
   const jobRoleName = jobRoles.data?.find((role) => role.id === task.responsibleJobRoleId)?.name
   const rows = [
@@ -152,9 +180,18 @@ function TaskDetails({
     ['Priority', PRIORITY_LABELS[task.priority]],
     ['Assignee', assigneeLabel(task.assigneeId, members)],
     ['Due date', task.dueDate ? formatDueDate(task.dueDate) : 'No due date'],
+    ...(task.type === 'DEFECT'
+      ? [
+          ['Severity', task.severity ? SEVERITY_LABELS[task.severity] : 'None'],
+          ['Steps', task.stepsToReproduce ?? 'Not given'],
+          ['Expected', task.expectedResult ?? 'Not given'],
+          ['Actual', task.actualResult ?? 'Not given'],
+        ]
+      : []),
   ]
 
   return (
+    <>
     <Dialog title="Task details" placement="side" onClose={onClose}>
       <p className="mt-5 text-base font-medium break-words text-text-primary">{task.title}</p>
       {task.description && (
@@ -164,7 +201,7 @@ function TaskDetails({
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-text-meta">{label}</dt>
-            <dd className="text-text-primary">{value}</dd>
+            <dd className="break-words whitespace-pre-wrap text-text-primary">{value}</dd>
           </div>
         ))}
       </dl>
@@ -172,6 +209,7 @@ function TaskDetails({
       <ContractSection orgId={orgId} task={task} canEdit={false} />
       <AgentRunStatus orgId={orgId} task={task} canRun={false} />
       <TestingCard orgId={orgId} task={task} readOnly />
+      <DefectLinks orgId={orgId} task={task} canReport={false} onOpen={setRelated} />
       {task.responsibleJobRoleId && <TaskReviewSection orgId={orgId} task={task} readOnly />}
       <div className="mt-6 flex justify-end">
         <button type="button" className={cancelButton} onClick={onClose}>
@@ -179,6 +217,11 @@ function TaskDetails({
         </button>
       </div>
     </Dialog>
+    {related && (
+      <TaskPanel key={related.id} orgId={orgId} projectId={related.projectId} task={related} members={members}
+        readOnly onClose={() => setRelated(null)} />
+    )}
+    </>
   )
 }
 
@@ -244,6 +287,8 @@ interface TaskPanelProps {
   members?: Member[]
   readOnly: boolean
   queueItem?: ReviewQueueItem
+  /** What a new item is. An existing task keeps its own type. */
+  createType?: 'DEFECT'
   onClose(): void
 }
 
@@ -260,9 +305,12 @@ function TaskEditor({
   task,
   members,
   queueItem,
+  createType,
   onClose,
 }: Omit<TaskPanelProps, 'readOnly'>) {
   const { can } = useCurrentOrg()
+  // Panels can be open over each other, so field ids must differ between them.
+  const ids = useId()
   const createTask = useCreateTask(orgId, projectId)
   const updateTask = useUpdateTask(orgId, projectId)
   const reloadTask = useReloadTask(orgId)
@@ -271,6 +319,8 @@ function TaskEditor({
   const [form, setForm] = useState(() => toForm(task))
   const [errors, setErrors] = useState<PanelErrors>({})
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [reporting, setReporting] = useState(false)
+  const [related, setRelated] = useState<Task | null>(null)
   const saving = createTask.isPending || updateTask.isPending
   const unknownAssignee =
     form.assigneeId && !members?.some((member) => member.userId === form.assigneeId)
@@ -286,6 +336,7 @@ function TaskEditor({
     (mode) => mode !== 'OFF' || baseline?.type !== 'DEFECT',
   )
   const usesReview = !baseline || Boolean(form.responsibleJobRoleId)
+  const isDefect = baseline ? baseline.type === 'DEFECT' : createType === 'DEFECT'
   const statusOptions = TASK_STATUSES.filter(
     (status) => !usesReview || !isReviewControlled(status) || status === baseline?.status,
   )
@@ -302,7 +353,8 @@ function TaskEditor({
     const nextErrors: PanelErrors = {}
     if (!form.title.trim()) nextErrors.title = 'Enter a task title.'
     if (!baseline && !form.responsibleJobRoleId) nextErrors.role = 'Choose a responsible role.'
-    if (nextErrors.title || nextErrors.role) {
+    if (!baseline && isDefect && !form.severity) nextErrors.severity = 'Choose a severity.'
+    if (nextErrors.title || nextErrors.role || nextErrors.severity) {
       setErrors(nextErrors)
       return
     }
@@ -312,7 +364,11 @@ function TaskEditor({
         const patch = toPatch(baseline, form)
         if (patch) await updateTask.mutateAsync({ taskId: baseline.id, body: patch })
       } else {
-        await createTask.mutateAsync(toValues(form))
+        await createTask.mutateAsync(
+          isDefect && form.severity
+            ? { ...toValues(form), type: 'DEFECT', severity: form.severity, ...defectTexts(form) }
+            : toValues(form),
+        )
       }
       onClose()
     } catch (error) {
@@ -357,35 +413,35 @@ function TaskEditor({
 
   return (
     <>
-      <Dialog title={task ? 'Edit task' : 'New task'} placement="side" onClose={onClose}>
+      <Dialog title={task ? 'Edit task' : isDefect ? 'New defect' : 'New task'} placement="side" onClose={onClose}>
         <form className="mt-5 flex flex-col gap-4" noValidate onSubmit={handleSubmit}>
           <fieldset disabled={locked} className="contents">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="task-title" className={labelClass}>Title</label>
+            <label htmlFor={`${ids}-title`} className={labelClass}>Title</label>
             <input
-              id="task-title"
+              id={`${ids}-title`}
               className={fieldClass}
               autoFocus
               maxLength={200}
               value={form.title}
               aria-invalid={errors.title ? true : undefined}
-              aria-describedby={errors.title ? 'task-title-error' : undefined}
+              aria-describedby={errors.title ? `${ids}-title-error` : undefined}
               onChange={(event) => {
                 setField('title', event.target.value)
                 setErrors((current) => ({ ...current, title: undefined }))
               }}
             />
             {errors.title && (
-              <p id="task-title-error" className="text-sm text-error-text">
+              <p id={`${ids}-title-error`} className="text-sm text-error-text">
                 {errors.title}
               </p>
             )}
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="task-description" className={labelClass}>Description</label>
+            <label htmlFor={`${ids}-description`} className={labelClass}>Description</label>
             <textarea
-              id="task-description"
+              id={`${ids}-description`}
               className={`${fieldClass} min-h-28 resize-y`}
               maxLength={10000}
               value={form.description}
@@ -394,14 +450,14 @@ function TaskEditor({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="task-role" className={labelClass}>Responsible role</label>
+            <label htmlFor={`${ids}-role`} className={labelClass}>Responsible role</label>
             <select
-              id="task-role"
+              id={`${ids}-role`}
               className={fieldClass}
               disabled={roleLocked || !jobRoles.data}
               value={form.responsibleJobRoleId}
               aria-invalid={errors.role ? true : undefined}
-              aria-describedby={errors.role ? 'task-role-error' : undefined}
+              aria-describedby={errors.role ? `${ids}-role-error` : undefined}
               onChange={(event) => changeRole(event.target.value)}
             >
               {!hasSavedRole && <option value="">{baseline ? 'No role' : 'Choose a role'}</option>}
@@ -412,7 +468,7 @@ function TaskEditor({
               ))}
             </select>
             {errors.role && (
-              <p id="task-role-error" className="text-sm text-error-text">
+              <p id={`${ids}-role-error`} className="text-sm text-error-text">
                 {errors.role}
               </p>
             )}
@@ -420,9 +476,9 @@ function TaskEditor({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="task-status" className={labelClass}>Status</label>
+              <label htmlFor={`${ids}-status`} className={labelClass}>Status</label>
               <select
-                id="task-status"
+                id={`${ids}-status`}
                 className={fieldClass}
                 disabled={statusLocked}
                 value={form.status}
@@ -434,9 +490,9 @@ function TaskEditor({
               </select>
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="task-priority" className={labelClass}>Priority</label>
+              <label htmlFor={`${ids}-priority`} className={labelClass}>Priority</label>
               <select
-                id="task-priority"
+                id={`${ids}-priority`}
                 className={fieldClass}
                 value={form.priority}
                 onChange={(event) => setField('priority', event.target.value as TaskPriority)}
@@ -447,9 +503,9 @@ function TaskEditor({
               </select>
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="task-assignee" className={labelClass}>Assignee</label>
+              <label htmlFor={`${ids}-assignee`} className={labelClass}>Assignee</label>
               <select
-                id="task-assignee"
+                id={`${ids}-assignee`}
                 className={fieldClass}
                 disabled={!members}
                 value={form.assigneeId}
@@ -465,9 +521,9 @@ function TaskEditor({
               </select>
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="task-due-date" className={labelClass}>Due date</label>
+              <label htmlFor={`${ids}-due-date`} className={labelClass}>Due date</label>
               <input
-                id="task-due-date"
+                id={`${ids}-due-date`}
                 type="date"
                 className={fieldClass}
                 value={form.dueDate}
@@ -476,13 +532,27 @@ function TaskEditor({
             </div>
           </div>
 
+          {isDefect && (
+            <div className="flex flex-col gap-4">
+              <DefectFields
+                idPrefix={ids}
+                values={form}
+                severityError={errors.severity}
+                onChange={(values) => {
+                  setForm((current) => ({ ...current, ...values }))
+                  setErrors((current) => ({ ...current, severity: undefined }))
+                }}
+              />
+            </div>
+          )}
+
           </fieldset>
 
           {baseline && (
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="task-testing" className={labelClass}>Testing</label>
+              <label htmlFor={`${ids}-testing`} className={labelClass}>Testing</label>
               <select
-                id="task-testing"
+                id={`${ids}-testing`}
                 className={fieldClass}
                 disabled={testingLocked}
                 value={form.testingMode}
@@ -529,7 +599,7 @@ function TaskEditor({
               </button>
               {(!locked || dirty) && (
                 <button type="submit" disabled={saving} className={primaryButton}>
-                  {task ? 'Save changes' : 'Create task'}
+                  {task ? 'Save changes' : isDefect ? 'Create defect' : 'Create task'}
                 </button>
               )}
             </div>
@@ -552,6 +622,15 @@ function TaskEditor({
           </>
         )}
         {baseline && (
+          <DefectLinks
+            orgId={orgId}
+            task={baseline}
+            canReport={can('EDIT_TASKS')}
+            onReport={() => setReporting(true)}
+            onOpen={setRelated}
+          />
+        )}
+        {baseline && (
           <TestingCard
             orgId={orgId}
             task={baseline}
@@ -572,6 +651,28 @@ function TaskEditor({
           />
         )}
       </Dialog>
+      {reporting && baseline && (
+        <ReportDefectDialog
+          orgId={orgId}
+          source={baseline}
+          onCancel={() => setReporting(false)}
+          onReported={(defect) => {
+            setReporting(false)
+            setRelated(defect)
+          }}
+        />
+      )}
+      {related && (
+        <TaskPanel
+          key={related.id}
+          orgId={orgId}
+          projectId={related.projectId}
+          task={related}
+          members={members}
+          readOnly={!can('EDIT_TASKS')}
+          onClose={() => setRelated(null)}
+        />
+      )}
       {confirmingDelete && baseline && (
         <DeleteDialog
           orgId={orgId}

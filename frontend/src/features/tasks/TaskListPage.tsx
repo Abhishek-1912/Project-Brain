@@ -6,6 +6,7 @@ import { InlineAlert } from '../../components/InlineAlert'
 import { LoadingState } from '../../components/LoadingState'
 import { useCurrentOrg } from '../organizations/useOrganizations'
 import { useProject } from '../projects/useProjects'
+import { SEVERITY_LABELS } from '../quality/useDefects'
 import { useJobRoles } from '../team/useProjectTeam'
 import { TaskFilters } from './TaskFilters'
 import { TaskPanel } from './TaskPanel'
@@ -29,7 +30,7 @@ const quietButton =
   'rounded px-2 py-1 text-sm text-text-secondary hover:bg-surface-bright hover:text-text-primary disabled:text-text-disabled disabled:hover:bg-transparent'
 
 // readOnly is fixed on open, so a mid-edit archive can't discard typed text.
-type OpenPanel = { kind: 'create' } | { kind: 'task'; task: Task; readOnly: boolean }
+type OpenPanel = { kind: 'create'; type?: 'DEFECT' } | { kind: 'task'; task: Task; readOnly: boolean }
 
 function parseStatus(value: string | null) {
   return TASK_STATUSES.includes(value as TaskStatus) ? (value as TaskStatus) : undefined
@@ -195,6 +196,11 @@ function ProjectTasks({ projectId }: { projectId: string }) {
                       >
                         {task.title}
                       </button>
+                      {task.type === 'DEFECT' && task.severity && (
+                        <span className="ml-2 rounded bg-warning-tint px-1.5 py-0.5 text-xs whitespace-nowrap text-warning">
+                          {`Defect, ${SEVERITY_LABELS[task.severity]}`}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">{STATUS_LABELS[task.status]}</td>
                     <td className="hidden px-4 py-3 whitespace-nowrap lg:table-cell">
@@ -247,6 +253,8 @@ function ProjectTasks({ projectId }: { projectId: string }) {
       <div className="flex flex-wrap justify-between gap-3 text-sm">
         <Link to={projectsPath}>Back to projects</Link>
         <span className="flex flex-wrap gap-4">
+          <Link to={`${projectsPath}/projects/${projectId}/defects`}>Defects</Link>
+          <Link to={`${projectsPath}/projects/${projectId}/releases`}>Releases</Link>
           <Link to={`${projectsPath}/projects/${projectId}/requirements`}>Requirements</Link>
           <Link to={`${projectsPath}/projects/${projectId}/architecture`}>Architecture</Link>
           <Link to={`${projectsPath}/projects/${projectId}/knowledge`}>Knowledge</Link>
@@ -259,14 +267,24 @@ function ProjectTasks({ projectId }: { projectId: string }) {
           {project.data.name}
         </h2>
         {canEdit && (
-          <button
-            type="button"
-            disabled={archived}
-            className={primaryButton}
-            onClick={() => setPanel({ kind: 'create' })}
-          >
-            New task
-          </button>
+          <span className="flex gap-2">
+            <button
+              type="button"
+              disabled={archived}
+              className={quietButton}
+              onClick={() => setPanel({ kind: 'create', type: 'DEFECT' })}
+            >
+              New defect
+            </button>
+            <button
+              type="button"
+              disabled={archived}
+              className={primaryButton}
+              onClick={() => setPanel({ kind: 'create' })}
+            >
+              New task
+            </button>
+          </span>
         )}
       </div>
       {archived && (
@@ -292,10 +310,11 @@ function ProjectTasks({ projectId }: { projectId: string }) {
       {content}
       {shown && (
         <TaskPanel
-          key={shown.kind === 'task' ? shown.task.id : 'new'}
+          key={shown.kind === 'task' ? shown.task.id : `new-${shown.type ?? 'task'}`}
           orgId={org.id}
           projectId={projectId}
           task={shown.kind === 'task' ? shown.task : undefined}
+          createType={shown.kind === 'create' ? shown.type : undefined}
           members={members.data}
           readOnly={shown.kind === 'task' && shown.readOnly}
           onClose={closePanel}
