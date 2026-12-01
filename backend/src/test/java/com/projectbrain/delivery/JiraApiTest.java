@@ -118,12 +118,46 @@ class JiraApiTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void bugsImportAsDefectsWithASeverityFromTheirPriority() throws Exception {
+		Fixture f = connectedAndLinked();
+		JIRA.on("GET", "/rest/api/3/search/jql?jql=project+%3D+SHOP+AND+statusCategory+%21%3D+Done+ORDER+BY+created+ASC"
+				+ "&fields=summary,description,issuetype,priority&maxResults=100", 200, """
+				{"issues":[
+				  {"key":"SHOP-7","fields":{"summary":"Crash on pay","issuetype":{"name":"Bug"},"priority":{"name":"Highest"}}},
+				  {"key":"SHOP-8","fields":{"summary":"Typo","issuetype":{"name":"bug"}}},
+				  {"key":"SHOP-9","fields":{"summary":"Low one","issuetype":{"name":"Bug"},"priority":{"name":"Lowest"}}},
+				  {"key":"SHOP-10","fields":{"summary":"New page","issuetype":{"name":"Story"},"priority":{"name":"High"}}}],
+				 "isLast":true}
+				""");
+
+		mvc.perform(post(projectUrl(f) + "/jira/import").with(as(f.member))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.created").value(4));
+
+		assertThat(severity(f, "SHOP-7")).isEqualTo("DEFECT CRITICAL");
+		assertThat(severity(f, "SHOP-8")).isEqualTo("DEFECT MEDIUM");
+		assertThat(severity(f, "SHOP-9")).isEqualTo("DEFECT LOW");
+		assertThat(severity(f, "SHOP-10")).isEqualTo("TASK -");
+	}
+
+	private static String severity(Fixture f, String key) throws Exception {
+		try (var admin = adminConnection(); var statement = admin.prepareStatement(
+				"SELECT task_type || ' ' || coalesce(severity, '-') FROM brain.tasks WHERE project_id = ? AND jira_issue_key = ?")) {
+			statement.setObject(1, f.project);
+			statement.setString(2, key);
+			try (var rows = statement.executeQuery()) {
+				rows.next();
+				return rows.getString(1);
+			}
+		}
+	}
+
+	@Test
 	void importingCreatesNewTasksAndSkipsOnesAlreadyImported() throws Exception {
 		Fixture f = connectedAndLinked();
 		execute("INSERT INTO brain.tasks (id, organization_id, project_id, title, status, created_by, jira_issue_key) "
 				+ "VALUES (?, ?, ?, 'Old', 'TODO', ?, 'SHOP-2')", UUID.randomUUID(), f.org, f.project, f.owner);
 		JIRA.on("GET", "/rest/api/3/search/jql?jql=project+%3D+SHOP+AND+statusCategory+%21%3D+Done+ORDER+BY+created+ASC"
-				+ "&fields=summary,description&maxResults=100", 200, """
+				+ "&fields=summary,description,issuetype,priority&maxResults=100", 200, """
 				{"issues":[
 				  {"key":"SHOP-1","fields":{"summary":"Add a login page","description":{"type":"doc","version":1,
 				    "content":[{"type":"paragraph","content":[{"type":"text","text":"People sign in"},

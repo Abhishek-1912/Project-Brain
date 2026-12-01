@@ -32,7 +32,8 @@ class JiraClient {
 
 	}
 
-	record Issue(String key, String summary, String description) {
+	/** issueType and priority are Jira's names, empty when the ticket has none. */
+	record Issue(String key, String summary, String description, String issueType, String priority) {
 	}
 
 	record Transition(String id, String category) {
@@ -68,13 +69,15 @@ class JiraClient {
 		List<Issue> issues = new ArrayList<>();
 		String next = null;
 		do {
-			String path = "/rest/api/3/search/jql?jql=" + encode(jql) + "&fields=summary,description&maxResults=100"
+			String path = "/rest/api/3/search/jql?jql=" + encode(jql) + "&fields=summary,description,issuetype,priority&maxResults=100"
 					+ (next == null ? "" : "&nextPageToken=" + encode(next));
 			JsonNode page = send(credentials, "GET", path, null);
 			for (JsonNode issue : page.path("issues")) {
 				if (issues.size() < MAX_ISSUES) {
-					issues.add(new Issue(issue.path("key").asString(), issue.path("fields").path("summary").asString(""),
-							flatten(issue.path("fields").path("description"))));
+					JsonNode fields = issue.path("fields");
+					issues.add(new Issue(issue.path("key").asString(), fields.path("summary").asString(""),
+							flatten(fields.path("description")), fields.path("issuetype").path("name").asString(""),
+							fields.path("priority").path("name").asString("")));
 				}
 			}
 			next = page.path("isLast").asBoolean(true) ? null : page.path("nextPageToken").asString(null);
