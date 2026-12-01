@@ -95,6 +95,29 @@ public abstract class CrmApiTestBase extends TeamApiTestBase {
 		return id;
 	}
 
+	/** A Phase 2 story of the project, with the requirement document and analysis it needs. */
+	protected static UUID seedStory(Org o, UUID project, String title, String status) throws SQLException {
+		UUID document = UUID.randomUUID();
+		UUID run = UUID.randomUUID();
+		UUID analysis = UUID.randomUUID();
+		execute("INSERT INTO brain.requirement_documents (id, organization_id, project_id, name, media_type, size_bytes, "
+				+ "sha256, extracted_text, dummy_data_confirmed, uploaded_by) "
+				+ "VALUES (?, ?, ?, 'dummy.md', 'text/markdown', 5, ?, 'Dummy', true, ?)", document, o.id(), project,
+				UUID.randomUUID().toString().replace("-", "").repeat(2), o.owner());
+		execute("INSERT INTO brain.ai_runs (id, organization_id, project_id, document_id, run_type, status, "
+				+ "requested_by) VALUES (?, ?, ?, ?, 'ANALYSIS', 'SUCCEEDED', ?)", run, o.id(), project, document,
+				o.owner());
+		execute("INSERT INTO brain.requirement_analyses (id, organization_id, document_id, analysis_version, ai_run_id, "
+				+ "result, created_by) VALUES (?, ?, ?, 1, ?, CAST(? AS jsonb), ?)", analysis, o.id(), document, run,
+				"{\"summary\":\"S\",\"features\":[],\"users\":[],\"gaps\":[],\"risks\":[]}", o.owner());
+		UUID id = UUID.randomUUID();
+		execute("INSERT INTO brain.story_drafts (id, organization_id, project_id, document_id, analysis_id, title, as_a, "
+				+ "i_want, so_that, acceptance_criteria, priority, status) VALUES (?, ?, ?, ?, ?, ?, 'diner', 'to book', "
+				+ "'I get a seat', '[\"Booking is saved\"]'::jsonb, 'HIGH', ?)", id, o.id(), project, document,
+				analysis, title, status);
+		return id;
+	}
+
 	protected static long audits(Org o, String action) throws SQLException {
 		return countRows("SELECT count(*) FROM brain.audit_events WHERE organization_id = ? AND action = ?", o.id(),
 				action);

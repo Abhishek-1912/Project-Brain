@@ -3320,6 +3320,104 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organizations/{orgId}/projects/{projectId}/scope-versions:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Portal]
+      operationId: listScopeVersions
+      summary: The project's scope versions, newest first, and whether any client contact has portal access
+      responses:
+        '200':
+          description: Scope versions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [versions, hasPortalAccess]
+                properties:
+                  versions: { type: array, items: { $ref: '#/components/schemas/ScopeVersion' } }
+                  hasPortalAccess: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Portal]
+      operationId: sendScopeVersion
+      summary: Freeze chosen approved stories and a summary and send them to the client
+      description: >
+        Only the project's Project Manager, or the Owner when nobody holds that role. The project must be linked to an
+        active client. Sending withdraws the open version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [summary, storyIds]
+              properties:
+                summary: { type: string, minLength: 1, maxLength: 10000 }
+                storyIds: { type: array, maxItems: 200, items: { type: string, format: uuid } }
+      responses:
+        '201':
+          description: Sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScopeVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/scope-versions/{versionId}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: withdrawScopeVersion
+      summary: Withdraw the open scope version
+      responses:
+        '200':
+          description: Withdrawn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScopeVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /portal/clients/{clientId}/scope-versions/{versionId}/decision:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: decideScopeVersion
+      summary: A client contact approves the scope or asks for changes (with a comment)
+      description: The number must be the version the contact saw; otherwise 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, number]
+              properties:
+                decision: { type: string, enum: [APPROVE, REQUEST_CHANGES] }
+                number: { type: integer }
+                comment: { type: [string, 'null'], maxLength: 4000 }
+      responses:
+        '200':
+          description: Decided
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScopeVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -5309,3 +5407,4 @@ components:
         decidedByName: { type: [string, 'null'] }
         decidedAt: { type: [string, 'null'], format: date-time }
         decisionComment: { type: [string, 'null'] }
+
