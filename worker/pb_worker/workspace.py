@@ -28,7 +28,17 @@ def is_test_path(path: str) -> bool:
         return False
     if parts[0] == ".git" or parts[:2] == [".github", "workflows"]:
         return False
-    return any(part in TEST_FOLDERS for part in parts[:-1]) or TEST_FILE.fullmatch(parts[-1]) is not None
+    return _under_test_folder(parts[:-1]) or TEST_FILE.fullmatch(parts[-1]) is not None
+
+
+def _under_test_folder(folders: list[str]) -> bool:
+    """A folder named like tests below src/main is product code, such as a package called test."""
+    for index, folder in enumerate(folders):
+        if folders[index : index + 2] == ["src", "main"]:
+            return False
+        if folder in TEST_FOLDERS:
+            return True
+    return False
 
 
 class Workspace:

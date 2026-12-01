@@ -49,6 +49,8 @@ CREATE TABLE brain.test_rounds (
     tested_sha      text CHECK (char_length(tested_sha) BETWEEN 1 AND 64),
     start_sha       text CHECK (char_length(start_sha) BETWEEN 1 AND 64),
     qa_run_id       uuid,
+    -- Set while a QA code run's commits have not been checked for changes outside the tests.
+    qa_base_sha     text CHECK (char_length(qa_base_sha) BETWEEN 1 AND 64),
     tests_passed    integer CHECK (tests_passed >= 0),
     tests_failed    integer CHECK (tests_failed >= 0),
     tests_skipped   integer CHECK (tests_skipped >= 0),

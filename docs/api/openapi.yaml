@@ -3000,6 +3000,9 @@ components:
         testedSha: { type: [string, 'null'] }
         startSha: { type: [string, 'null'] }
         qaRunId: { type: [string, 'null'], format: uuid }
+        qaBaseSha:
+          type: [string, 'null']
+          description: Set while a QA run's commits still have to be checked for changes outside the tests
         testsPassed: { type: [integer, 'null'] }
         testsFailed: { type: [integer, 'null'] }
         testsSkipped: { type: [integer, 'null'] }
@@ -3129,7 +3132,7 @@ components:
           description: QA runs may change test files only
         baseSha:
           type: [string, 'null']
-          description: QA only. The commit the testing round started from.
+          description: QA only. The commit the run's changes are checked from.
     WorkerModelCall:
       type: object
       required: [messages, maxOutputTokens]

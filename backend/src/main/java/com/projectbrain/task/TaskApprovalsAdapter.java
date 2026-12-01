@@ -48,8 +48,12 @@ class TaskApprovalsAdapter implements TaskApprovals {
 	@Override
 	public void closedUnmerged(UUID orgId, UUID taskId) {
 		tasks.lockByOrganizationIdAndId(orgId, taskId)
-			.filter(task -> task.getStatus() == TaskStatus.IN_REVIEW || task.getStatus() == TaskStatus.APPROVED)
+			.filter(task -> task.getStatus() == TaskStatus.IN_TESTING || task.getStatus() == TaskStatus.IN_REVIEW
+					|| task.getStatus() == TaskStatus.APPROVED)
 			.ifPresent(task -> {
+				if (task.getStatus() == TaskStatus.IN_TESTING) {
+					testing.cancel(orgId, taskId, taskTesting.latestSubmitter(orgId, taskId));
+				}
 				task.setStatus(TaskStatus.IN_PROGRESS);
 				tasks.saveAndFlush(task);
 			});
@@ -58,14 +62,14 @@ class TaskApprovalsAdapter implements TaskApprovals {
 	@Override
 	public void newCommits(UUID orgId, UUID taskId, String headSha) {
 		tasks.lockByOrganizationIdAndId(orgId, taskId)
-			.filter(task -> testing.requiresTesting(orgId, task))
 			.ifPresent(task -> {
 				if (task.getStatus() == TaskStatus.IN_TESTING) {
+					// Followed even if testing was since switched off, or sign-off could never match the head again.
 					if (!agentRuns.hasActiveRun(orgId, taskId)) {
 						testing.moveTestedCommit(orgId, taskId, headSha);
 					}
 				}
-				else if (task.getStatus() == TaskStatus.IN_REVIEW) {
+				else if (task.getStatus() == TaskStatus.IN_REVIEW && testing.requiresTesting(orgId, task)) {
 					boolean testedHere = testing.latest(orgId, taskId)
 						.map(round -> !"PASSED".equals(round.status()) || headSha.equals(round.testedSha()))
 						.orElse(true);

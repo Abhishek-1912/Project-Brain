@@ -17,7 +17,8 @@ class QaPathsTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "src/main/App.java", "src/test/../main/App.java", "src/main/AppTest.java/../App.java",
 			"pom.xml", ".github/workflows/ci.yml", ".git/config", "/etc/passwd", "test/../../x.txt", "",
-			"src/main/Testing.java" })
+			"src/main/Testing.java",
+			"src/main/java/com/acme/test/Util.java", "app/src/main/resources/tests/prod.yml" })
 	void everythingElseIsRefused(String path) {
 		assertThat(QaPaths.isTestPath(path)).isFalse();
 	}

@@ -210,6 +210,32 @@ class MergeWatcherTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void newCommitsDuringTestingAreFollowedEvenAfterTestingIsSwitchedOff() throws Exception {
+		Seed s = seed("acme", "IN_TESTING", "abc1234", null);
+		needsTesting(s);
+		openRound(s, "abc1234");
+		execute("UPDATE brain.tasks SET testing_mode = 'OFF' WHERE id = ?", s.task);
+		pullIs(s, "open", false, "def5678");
+
+		watcher.checkAll();
+
+		assertThat(text("SELECT tested_sha FROM brain.test_rounds WHERE task_id = ?", s.task)).isEqualTo("def5678");
+	}
+
+	@Test
+	void aPullRequestClosedDuringTestingSendsTheTaskBackToWork() throws Exception {
+		Seed s = seed("acme", "IN_TESTING", "abc1234", null);
+		needsTesting(s);
+		openRound(s, "abc1234");
+		pullIs(s, "closed", false, "abc1234");
+
+		watcher.checkAll();
+
+		assertThat(taskStatus(s)).isEqualTo("IN_PROGRESS");
+		assertThat(text("SELECT status FROM brain.test_rounds WHERE task_id = ?", s.task)).isEqualTo("CANCELLED");
+	}
+
+	@Test
 	void oneFailingRepositoryDoesNotStopTheOthers() throws Exception {
 		Seed broken = seed("acme", "IN_REVIEW", "abc1234", null);
 		Seed fine = seed("beta", "APPROVED", "abc1234", "abc1234");

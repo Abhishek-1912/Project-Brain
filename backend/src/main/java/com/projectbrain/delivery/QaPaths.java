@@ -28,8 +28,20 @@ final class QaPaths {
 			return false;
 		}
 		String file = parts.get(parts.size() - 1);
-		return parts.subList(0, parts.size() - 1).stream().anyMatch(TEST_FOLDERS::contains)
-				|| TEST_FILE.matcher(file).matches();
+		return underTestFolder(parts.subList(0, parts.size() - 1)) || TEST_FILE.matcher(file).matches();
+	}
+
+	/** A folder named like tests below src/main is product code, such as a package called test. */
+	private static boolean underTestFolder(List<String> folders) {
+		for (int i = 0; i < folders.size(); i++) {
+			if (folders.get(i).equals("src") && i + 1 < folders.size() && folders.get(i + 1).equals("main")) {
+				return false;
+			}
+			if (TEST_FOLDERS.contains(folders.get(i))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 }

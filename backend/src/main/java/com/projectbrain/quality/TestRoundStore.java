@@ -21,7 +21,7 @@ class TestRoundStore {
 
 	private static final String ROUND_COLUMNS = """
 			id, round_number, status, tested_sha, start_sha, qa_run_id, tests_passed, tests_failed, tests_skipped,
-			lint_passed, output_tail, note, signed_off_by, signed_off_at, created_at, version
+			lint_passed, output_tail, note, signed_off_by, signed_off_at, created_at, version, qa_base_sha
 			""";
 
 	private final JdbcClient jdbc;
@@ -149,6 +149,16 @@ class TestRoundStore {
 			.param("orgId", orgId)
 			.param("id", roundId)
 			.param("runId", runId)
+			.update();
+	}
+
+	/** Setting or clearing what awaits a check is bookkeeping, so the round's version stays. */
+	void setQaBase(UUID orgId, UUID roundId, String sha) {
+		jdbc.sql("UPDATE brain.test_rounds SET qa_base_sha = :sha, updated_at = now() "
+				+ "WHERE organization_id = :orgId AND id = :id")
+			.param("orgId", orgId)
+			.param("id", roundId)
+			.param("sha", sha, Types.VARCHAR)
 			.update();
 	}
 
@@ -285,7 +295,8 @@ class TestRoundStore {
 	private RoundView round(ResultSet row, UUID orgId) throws SQLException {
 		UUID id = row.getObject("id", UUID.class);
 		return new RoundView(id, row.getInt("round_number"), row.getString("status"), row.getString("tested_sha"),
-				row.getString("start_sha"), row.getObject("qa_run_id", UUID.class), integer(row, "tests_passed"),
+				row.getString("start_sha"), row.getObject("qa_run_id", UUID.class), row.getString("qa_base_sha"),
+				integer(row, "tests_passed"),
 				integer(row, "tests_failed"), integer(row, "tests_skipped"),
 				(Boolean) row.getObject("lint_passed"), row.getString("output_tail"), row.getString("note"),
 				row.getObject("signed_off_by", UUID.class), row.getObject("signed_off_at", OffsetDateTime.class),

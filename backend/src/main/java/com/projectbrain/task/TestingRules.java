@@ -81,8 +81,13 @@ class TestingRules {
 		return "PASSED".equals(round.status()) && (approvedSha == null || approvedSha.equals(round.testedSha()));
 	}
 
-	void cancel(UUID orgId, UUID taskId) {
-		testing.cancelOpenRound(orgId, taskId);
+	/** True when the task's latest round passed. */
+	boolean hasPassed(UUID orgId, UUID taskId) {
+		return testing.latest(orgId, taskId).map(round -> "PASSED".equals(round.status())).orElse(false);
+	}
+
+	void cancel(UUID orgId, UUID taskId, UUID actor) {
+		testing.cancelOpenRound(orgId, taskId, actor);
 	}
 
 	void moveTestedCommit(UUID orgId, UUID taskId, String sha) {

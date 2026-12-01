@@ -9,6 +9,7 @@ import java.util.UUID;
 import com.projectbrain.agent.api.AgentRunGuard;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.delivery.api.PullRequestReviews;
+import com.projectbrain.delivery.api.QaChanges;
 import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.organization.api.ApprovalSettings;
 import com.projectbrain.organization.api.OrgTx;
@@ -65,9 +66,14 @@ class TestRoundService implements Testing {
 
 	private final JdbcClient jdbc;
 
+	/** Looked up when used: the check reports back to testing. */
+	private final ObjectProvider<QaChanges> qaChanges;
+
 	TestRoundService(TestRoundStore store, OrgTx orgTx, CurrentUserProvider currentUser, AuditLog auditLog,
 			TaskTesting tasks, JobRoleLookup jobRoles, ProjectTeamLookup team, ApprovalSettings approvalSettings,
-			AgentRunGuard agentRuns, ObjectProvider<PullRequestReviews> pullRequests, JdbcClient jdbc) {
+			AgentRunGuard agentRuns, ObjectProvider<PullRequestReviews> pullRequests, JdbcClient jdbc,
+			ObjectProvider<QaChanges> qaChanges) {
+		this.qaChanges = qaChanges;
 		this.store = store;
 		this.orgTx = orgTx;
 		this.currentUser = currentUser;
@@ -154,7 +160,15 @@ class TestRoundService implements Testing {
 
 	RoundView signOff(UUID orgId, UUID taskId, SignOff request) {
 		UUID actor = currentUser.get().id();
-		orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> requireTask(orgId, taskId));
+		// Checked before anything is asked of GitHub, so only a person who may sign off can set off the QA check.
+		orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
+			TestingTask task = requireTask(orgId, taskId);
+			if (agentRuns.hasActiveRun(orgId, taskId)) {
+				throw new ConflictException("An agent is working on this task.");
+			}
+			requireApprover(orgId, taskId, task, actor);
+			return null;
+		});
 		// GitHub is asked outside the transaction, as approval does.
 		Optional<String> liveHead = pullRequests.getObject().liveHead(orgId, taskId);
 		if (liveHead.isPresent() && request.headSha() == null) {
@@ -162,6 +176,9 @@ class TestRoundService implements Testing {
 		}
 		if (liveHead.isPresent() && !liveHead.get().equals(request.headSha())) {
 			throw new ConflictException("The pull request changed. Look at the new commits and test again.");
+		}
+		if ("PASSED".equals(request.outcome())) {
+			qaChanges.getObject().requireCleared(orgId, taskId);
 		}
 		String note = blankToNull(request.note());
 		record Done(RoundView round, String feedback) {
@@ -214,6 +231,8 @@ class TestRoundService implements Testing {
 
 	@Override
 	public UUID openRound(UUID orgId, UUID projectId, UUID taskId, String testedSha) {
+		// A merge made on GitHub can leave a round open on a task that is later submitted again.
+		cancelOpenRound(orgId, taskId, tasks.latestSubmitter(orgId, taskId));
 		Optional<RoundView> previous = store.latest(orgId, taskId);
 		UUID round = store.insertRound(orgId, projectId, taskId, store.nextNumber(orgId, taskId), testedSha);
 		previous.ifPresent(earlier -> store.copyCases(orgId, earlier.id(), round));
@@ -221,10 +240,14 @@ class TestRoundService implements Testing {
 	}
 
 	@Override
-	public void cancelOpenRound(UUID orgId, UUID taskId) {
+	public void cancelOpenRound(UUID orgId, UUID taskId, UUID actor) {
 		store.lockOpen(orgId, taskId).ifPresent(round -> {
 			store.setStatus(orgId, round, "CANCELLED", null, null, null);
-			auditLog.record(orgId, "TEST_ROUND_CANCELLED", "TEST_ROUND", round, Map.of("taskId", taskId.toString()));
+			// Also called by background work, which has no signed-in user.
+			if (actor != null) {
+				auditLog.recordAs(actor, orgId, "TEST_ROUND_CANCELLED", "TEST_ROUND", round,
+						Map.of("taskId", taskId.toString()));
+			}
 		});
 	}
 
@@ -246,6 +269,28 @@ class TestRoundService implements Testing {
 	@Override
 	public void linkQaRun(UUID orgId, UUID roundId, UUID runId) {
 		store.linkQaRun(orgId, roundId, runId);
+	}
+
+	@Override
+	public boolean startQaCheck(UUID orgId, UUID taskId, String headSha) {
+		RoundView round = store.open(orgId, taskId)
+			.orElseThrow(() -> new ConflictException("The testing round is not open."));
+		if (!headSha.equals(round.testedSha())) {
+			store.setTestedSha(orgId, round.id(), headSha);
+		}
+		if (round.qaBaseSha() != null) {
+			return false;
+		}
+		store.setQaBase(orgId, round.id(), headSha);
+		return true;
+	}
+
+	@Override
+	public void qaChecked(UUID orgId, UUID roundId, String testedSha) {
+		store.setQaBase(orgId, roundId, null);
+		if (testedSha != null) {
+			store.setTestedSha(orgId, roundId, testedSha);
+		}
 	}
 
 	@Override

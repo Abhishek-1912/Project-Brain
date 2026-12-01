@@ -20,16 +20,16 @@ class WorkerStore {
 	}
 
 	/** mode is DEVELOP or QA. */
-	record RunInfo(UUID taskId, String handle, String mode) {
+	record RunInfo(UUID taskId, String handle, String mode, UUID requestedBy) {
 	}
 
 	Optional<RunInfo> run(UUID orgId, UUID runId) {
-		return jdbc.sql("SELECT task_id, worker_handle, run_mode FROM brain.ai_runs "
+		return jdbc.sql("SELECT task_id, worker_handle, run_mode, requested_by FROM brain.ai_runs "
 				+ "WHERE organization_id = :orgId AND id = :id")
 			.param("orgId", orgId)
 			.param("id", runId)
 			.query((row, n) -> new RunInfo(row.getObject("task_id", UUID.class), row.getString("worker_handle"),
-					row.getString("run_mode")))
+					row.getString("run_mode"), row.getObject("requested_by", UUID.class)))
 			.optional();
 	}
 

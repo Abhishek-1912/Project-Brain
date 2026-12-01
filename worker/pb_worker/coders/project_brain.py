@@ -11,7 +11,7 @@ from langgraph.graph import END, StateGraph
 from .. import prompts
 from ..backend import BackendError, CapReached
 from ..commands import CommandRefused, CommandResult
-from ..workspace import PathRefused
+from ..workspace import PathRefused, is_test_path
 from . import CoderContext
 
 MAX_OUTPUT_TOKENS = 4000
@@ -276,7 +276,8 @@ class ProjectBrainCoder:
 
     def _commit(self, ctx: CoderContext, steps: Steps, message: str) -> None:
         began = time.monotonic()
-        sha = ctx.git.commit_and_push(message[:72])
+        # A QA run pushes test files only, whatever its commands changed on disk.
+        sha = ctx.git.commit_and_push(message[:72], allow=is_test_path if ctx.claim.mode == "QA" else None)
         if sha:
             steps.record("COMMIT", f"committed {sha[:7]}", link=ctx.git.commit_url(ctx.claim.owner, ctx.claim.name, sha),
                          began=began)
@@ -284,7 +285,8 @@ class ProjectBrainCoder:
     @staticmethod
     def _report(ctx: CoderContext, outcome: str, code: str | None, reason: str | None, state: dict) -> dict:
         try:
-            head = ctx.git.head()
+            # Commands run after the last push may commit; a QA run reports what it actually pushed.
+            head = ctx.git.pushed_head() if ctx.claim.mode == "QA" else ctx.git.head()
         except Exception:  # noqa: BLE001 - a run that never cloned still reports
             head = "0000000"
         report = {"outcome": outcome, "errorCode": code, "reason": reason, "headSha": head,

@@ -112,7 +112,7 @@ def test_a_qa_workspace_still_reads_product_files(tmp_path):
 
 @pytest.mark.parametrize(
     ("path", "expected"),
-    [("src/test/A.java", True), ("a.test.ts", True), ("src/main/A.java", False), ("test/../x", False), ("", False)],
+    [("src/test/A.java", True), ("a.test.ts", True), ("src/main/java/com/acme/test/Util.java", False), ("src/main/A.java", False), ("test/../x", False), ("", False)],
 )
 def test_is_test_path_matches_the_backend_rule(path, expected):
     assert is_test_path(path) is expected

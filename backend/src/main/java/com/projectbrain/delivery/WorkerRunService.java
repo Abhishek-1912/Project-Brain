@@ -16,6 +16,7 @@ import com.projectbrain.delivery.WorkerController.CheckReport;
 import com.projectbrain.delivery.WorkerController.FinishRequest;
 import com.projectbrain.delivery.GitHubClient.ChangedFile;
 import com.projectbrain.delivery.GitHubClient.RepoRef;
+import com.projectbrain.delivery.QaChangeCheck.Finding;
 import com.projectbrain.delivery.api.PullRequestReader.TaskPullRequest;
 import com.projectbrain.delivery.WorkerController.RepoView;
 import com.projectbrain.delivery.WorkerController.StepRequest;
@@ -30,6 +31,7 @@ import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.ServiceUnavailableException;
 import com.projectbrain.shared.web.UnprocessableException;
 import java.util.List;
+import java.util.Optional;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -75,9 +77,12 @@ class WorkerRunService {
 
 	private final Testing testing;
 
+	private final QaChangeCheck qaChanges;
+
 	WorkerRunService(WorkerTickets tickets, WorkerStore store, CodingRunSupport runs, GitHubAppTokens githubTokens,
 			WorkerProperties limits, OrgTx orgTx, PullRequestStore pullRequests, GitHubClient github,
-			CodingRunService coding, JsonMapper json, WorkerTokens workerTokens, Testing testing) {
+			CodingRunService coding, JsonMapper json, WorkerTokens workerTokens, Testing testing, QaChangeCheck qaChanges) {
+		this.qaChanges = qaChanges;
 		this.testing = testing;
 		this.workerTokens = workerTokens;
 		this.pullRequests = pullRequests;
@@ -114,7 +119,7 @@ class WorkerRunService {
 		Mode mode = orgTx.withOrgContext(redeemed.requestedBy(), redeemed.orgId(), () -> {
 			String name = store.run(redeemed.orgId(), runId).map(WorkerStore.RunInfo::mode).orElse("DEVELOP");
 			String base = "QA".equals(name) ? testing.open(redeemed.orgId(), brief.taskId())
-				.map(RoundView::startSha)
+				.map(RoundView::qaBaseSha)
 				.orElse(null) : null;
 			return new Mode(name, base);
 		});
@@ -206,7 +211,7 @@ class WorkerRunService {
 				return;
 			}
 			if (found.qa()) {
-				finishQa(orgId, runId, actor, found.taskId(), github, ref, request);
+				finishQa(orgId, runId, actor, found.taskId(), request);
 				return;
 			}
 			this.github.markReadyForReview(github, ref, found.pr().number());
@@ -238,24 +243,14 @@ class WorkerRunService {
 	 * A QA run may only have added or changed tests. Its results and test cases go on the open round; the task stays
 	 * in testing and the pull request is left as it is. Product changes fail the run and the round.
 	 */
-	private void finishQa(UUID orgId, UUID runId, UUID actor, UUID taskId, InstallationToken github, RepoRef ref,
-			FinishRequest request) {
-		RoundView round = orgTx.withOrgContext(actor, orgId, () -> testing.open(orgId, taskId).orElseThrow());
-		List<String> product = (round.startSha() == null ? List.<ChangedFile>of()
-				: this.github.compare(github, ref, round.startSha(), request.headSha()))
-			.stream()
-			.map(ChangedFile::path)
-			.filter(path -> !QaPaths.isTestPath(path))
-			.toList();
-		if (!product.isEmpty()) {
+	private void finishQa(UUID orgId, UUID runId, UUID actor, UUID taskId, FinishRequest request) {
+		Optional<Finding> finding = qaChanges.inspect(orgId, taskId, actor, request.headSha());
+		if (finding.isPresent() && !finding.get().clean()) {
 			runs.end(orgId, runId, actor, "FAILED", "QA_CHANGED_PRODUCT_CODE");
-			orgTx.withOrgContext(actor, orgId, () -> {
-				testing.failByAgent(orgId, round.id(), actor, "QA agent changed non-test files: "
-						+ String.join(", ", product.subList(0, Math.min(10, product.size()))));
-				return null;
-			});
+			qaChanges.apply(orgId, actor, finding.get(), "QA agent changed non-test files: ", false);
 			return;
 		}
+		RoundView round = orgTx.withOrgContext(actor, orgId, () -> testing.open(orgId, taskId).orElseThrow());
 		List<NewCase> cases = request.testCases() == null ? List.of()
 				: request.testCases()
 					.stream()
@@ -264,6 +259,7 @@ class WorkerRunService {
 		orgTx.withOrgContext(actor, orgId, () -> {
 			pullRequests.open(orgId, taskId).ifPresent(pr -> pullRequests.updateHead(orgId, pr.id(), request.headSha()));
 			testing.recordQaResult(orgId, round.id(), runId, request.headSha(), results(request.checks()), cases);
+			finding.ifPresent(checked -> testing.qaChecked(orgId, checked.roundId(), null));
 			return null;
 		});
 		runs.succeedWithoutSubmission(orgId, runId, actor);

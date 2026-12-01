@@ -214,6 +214,34 @@ class TestingFlowTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void aRoundLeftOpenByAMergeDoesNotBlockTheNextSubmission() throws Exception {
+		Fixture f = fixture();
+		UUID task = seedTask(f, "IN_PROGRESS", "CODE_CHANGE", "TASK", null);
+		submit(f, task).andExpect(jsonPath("$.status").value("IN_TESTING"));
+		// Merged on GitHub while in testing, then reopened.
+		execute("UPDATE brain.tasks SET status = 'IN_PROGRESS' WHERE id = ?", task);
+
+		submit(f, task).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_TESTING"));
+
+		assertThat(countRows("SELECT count(*) FROM brain.test_rounds WHERE task_id = ? AND status = 'OPEN' "
+				+ "AND round_number = 2", task)).isEqualTo(1);
+		assertThat(countRows("SELECT count(*) FROM brain.test_rounds WHERE task_id = ? AND status = 'CANCELLED'", task))
+			.isEqualTo(1);
+	}
+
+	@Test
+	void aDefectWithoutAJobRoleCannotBeMarkedDoneUntested() throws Exception {
+		Fixture f = fixture();
+		UUID defect = UUID.randomUUID();
+		execute("INSERT INTO brain.tasks (id, organization_id, project_id, title, status, created_by, task_type, severity) "
+				+ "VALUES (?, ?, ?, 'Imported bug', 'BACKLOG', ?, 'DEFECT', 'HIGH')", defect, f.org, f.project, f.owner);
+
+		patchTask(f, defect, "{\"status\":\"DONE\",\"version\":0}").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.detail").value("This work has not passed testing. Set a job role and submit it."));
+		patchTask(f, defect, "{\"status\":\"TODO\",\"version\":0}").andExpect(status().isOk());
+	}
+
+	@Test
 	void aPlainStatusEditCannotLeaveTesting() throws Exception {
 		Fixture f = fixture();
 		UUID task = seedTask(f, "IN_PROGRESS", "CODE_CHANGE", "TASK", null);

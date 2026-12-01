@@ -138,6 +138,24 @@ class HttpGitHubClientTest {
 	}
 
 	@Test
+	void aRenameIsReportedUnderBothNames() {
+		github.on("GET", "/repos/acme/shop/compare/aaa1111...bbb2222", 200,
+				"{\"files\":[{\"filename\":\"src/test/App.java\",\"previous_filename\":\"src/main/App.java\","
+						+ "\"status\":\"renamed\"}]}");
+		assertThat(client.compare(token, REPO, "aaa1111", "bbb2222")).extracting(ChangedFile::path)
+			.containsExactly("src/test/App.java", "src/main/App.java");
+	}
+
+	@Test
+	void aComparisonTooLargeToListCompletelyIsAFailure() {
+		String file = "{\"filename\":\"tests/a.py\",\"status\":\"added\"}";
+		github.on("GET", "/repos/acme/shop/compare/aaa1111...bbb2222", 200,
+				"{\"files\":[" + (file + ",").repeat(299) + file + "]}");
+		assertThatThrownBy(() -> client.compare(token, REPO, "aaa1111", "bbb2222"))
+			.isInstanceOfSatisfying(GitHubException.class, ex -> assertThat(ex.code()).isEqualTo("TOO_LARGE"));
+	}
+
+	@Test
 	void createsATag() throws Exception {
 		github.on("POST", "/repos/acme/shop/git/refs", 201, "{\"ref\":\"refs/tags/v1\"}");
 		assertThat(client.createTag(token, REPO, "v1", "abc1234")).isEqualTo(TagResult.CREATED);

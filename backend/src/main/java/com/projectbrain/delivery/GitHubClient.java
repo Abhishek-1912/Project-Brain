@@ -66,7 +66,10 @@ interface GitHubClient {
 
 	void cancelWorkflowRun(InstallationToken token, RepoRef repo, long runId);
 
-	/** Files changed between two commits, at most 300. */
+	/**
+	 * Files changed between two commits, a renamed file under both names. Throws TOO_LARGE when GitHub cannot list them
+	 * all (300 or more).
+	 */
 	List<ChangedFile> compare(InstallationToken token, RepoRef repo, String baseSha, String headSha);
 
 	/** A lightweight tag. A tag already at this commit is EXISTED; one at another commit throws CONFLICT. */

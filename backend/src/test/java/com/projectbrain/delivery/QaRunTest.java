@@ -81,7 +81,8 @@ class QaRunTest extends TeamApiTestBase {
 		GITHUB.on("GET", REPO + "/pulls/5", 200, pull(QA_HEAD))
 			.on("POST", "/graphql", 200, "{\"data\":{}}")
 			.on("POST", REPO + "/issues/5/comments", 201, "{}")
-			.on("GET", REPO + "/git/ref/heads/pb/abc-login", 200, "{\"object\":{\"sha\":\"" + QA_HEAD + "\"}}");
+			;
+		branchIs(START);
 		try (var admin = adminConnection();
 				var rows = admin.prepareStatement("SELECT id FROM brain.ai_runs").executeQuery()) {
 			while (rows.next()) {
@@ -177,6 +178,87 @@ class QaRunTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void aQaRunIsCheckedFromTheHeadItStartedAt() throws Exception {
+		Fixture f = fixture(true);
+		// A developer pushed a fix after the round began, before the QA agent started.
+		branchIs("b0b0b0b");
+		UUID run = runId(qaRun(f));
+		String claim = claim(run);
+		assertThat((String) JsonPath.read(claim, "$.baseSha")).isEqualTo("b0b0b0b");
+		GITHUB.on("GET", REPO + "/compare/b0b0b0b..." + QA_HEAD, 200,
+				"{\"files\":[{\"filename\":\"src/test/java/LoginTest.java\",\"status\":\"added\"}]}");
+
+		finish(run, JsonPath.read(claim, "$.runToken")).andExpect(status().isNoContent());
+
+		assertThat(text("SELECT status FROM brain.ai_runs WHERE id = ?", run)).isEqualTo("SUCCEEDED");
+		assertThat(text("SELECT status || ' ' || coalesce(qa_base_sha, 'checked') FROM brain.test_rounds WHERE id = ?",
+				f.round)).isEqualTo("OPEN checked");
+	}
+
+	@Test
+	void aQaRunThatEndsEarlyIsStillCheckedForProductChanges() throws Exception {
+		Fixture f = fixture(true);
+		UUID run = runId(qaRun(f));
+		String token = JsonPath.read(claim(run), "$.runToken");
+		branchIs(QA_HEAD);
+		compareGives("src/main/java/Login.java");
+
+		finishFailed(run, token).andExpect(status().isNoContent());
+
+		assertThat(text("SELECT status FROM brain.test_rounds WHERE id = ?", f.round)).isEqualTo("FAILED");
+		assertThat(text("SELECT status FROM brain.tasks WHERE id = ?", f.task)).isEqualTo("IN_PROGRESS");
+	}
+
+	@Test
+	void aStoppedQaRunIsCheckedToo() throws Exception {
+		Fixture f = fixture(true);
+		UUID run = runId(qaRun(f));
+		claim(run);
+		branchIs(QA_HEAD);
+		compareGives("src/main/java/Login.java");
+
+		mvc.perform(post(ORGS + "/" + f.org + "/agent-runs/" + run + "/stop").with(as(f.owner)))
+			.andExpect(status().is2xxSuccessful());
+
+		assertThat(text("SELECT status FROM brain.test_rounds WHERE id = ?", f.round)).isEqualTo("FAILED");
+	}
+
+	@Test
+	void anEarlyEndWithOnlyTestsMovesTheTestedCommit() throws Exception {
+		Fixture f = fixture(true);
+		UUID run = runId(qaRun(f));
+		String token = JsonPath.read(claim(run), "$.runToken");
+		branchIs(QA_HEAD);
+		compareGives("src/test/java/LoginTest.java");
+
+		finishFailed(run, token).andExpect(status().isNoContent());
+
+		assertThat(text("SELECT status || ' ' || tested_sha || ' ' || coalesce(qa_base_sha, 'checked') "
+				+ "FROM brain.test_rounds WHERE id = ?", f.round)).isEqualTo("OPEN " + QA_HEAD + " checked");
+		passTesting(f).andExpect(status().isOk());
+	}
+
+	@Test
+	void passingFirstChecksAQaRunThatWasNeverChecked() throws Exception {
+		Fixture f = fixture(true);
+		// As after a server restart: the run ended without its commits being looked at.
+		execute("UPDATE brain.test_rounds SET qa_base_sha = ? WHERE id = ?", START, f.round);
+		GITHUB.on("GET", REPO + "/compare/" + START + "..." + QA_HEAD, 502, "{}");
+		branchIs(QA_HEAD);
+
+		passTesting(f).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.detail").value("Could not check what the QA agent changed. Try again."));
+		assertThat(text("SELECT status FROM brain.test_rounds WHERE id = ?", f.round)).isEqualTo("OPEN");
+
+		compareGives("src/main/java/Login.java");
+		passTesting(f).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.detail")
+				.value("Files other than tests changed since the QA run began. The testing round was failed."));
+		assertThat(text("SELECT status FROM brain.test_rounds WHERE id = ?", f.round)).isEqualTo("FAILED");
+		assertThat(text("SELECT status FROM brain.tasks WHERE id = ?", f.task)).isEqualTo("IN_PROGRESS");
+	}
+
+	@Test
 	void aTextRunWritesTestCasesIntoTheRound() throws Exception {
 		Fixture f = fixture(false);
 		ai.next = new AgentAiClient.AgentRunResponse("SUBMITTED", null, null, json.readTree("""
@@ -200,6 +282,25 @@ class QaRunTest extends TeamApiTestBase {
 		return mvc.perform(post(ORGS + "/" + f.org + "/tasks/" + f.task + "/test-rounds/current/qa-run").with(as(f.owner)));
 	}
 
+	private static void branchIs(String sha) {
+		GITHUB.on("GET", REPO + "/git/ref/heads/pb/abc-login", 200, "{\"object\":{\"sha\":\"" + sha + "\"}}");
+	}
+
+	private ResultActions finishFailed(UUID run, String token) throws Exception {
+		return mvc.perform(post("/api/v1/worker/runs/" + run + "/finish").header("Authorization", "Bearer " + token)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"outcome\":\"LIMIT_REACHED\",\"headSha\":\"" + QA_HEAD
+					+ "\",\"checks\":[],\"criteriaReport\":[]}"));
+	}
+
+	private ResultActions passTesting(Fixture f) throws Exception {
+		return mvc.perform(post(ORGS + "/" + f.org + "/tasks/" + f.task + "/test-rounds/current/sign-off")
+			.with(as(f.owner))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"outcome\":\"PASSED\",\"headSha\":\"" + QA_HEAD + "\",\"version\":"
+					+ countRows("SELECT version FROM brain.test_rounds WHERE id = ?", f.round) + "}"));
+	}
+
 	private String claim(UUID run) throws Exception {
 		String ticket = runner.started.get(runner.started.size() - 1).ticket();
 		return mvc.perform(post("/api/v1/worker/claim").contentType(MediaType.APPLICATION_JSON)
@@ -209,6 +310,7 @@ class QaRunTest extends TeamApiTestBase {
 	}
 
 	private ResultActions finish(UUID run, String token) throws Exception {
+		branchIs(QA_HEAD);
 		String body = """
 				{"outcome":"SUCCEEDED","headSha":"%s","summary":"Added tests.",
 				 "checks":[{"name":"test","command":"./mvnw -q -B test","passed":11,"total":12,"failed":1,

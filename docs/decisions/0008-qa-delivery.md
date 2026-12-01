@@ -25,7 +25,8 @@ Up to Phase 7 a coding agent opened a pull request, a person with the task's job
 **The QA agent in a worker**
 
 - A QA run is an ordinary agent run marked `QA`. It never changes the task's status or the pull request's draft state.
-- With an open pull request it works on the same branch and may change test files only: files under `test`, `tests` or `__tests__`, or named `*.test.*`, `*.spec.*`, `*Test.java`, `*Tests.java` or `*IT.java`. The worker refuses other writes, and Spring compares the commits afterwards and fails both the run and the round if anything else changed.
+- With an open pull request it works on the same branch and may change test files only: files under `test`, `tests` or `__tests__` (not below `src/main`), or named `*.test.*`, `*.spec.*`, `*Test.java`, `*Tests.java` or `*IT.java`.
+- Three layers hold this. The worker refuses other writes, and in a QA run commits only test files, whatever its commands changed on disk. Spring compares the branch from the head the run started at, however the run ends (finished, stopped, limit or failure), counting a rename under both names and failing closed when GitHub cannot list every file. If that check did not happen, testing cannot pass until it does. A product change fails the round.
 - Without a pull request it writes test cases as text.
 
 **Defects are tasks**
@@ -43,6 +44,9 @@ Up to Phase 7 a coding agent opened a pull request, a person with the task's job
 
 - QA test commits are on the developer's branch and are part of the pull request.
 - A pushed product change by the QA agent cannot be undone by Spring. The round fails and a developer removes or keeps it.
+- A commit a person pushes while a QA run is going is part of the compared range, so product files in it also fail the round.
+- A round that was failed or cancelled before its QA changes could be checked is not checked later; the work returns to a developer and is reviewed again.
+- A pull request closed without a merge during testing cancels the round, and a defect without a job role cannot be marked Done by a status edit.
 - The test-file rule is by path, so a test helper outside those paths is refused, and product code placed under a test folder is allowed.
 - Code tasks finished before Phase 8 have no testing round, so they block a release sign-off until their testing is set to Off, which is audited.
 - A task that never had a round can still be approved, even if testing was switched on while it was in review.

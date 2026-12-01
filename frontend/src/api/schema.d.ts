@@ -2265,6 +2265,8 @@ export interface components {
             startSha?: string | null;
             /** Format: uuid */
             qaRunId?: string | null;
+            /** @description Set while a QA run's commits still have to be checked for changes outside the tests */
+            qaBaseSha?: string | null;
             testsPassed?: number | null;
             testsFailed?: number | null;
             testsSkipped?: number | null;
@@ -2387,7 +2389,7 @@ export interface components {
              * @enum {string}
              */
             mode?: "DEVELOP" | "QA";
-            /** @description QA only. The commit the testing round started from. */
+            /** @description QA only. The commit the run's changes are checked from. */
             baseSha?: string | null;
         };
         WorkerModelCall: {

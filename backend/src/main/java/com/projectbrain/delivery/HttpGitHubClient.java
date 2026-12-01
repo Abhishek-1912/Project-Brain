@@ -203,11 +203,18 @@ class HttpGitHubClient implements GitHubClient {
 	public List<ChangedFile> compare(InstallationToken token, RepoRef repo, String baseSha, String headSha) {
 		JsonNode files = send(token, "GET", path(repo, "/compare/" + seg(baseSha) + "..." + seg(headSha)), null)
 			.path("files");
+		// GitHub lists at most this many, so a full list may be missing files.
+		if (files.size() >= MAX_CHANGED_FILES) {
+			throw new GitHubException(200, "TOO_LARGE");
+		}
 		List<ChangedFile> changed = new ArrayList<>();
 		for (JsonNode file : files) {
-			if (changed.size() < MAX_CHANGED_FILES) {
-				changed.add(new ChangedFile(file.get("filename").asString(), file.get("status").asString(),
-						file.path("additions").asInt(), file.path("deletions").asInt()));
+			String status = file.get("status").asString();
+			changed.add(new ChangedFile(file.get("filename").asString(), status, file.path("additions").asInt(),
+					file.path("deletions").asInt()));
+			// A rename also removes the old path.
+			if ("renamed".equals(status) && file.hasNonNull("previous_filename")) {
+				changed.add(new ChangedFile(file.get("previous_filename").asString(), "removed", 0, 0));
 			}
 		}
 		return changed;

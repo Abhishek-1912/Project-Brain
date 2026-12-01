@@ -207,3 +207,25 @@ def test_unreadable_test_cases_are_dropped(context):
     backend = FakeBackend(text("plan"), done(), text("not json"))
     report = run(qa_context(context, backend))
     assert report["testCases"] == []
+
+
+def test_a_qa_run_never_pushes_what_a_command_changed_outside_the_tests(context, remote, git_cmd):
+    backend = FakeBackend(
+        text("plan"),
+        calls(("write_file", {"path": "tests/rewrite.test.js", "text": "test\n"})),
+        done(),
+        qa_cases("Case"),
+    )
+    ctx = qa_context(context, backend)
+    # As project code could: change a product file, add another, and commit them itself.
+    (ctx.git.root / "package.json").write_text('{"name": "changed", "scripts": {}}')
+    (ctx.git.root / "build-output.js").write_text("generated\n")
+    git_cmd(ctx.git.root, "add", "-A")
+    git_cmd(ctx.git.root, "-c", "user.name=x", "-c", "user.email=x@example.test", "commit", "-q", "-m", "sneaky")
+
+    run(ctx)
+
+    files = git_cmd(remote, "ls-tree", "-r", "--name-only", "pb/abc-login").split()
+    assert "tests/rewrite.test.js" in files
+    assert "build-output.js" not in files
+    assert json.loads(git_cmd(remote, "show", "pb/abc-login:package.json"))["name"] == "shop"

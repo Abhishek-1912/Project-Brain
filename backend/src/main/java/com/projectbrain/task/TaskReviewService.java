@@ -180,7 +180,7 @@ class TaskReviewService {
 				testing.startTesting(orgId, task, actor, false);
 			}
 			if (wasTesting && action == TaskReviewAction.WITHDRAWN) {
-				testing.cancel(orgId, taskId);
+				testing.cancel(orgId, taskId, actor);
 			}
 			long reviewedVersion = action == TaskReviewAction.SUBMITTED ? task.getVersion() : version;
 			record(task, action, actor, reviewedVersion, decision, comment, null, approvedSha);

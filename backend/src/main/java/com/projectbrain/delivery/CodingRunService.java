@@ -16,6 +16,7 @@ import com.projectbrain.delivery.api.PullRequestReader.TaskPullRequest;
 import com.projectbrain.delivery.api.RepositoryReader.LinkedRepository;
 import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.organization.api.Permission;
+import com.projectbrain.quality.api.Testing;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.task.api.TaskContract;
 import com.projectbrain.task.api.TaskContractReader;
@@ -80,11 +81,17 @@ class CodingRunService implements CodingRuns {
 
 	private final WorkerTokens workerTokens;
 
+	private final Testing testing;
+
+	private final QaChangeCheck qaChanges;
+
 	CodingRunService(OrgTx orgTx, RepositoryStore repositories, PullRequestStore pullRequests, WorkerStore workers,
 			WorkerTickets tickets, WorkerSlots slots, WorkerRunner runner, WorkerProperties properties,
 			GitHubAppTokens tokens, GitHubClient github, TaskRunAccess tasks, TaskContractReader contracts,
 			CodingRunSupport runs, AuditLog auditLog, org.springframework.context.ApplicationEventPublisher events,
-			@Value("${projectbrain.app-url:http://localhost:5173}") String appUrl, WorkerTokens workerTokens) {
+			@Value("${projectbrain.app-url:http://localhost:5173}") String appUrl, WorkerTokens workerTokens, Testing testing, QaChangeCheck qaChanges) {
+		this.testing = testing;
+		this.qaChanges = qaChanges;
 		this.workerTokens = workerTokens;
 		this.events = events;
 		this.orgTx = orgTx;
@@ -162,6 +169,7 @@ class CodingRunService implements CodingRuns {
 		UUID orgId = reservation.orgId();
 		UUID runId = reservation.runId();
 		String failure = "GITHUB_ERROR";
+		boolean startedQaCheck = false;
 		try {
 			Context context = orgTx.withOrgContext(actor, orgId, () -> {
 				RunnableTask task = tasks.find(orgId, reservation.taskId()).orElseThrow();
@@ -173,8 +181,14 @@ class CodingRunService implements CodingRuns {
 			InstallationToken token = token(context.repo());
 			RepoRef ref = new RepoRef(context.repo().owner(), context.repo().name());
 			if (reservation.qa()) {
-				// A QA run adds tests to the open pull request as it stands, draft or not.
-				context.open().orElseThrow();
+				// A QA run adds tests to the open pull request as it stands, draft or not. Its changes are checked from
+				// the head it starts at, which is noted before the worker can push anything.
+				TaskPullRequest open = context.open().orElseThrow();
+				String head = github.branchHead(token, ref, open.branch());
+				startedQaCheck = orgTx.withOrgContext(actor, orgId, () -> {
+					pullRequests.updateHead(orgId, open.id(), head);
+					return testing.startQaCheck(orgId, context.task().id(), head);
+				});
 			}
 			else if (context.open().isPresent()) {
 				draft(token, ref, context.open().get().number());
@@ -191,6 +205,10 @@ class CodingRunService implements CodingRuns {
 			log.warn("Coding run {} could not start: {} {}", runId, failure, ex.getClass().getSimpleName());
 			runs.end(orgId, runId, actor, "FAILED", failure);
 			slots.release(runId);
+			if (startedQaCheck) {
+				// No worker ran, so there is nothing to check.
+				forgetQaCheck(orgId, reservation.taskId(), actor);
+			}
 		}
 	}
 
@@ -202,15 +220,38 @@ class CodingRunService implements CodingRuns {
 	@Override
 	public void stopWorker(UUID orgId, UUID runId) {
 		workerTokens.revoke(runId);
+		Optional<WorkerStore.RunInfo> run;
 		try {
-			// Reads only the run's worker handle, so no person's context is needed.
-			Optional<String> handle = orgTx.withOrgContext(NO_PERSON, orgId,
-					() -> workers.run(orgId, runId).map(WorkerStore.RunInfo::handle));
-			handle.ifPresent(runner::stop);
+			// Reads only the run's own row, so no person's context is needed.
+			run = orgTx.withOrgContext(NO_PERSON, orgId, () -> workers.run(orgId, runId));
+			run.map(WorkerStore.RunInfo::handle).ifPresent(runner::stop);
 		}
 		finally {
 			slots.release(runId);
 		}
+		run.filter(found -> "QA".equals(found.mode())).ifPresent(found -> checkQaCommits(orgId, found));
+	}
+
+	/**
+	 * Once the worker is gone, whatever it pushed is checked, however the run ended. A finished run was checked already.
+	 * If this fails, the check is made again before testing can pass.
+	 */
+	private void checkQaCommits(UUID orgId, WorkerStore.RunInfo run) {
+		try {
+			qaChanges.inspect(orgId, run.taskId(), run.requestedBy(), null)
+				.ifPresent(finding -> qaChanges.apply(orgId, run.requestedBy(), finding,
+						"Files other than tests changed during the QA run: ", true));
+		}
+		catch (RuntimeException ex) {
+			log.warn("Could not check the QA changes of task {}: {}", run.taskId(), ex.getClass().getSimpleName());
+		}
+	}
+
+	private void forgetQaCheck(UUID orgId, UUID taskId, UUID actor) {
+		orgTx.withOrgContext(actor, orgId, () -> {
+			testing.open(orgId, taskId).ifPresent(round -> testing.qaChecked(orgId, round.id(), null));
+			return null;
+		});
 	}
 
 	private void openPullRequest(UUID orgId, UUID actor, Context context, InstallationToken token, RepoRef ref) {

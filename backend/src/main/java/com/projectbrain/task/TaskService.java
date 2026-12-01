@@ -59,9 +59,12 @@ class TaskService implements TaskCreator {
 
 	private final Releases releases;
 
+	private final TestingRules testing;
+
 	TaskService(TaskRepository tasks, OrgTx orgTx, ProjectLookup projects, CurrentUserProvider currentUser,
 			AuditLog auditLog, JobRoleLookup jobRoles, TaskContractService contracts, AgentRunGuard agentRuns,
-			Releases releases) {
+			Releases releases, TestingRules testing) {
+		this.testing = testing;
 		this.releases = releases;
 		this.agentRuns = agentRuns;
 		this.contracts = contracts;
@@ -269,6 +272,12 @@ class TaskService implements TaskCreator {
 				}
 			}
 			UUID nextRole = requireAllowedReviewChange(orgId, task, patch);
+			// A task without a job role skips the review flow, but not testing.
+			if (nextRole == null && patch.status() != null && patch.status().get() == TaskStatus.DONE
+					&& task.getStatus() != TaskStatus.DONE && testing.requiresTesting(orgId, task)
+					&& !testing.hasPassed(orgId, taskId)) {
+				throw new ConflictException("This work has not passed testing. Set a job role and submit it.");
+			}
 			task.setResponsibleJobRoleId(nextRole);
 			if (patch.assigneeId() != null) {
 				UUID assignee = patch.assigneeId().orElse(null);
