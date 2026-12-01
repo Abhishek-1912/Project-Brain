@@ -3878,6 +3878,127 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/contracts:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Commercial]
+      operationId: listContracts
+      summary: Contracts of a project or client, newest first. Owner and Admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Contract' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      parameters:
+        - { name: projectId, in: query, required: false, schema: { type: string } }
+        - { name: clientId, in: query, required: false, schema: { type: string } }
+    post:
+      tags: [Commercial]
+      operationId: createContract
+      summary: Create a draft contract for a linked project from an approved scope version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContractCreate' }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/contracts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Commercial]
+      operationId: getContract
+      summary: A contract with its milestones
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Commercial]
+      operationId: updateContract
+      summary: Replace a draft contract; milestones are replaced as a whole
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContractEdit' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Commercial]
+      operationId: deleteContract
+      summary: Delete a draft contract
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/contracts/{id}/send:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: sendContract
+      summary: Owner only. Number, freeze and send the contract to the client portal.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContractSent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/contracts/{id}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: withdrawContract
+      summary: Owner only. Withdraw a sent contract.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
 components:
   securitySchemes:
@@ -6006,3 +6127,92 @@ components:
         outcomeAt: { type: [string, 'null'], format: date-time }
         quotation: { oneOf: [{ $ref: '#/components/schemas/Quotation' }, { type: 'null' }] }
         version: { type: integer, format: int64 }
+    Party:
+      type: object
+      description: Seller or buyer details copied into a document when it was sent
+      properties:
+        name: { type: [string, 'null'] }
+        address: { type: [string, 'null'] }
+        taxId: { type: [string, 'null'] }
+        paymentInstructions: { type: [string, 'null'] }
+    MilestoneInput:
+      type: object
+      required: [title, amount]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        amount: { type: string, description: 'More than 0, up to 2 decimals, before tax' }
+        dueOn: { type: [string, 'null'], format: date }
+        dueNote: { type: [string, 'null'], maxLength: 200 }
+    Milestone:
+      type: object
+      required: [id, position, title, amount]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer }
+        title: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        dueOn: { type: [string, 'null'], format: date }
+        dueNote: { type: [string, 'null'] }
+        invoiceId: { type: [string, 'null'], format: uuid }
+    ContractCreate:
+      type: object
+      required: [projectId, scopeVersionId, title, currency, milestones]
+      properties:
+        projectId: { type: string, format: uuid }
+        scopeVersionId: { type: string, format: uuid }
+        proposalId: { type: [string, 'null'], format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        startsOn: { type: [string, 'null'], format: date }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        ownershipTerms: { type: [string, 'null'], maxLength: 20000 }
+        confidentialityTerms: { type: [string, 'null'], maxLength: 20000 }
+        paymentTerms: { type: [string, 'null'], maxLength: 20000 }
+        milestones: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/MilestoneInput' } }
+    ContractEdit:
+      type: object
+      required: [scopeVersionId, title, currency, milestones, version]
+      properties:
+        scopeVersionId: { type: string, format: uuid }
+        proposalId: { type: [string, 'null'], format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        startsOn: { type: [string, 'null'], format: date }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        ownershipTerms: { type: [string, 'null'], maxLength: 20000 }
+        confidentialityTerms: { type: [string, 'null'], maxLength: 20000 }
+        paymentTerms: { type: [string, 'null'], maxLength: 20000 }
+        milestones: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/MilestoneInput' } }
+        version: { type: integer, format: int64 }
+    Contract:
+      type: object
+      required: [id, clientId, projectId, scopeVersionId, title, currency, total, status, milestones, version]
+      properties:
+        id: { type: string, format: uuid }
+        clientId: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        scopeVersionId: { type: string, format: uuid }
+        proposalId: { type: [string, 'null'], format: uuid }
+        number: { type: [integer, 'null'], description: '1, 2, 3 per project, set when sent' }
+        title: { type: string }
+        startsOn: { type: [string, 'null'], format: date }
+        currency: { type: string }
+        ownershipTerms: { type: [string, 'null'] }
+        confidentialityTerms: { type: [string, 'null'] }
+        paymentTerms: { type: [string, 'null'] }
+        total: { $ref: '#/components/schemas/Money' }
+        seller: { oneOf: [{ $ref: '#/components/schemas/Party' }, { type: 'null' }] }
+        buyer: { oneOf: [{ $ref: '#/components/schemas/Party' }, { type: 'null' }] }
+        status: { type: string, enum: [DRAFT, SENT, ACCEPTED, CHANGES_REQUESTED, WITHDRAWN] }
+        sentAt: { type: [string, 'null'], format: date-time }
+        withdrawnAt: { type: [string, 'null'], format: date-time }
+        decidedByName: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decisionComment: { type: [string, 'null'] }
+        milestones: { type: array, items: { $ref: '#/components/schemas/Milestone' } }
+        version: { type: integer, format: int64 }
+    ContractSent:
+      allOf:
+        - $ref: '#/components/schemas/Contract'
+        - type: object
+          required: [hasPortalAccess]
+          properties:
+            hasPortalAccess: { type: boolean, description: 'Whether any client contact can see it in the portal yet' }
