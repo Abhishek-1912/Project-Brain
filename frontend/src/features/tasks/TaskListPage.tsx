@@ -255,6 +255,7 @@ function ProjectTasks({ projectId }: { projectId: string }) {
         <span className="flex flex-wrap gap-4">
           <Link to={`${projectsPath}/projects/${projectId}/defects`}>Defects</Link>
           <Link to={`${projectsPath}/projects/${projectId}/releases`}>Releases</Link>
+          <Link to={`${projectsPath}/projects/${projectId}/client`}>Client</Link>
           <Link to={`${projectsPath}/projects/${projectId}/requirements`}>Requirements</Link>
           <Link to={`${projectsPath}/projects/${projectId}/architecture`}>Architecture</Link>
           <Link to={`${projectsPath}/projects/${projectId}/knowledge`}>Knowledge</Link>

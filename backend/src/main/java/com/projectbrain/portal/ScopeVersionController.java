@@ -34,6 +34,11 @@ class ScopeVersionController {
 		return scopes.list(orgId, projectId);
 	}
 
+	@GetMapping(ORG + "/projects/{projectId}/scope-versions/stories")
+	List<ScopeVersionService.StoryChoice> stories(@PathVariable UUID orgId, @PathVariable UUID projectId) {
+		return scopes.stories(orgId, projectId);
+	}
+
 	@PostMapping(ORG + "/projects/{projectId}/scope-versions")
 	@ResponseStatus(HttpStatus.CREATED)
 	ScopeVersionView send(@PathVariable UUID orgId, @PathVariable UUID projectId,

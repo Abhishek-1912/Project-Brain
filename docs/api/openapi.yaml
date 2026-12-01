@@ -3506,6 +3506,32 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /organizations/{orgId}/projects/{projectId}/scope-versions/stories:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Portal]
+      operationId: listScopeStories
+      summary: The project's approved stories, including converted ones, to choose from for a scope version
+      responses:
+        '200':
+          description: Stories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, title, priority, status]
+                  properties:
+                    id: { type: string, format: uuid }
+                    title: { type: string }
+                    priority: { type: string }
+                    status: { type: string, enum: [APPROVED, CONVERTED] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:

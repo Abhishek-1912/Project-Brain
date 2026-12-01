@@ -72,6 +72,18 @@ class ScopeVersionApiTest extends CrmApiTestBase {
 	}
 
 	@Test
+	void theScopeFormListsTheProjectsApprovedStories() throws Exception {
+		Fixture f = fixture();
+		seedStory(f.o(), f.project(), "Pay online", "CONVERTED");
+		seedStory(f.o(), f.project(), "Draft idea", "DRAFT");
+		get(f.o().viewer(), f.versions() + "/stories").andExpect(status().isOk())
+			.andExpect(jsonPath("$", hasSize(2)))
+			.andExpect(jsonPath("$[0].title").isNotEmpty())
+			.andExpect(jsonPath("$[0].priority").value("HIGH"));
+		get(f.o().outsider(), f.versions() + "/stories").andExpect(status().isNotFound());
+	}
+
+	@Test
 	void theOwnerSendsWhenNobodyHoldsTheRole() throws Exception {
 		Fixture f = fixture();
 		execute("DELETE FROM brain.project_job_roles WHERE project_id = ?", f.project());

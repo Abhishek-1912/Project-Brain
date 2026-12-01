@@ -39,6 +39,7 @@ import { ClientDetailPage } from './features/crm/ClientDetail'
 import { ClientsPage } from './features/crm/ClientsPage'
 import { LeadDetailPage } from './features/crm/LeadDetail'
 import { LeadsPage } from './features/crm/LeadsPage'
+import { ProjectClientPage } from './features/portalTeam/ProjectClientPage'
 function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -131,6 +132,7 @@ export function AppRoutes() {
           <Route path="projects/:projectId/delivery" element={<ProjectDeliveryPage />} />
           <Route path="projects/:projectId/defects" element={<DefectsPage />} />
           <Route path="projects/:projectId/releases" element={<ReleasesPage />} />
+          <Route path="projects/:projectId/client" element={<ProjectClientPage />} />
           <Route path="projects/:projectId/releases/:releaseId" element={<ReleaseDetail />} />
           <Route path="crm/leads" element={<LeadsPage />} />
           <Route path="crm/leads/:leadId" element={<LeadDetailPage />} />

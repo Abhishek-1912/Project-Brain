@@ -4,6 +4,7 @@ import { InlineAlert } from '../../components/InlineAlert'
 import { LoadingState } from '../../components/LoadingState'
 import { useCurrentOrg } from '../organizations/useOrganizations'
 import { useTestingQueue } from '../quality/useTesting'
+import { ClientDecisionsSection } from '../portalTeam/ClientDecisionsSection'
 import { TaskPanel } from '../tasks/TaskPanel'
 import { useMembers, type Task } from '../tasks/useTasks'
 import { reviewReason, useMyReviews, type ReviewQueueItem } from './useReviews'
@@ -167,6 +168,7 @@ function OrganizationReviews({ orgId }: { orgId: string }) {
           )}
         </section>
       )}
+      <ClientDecisionsSection orgId={orgId} />
       {openItem && (
         <TaskPanel
           key={openItem.task.id}

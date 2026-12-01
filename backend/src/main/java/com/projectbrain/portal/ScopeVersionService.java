@@ -98,6 +98,17 @@ class ScopeVersionService {
 		});
 	}
 
+	/** The project's approved stories, including converted ones, for choosing what goes into a scope version. */
+	List<StoryChoice> stories(UUID orgId, UUID projectId) {
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			projects.requireStatus(orgId, projectId);
+			return requirements.approvedStories(orgId, projectId)
+				.stream()
+				.map(s -> new StoryChoice(s.id(), s.title(), s.priority(), s.status()))
+				.toList();
+		});
+	}
+
 	ScopeVersionView send(UUID orgId, UUID projectId, String summary, List<UUID> storyIds) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
@@ -162,6 +173,9 @@ class ScopeVersionService {
 				.query((row, n) -> PortalReadStore.scope(row))
 				.single();
 		});
+	}
+
+	record StoryChoice(UUID id, String title, String priority, String status) {
 	}
 
 	record ScopeVersionList(List<ScopeVersionView> versions, boolean hasPortalAccess) {

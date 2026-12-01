@@ -4,6 +4,7 @@ import { ApiError } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
 import { InlineAlert } from '../../components/InlineAlert'
 import { LoadingState } from '../../components/LoadingState'
+import { ReleaseClientCard } from '../portalTeam/ReleaseClientCard'
 import { useCurrentOrg } from '../organizations/useOrganizations'
 import { useProject } from '../projects/useProjects'
 import { downloadReleaseNotes } from './releaseFile'
@@ -309,6 +310,7 @@ function ReleaseView({ release, back }: { release: Release; back: string }) {
           </div>
         </Dialog>
       )}
+      <ReleaseClientCard release={release} />
     </section>
   )
 }
