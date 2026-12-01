@@ -1,6 +1,6 @@
 # Phase 9 Part A: CRM and Client Portal Design
 
-Status: Draft, waiting for the developer's approval
+Status: Approved by the developer on 2026-12-01
 Date: 2026-12-01
 Builds on: Phase 8 design (`2026-11-30-phase-8-qa-delivery-design.md`), ADR 0001 to ADR 0008
 Roadmap line: "Client and commercial modules: Client portal, CRM, proposals, billing" (this is part A; part B is proposals, contracts, billing, profitability and reporting)
