@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 class ClientStore {
 
 	private static final String CLIENT = """
-			SELECT id, name, status, notes, lead_id, created_at, updated_at, version
+			SELECT id, name, status, notes, lead_id, billing_address, tax_id, created_at, updated_at, version
 			FROM brain.clients WHERE organization_id = :orgId
 			""";
 
@@ -90,9 +90,10 @@ class ClientStore {
 			.update();
 	}
 
-	void update(UUID orgId, UUID id, String name, String notes, String status) {
+	void update(UUID orgId, UUID id, String name, String notes, String status, String billingAddress, String taxId) {
 		jdbc.sql("""
-				UPDATE brain.clients SET name = :name, notes = :notes, status = :status, updated_at = now(),
+				UPDATE brain.clients SET name = :name, notes = :notes, status = :status, billing_address = :billingAddress,
+				    tax_id = :taxId, updated_at = now(),
 				    version = version + 1
 				WHERE organization_id = :orgId AND id = :id
 				""")
@@ -101,6 +102,8 @@ class ClientStore {
 			.param("name", name)
 			.param("notes", notes)
 			.param("status", status)
+			.param("billingAddress", billingAddress)
+			.param("taxId", taxId)
 			.update();
 	}
 
@@ -178,7 +181,7 @@ class ClientStore {
 
 	Optional<ClientRef> clientOfProject(UUID orgId, UUID projectId) {
 		return jdbc.sql("""
-				SELECT c.id, c.name, c.status FROM brain.client_projects cp
+				SELECT c.id, c.name, c.status, c.billing_address, c.tax_id FROM brain.client_projects cp
 				JOIN brain.clients c ON c.organization_id = cp.organization_id AND c.id = cp.client_id
 				WHERE cp.organization_id = :orgId AND cp.project_id = :projectId
 				""")
@@ -189,7 +192,7 @@ class ClientStore {
 	}
 
 	Optional<ClientRef> clientRef(UUID orgId, UUID clientId) {
-		return jdbc.sql("SELECT id, name, status FROM brain.clients WHERE organization_id = :orgId AND id = :id")
+		return jdbc.sql("SELECT id, name, status, billing_address, tax_id FROM brain.clients WHERE organization_id = :orgId AND id = :id")
 			.param("orgId", orgId)
 			.param("id", clientId)
 			.query((row, n) -> ref(row))
@@ -217,7 +220,8 @@ class ClientStore {
 			.update();
 	}
 
-	record ClientView(UUID id, String name, String status, String notes, UUID leadId, OffsetDateTime createdAt,
+	record ClientView(UUID id, String name, String status, String notes, UUID leadId, String billingAddress, String taxId,
+			OffsetDateTime createdAt,
 			OffsetDateTime updatedAt, long version) {
 	}
 
@@ -241,12 +245,12 @@ class ClientStore {
 
 	private static ClientRef ref(ResultSet row) throws SQLException {
 		return new ClientRef(row.getObject("id", UUID.class), row.getString("name"),
-				"ACTIVE".equals(row.getString("status")));
+				"ACTIVE".equals(row.getString("status")), row.getString("billing_address"), row.getString("tax_id"));
 	}
 
 	private static ClientView client(ResultSet row) throws SQLException {
 		return new ClientView(row.getObject("id", UUID.class), row.getString("name"), row.getString("status"),
-				row.getString("notes"), row.getObject("lead_id", UUID.class),
+				row.getString("notes"), row.getObject("lead_id", UUID.class), row.getString("billing_address"), row.getString("tax_id"),
 				row.getObject("created_at", OffsetDateTime.class), row.getObject("updated_at", OffsetDateTime.class),
 				row.getLong("version"));
 	}

@@ -15,7 +15,7 @@ public interface ClientDirectory {
 
 	Optional<ContactRef> contact(UUID orgId, UUID contactId);
 
-	record ClientRef(UUID id, String name, boolean active) {
+	record ClientRef(UUID id, String name, boolean active, String billingAddress, String taxId) {
 	}
 
 	record ContactRef(UUID id, UUID clientId, String name, String email) {

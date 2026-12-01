@@ -57,7 +57,8 @@ class ClientController {
 
 	@PatchMapping("/clients/{clientId}")
 	ClientView update(@PathVariable UUID orgId, @PathVariable UUID clientId, @Valid @RequestBody EditRequest request) {
-		return clients.update(orgId, clientId, request.name(), request.notes(), request.status(), request.version());
+		return clients.update(orgId, clientId, request.name(), request.notes(), request.status(),
+				request.billingAddress(), request.taxId(), request.version());
 	}
 
 	@PostMapping("/clients/{clientId}/contacts")
@@ -113,7 +114,8 @@ class ClientController {
 	}
 
 	record EditRequest(@NotBlank @Size(max = 200) String name, @Size(max = 10000) String notes,
-			@NotNull @Pattern(regexp = "ACTIVE|ARCHIVED") String status, @NotNull Long version) {
+			@NotNull @Pattern(regexp = "ACTIVE|ARCHIVED") String status, @Size(max = 1000) String billingAddress,
+			@Size(max = 50) String taxId, @NotNull Long version) {
 	}
 
 	record ContactRequest(@NotBlank @Size(max = 200) String name, @Size(max = 320) String email,

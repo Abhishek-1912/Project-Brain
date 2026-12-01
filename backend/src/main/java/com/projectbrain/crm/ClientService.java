@@ -88,7 +88,8 @@ class ClientService {
 		auditLog.record(orgId, "CLIENT_CREATED", "CLIENT", id, Map.of());
 	}
 
-	ClientView update(UUID orgId, UUID clientId, String name, String notes, String status, long version) {
+	ClientView update(UUID orgId, UUID clientId, String name, String notes, String status, String billingAddress,
+			String taxId, long version) {
 		return orgTx.inOrg(orgId, Permission.MANAGE_CRM, () -> {
 			ClientView client = clients.lock(orgId, clientId)
 				.orElseThrow(() -> new NotFoundException("Client not found."));
@@ -97,13 +98,16 @@ class ClientService {
 			}
 			String cleanName = CrmViews.clean(name);
 			String cleanNotes = CrmViews.clean(notes);
+			String cleanAddress = CrmViews.clean(billingAddress);
+			String cleanTaxId = CrmViews.clean(taxId);
 			requireFreeName(orgId, cleanName, clientId);
-			uniquely(() -> clients.update(orgId, clientId, cleanName, cleanNotes, status));
+			uniquely(() -> clients.update(orgId, clientId, cleanName, cleanNotes, status, cleanAddress, cleanTaxId));
 			if (!status.equals(client.status())) {
 				auditLog.record(orgId, "ACTIVE".equals(status) ? "CLIENT_RESTORED" : "CLIENT_ARCHIVED", "CLIENT",
 						clientId, Map.of());
 			}
-			if (!cleanName.equals(client.name()) || !Objects.equals(cleanNotes, client.notes())) {
+			if (!cleanName.equals(client.name()) || !Objects.equals(cleanNotes, client.notes())
+					|| !Objects.equals(cleanAddress, client.billingAddress()) || !Objects.equals(cleanTaxId, client.taxId())) {
 				auditLog.record(orgId, "CLIENT_UPDATED", "CLIENT", clientId, Map.of());
 			}
 			return require(orgId, clientId);

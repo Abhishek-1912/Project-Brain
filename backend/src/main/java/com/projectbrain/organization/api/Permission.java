@@ -8,6 +8,8 @@ public enum Permission {
 	/** Owner and Admin: leads, clients, contacts, opportunities, follow-ups and portal access. */
 	MANAGE_CRM,
 	/** Owner and Admin: quotations, proposals, contract drafts, invoices and manual payments. */
-	MANAGE_COMMERCIAL
+	MANAGE_COMMERCIAL,
+	/** Owner only: send or withdraw contracts, cancel invoices, void payments, edit billing settings. */
+	APPROVE_COMMERCIAL
 
 }
