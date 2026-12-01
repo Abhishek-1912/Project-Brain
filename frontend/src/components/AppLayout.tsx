@@ -34,6 +34,7 @@ function OrganizationNav() {
   const activityPath = `/orgs/${org.id}/agent-activity`
   const usagePath = `/orgs/${org.id}/usage`
   const integrationsPath = `/orgs/${org.id}/integrations`
+  const crmPath = `/orgs/${org.id}/crm/leads`
   const section =
     pathname === auditPath
       ? 'audit'
@@ -47,6 +48,8 @@ function OrganizationNav() {
         ? 'usage'
       : pathname === integrationsPath
         ? 'integrations'
+      : pathname.startsWith(`/orgs/${org.id}/crm/`)
+        ? 'crm'
       : pathname === teamPath
         ? 'team'
         : pathname === reviewsPath
@@ -80,6 +83,11 @@ function OrganizationNav() {
           )}
         </span>
       </Link>
+      {can('MANAGE_CRM') && (
+        <Link to={crmPath} {...itemProps('crm')}>
+          CRM
+        </Link>
+      )}
       <Link to={teamPath} {...itemProps('team')}>
         Team
       </Link>
