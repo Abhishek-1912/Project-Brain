@@ -137,6 +137,23 @@ class HttpAgentAiClient implements AgentAiClient {
 	}
 
 	@Override
+	public ReleaseNotes releaseNotes(ReleaseNotesRequest request) {
+		HttpResponse<InputStream> response = send("/v1/release-notes", request, DRAFT_TIMEOUT);
+		try (InputStream body = response.body()) {
+			byte[] bytes = body.readAllBytes();
+			if (response.statusCode() != 200) {
+				throw failure(bytes);
+			}
+			JsonNode answer = json.readTree(bytes);
+			return new ReleaseNotes(answer.required("result").required("notes").asString(),
+					usage(answer.required("usage")));
+		}
+		catch (IOException | JacksonException ex) {
+			throw new AgentAiException("PROVIDER_ERROR");
+		}
+	}
+
+	@Override
 	public JsonNode modelCall(JsonNode request) {
 		HttpResponse<InputStream> response = send("/v1/model/call", request, MODEL_CALL_TIMEOUT);
 		try (InputStream body = response.body()) {

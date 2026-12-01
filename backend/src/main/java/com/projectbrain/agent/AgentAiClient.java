@@ -23,6 +23,28 @@ public interface AgentAiClient {
 		throw new AgentAiException("SERVICE_UNAVAILABLE");
 	}
 
+	/** One model call that rewrites a release's draft notes. */
+	default ReleaseNotes releaseNotes(ReleaseNotesRequest request) {
+		throw new AgentAiException("SERVICE_UNAVAILABLE");
+	}
+
+	record ReleaseNotesRequest(String provider, String model, String releaseName, String draft,
+			List<ReleaseNoteItem> items) {
+
+		/** Leaves out the project text, so it cannot reach a log. */
+		@Override
+		public String toString() {
+			return "ReleaseNotesRequest[provider=" + provider + ", model=" + model + "]";
+		}
+
+	}
+
+	record ReleaseNoteItem(String title, String summary) {
+	}
+
+	record ReleaseNotes(String notes, Usage usage) {
+	}
+
 	record AgentRunRequest(UUID runId, UUID projectId, String provider, String model, String rolePrompt,
 			String playbook, List<String> allowedTools, String outputKind, Contract contract,
 			List<String> rejectionComments, long tokenCap, int stepCap, int timeCapSeconds, String mcpUrl,

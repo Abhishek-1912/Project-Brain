@@ -2,8 +2,10 @@ package com.projectbrain.task;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.projectbrain.delivery.api.PullRequestReader;
 import com.projectbrain.quality.api.RoundView;
@@ -66,6 +68,23 @@ class TaskReleasesAdapter implements TaskReleases {
 		// Always in the same order, so two releases locking the same tasks cannot deadlock.
 		taskIds.stream().sorted().forEach(id -> tasks.lockByOrganizationIdAndId(orgId, id));
 		return find(orgId, projectId, taskIds);
+	}
+
+	@Override
+	public Map<UUID, String> descriptions(UUID orgId, Collection<UUID> taskIds) {
+		if (taskIds.isEmpty()) {
+			return Map.of();
+		}
+		return jdbc.sql("""
+				SELECT id, description FROM brain.tasks
+				WHERE organization_id = :orgId AND id IN (:ids) AND description IS NOT NULL
+				""")
+			.param("orgId", orgId)
+			.param("ids", taskIds)
+			.query((row, n) -> Map.entry(row.getObject("id", UUID.class), row.getString("description")))
+			.list()
+			.stream()
+			.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 	}
 
 	@Override

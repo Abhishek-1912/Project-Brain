@@ -79,6 +79,12 @@ class ReleaseController {
 		return new NotesView(releases.draftNotes(orgId, releaseId));
 	}
 
+	@PostMapping("/releases/{releaseId}/notes/improve")
+	NotesView improve(@PathVariable UUID orgId, @PathVariable UUID releaseId,
+			@Valid @RequestBody ImproveRequest request) {
+		return new NotesView(releases.improveNotes(orgId, releaseId, request.draft()));
+	}
+
 	@PostMapping("/releases/{releaseId}/sign-off")
 	ReleaseDetail signOff(@PathVariable UUID orgId, @PathVariable UUID releaseId,
 			@Valid @RequestBody SignOffRequest request) {
@@ -100,6 +106,9 @@ class ReleaseController {
 	}
 
 	record NotesView(String notes) {
+	}
+
+	record ImproveRequest(@NotBlank @Size(max = 50000) String draft) {
 	}
 
 	/** Setters record presence, so an explicit null clears the notes. */

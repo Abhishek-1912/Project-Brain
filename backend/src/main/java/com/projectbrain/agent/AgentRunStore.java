@@ -380,6 +380,22 @@ class AgentRunStore implements AgentRunGuard {
 			.update();
 	}
 
+	/** A single model call for release notes, which belongs to a project and no task. Finished like a draft. */
+	void insertReleaseNotes(UUID id, UUID orgId, UUID projectId, UUID actor, String provider, String model) {
+		jdbc.sql("""
+				INSERT INTO brain.ai_runs (id, organization_id, project_id, run_type, status, requested_by, provider, model,
+				    started_at)
+				VALUES (:id, :orgId, :projectId, 'RELEASE_NOTES', 'RUNNING', :actor, :provider, :model, now())
+				""")
+			.param("id", id)
+			.param("orgId", orgId)
+			.param("projectId", projectId)
+			.param("actor", actor)
+			.param("provider", provider)
+			.param("model", model)
+			.update();
+	}
+
 	/** errorCode is null for a successful draft. usage is null when the AI service reported none. */
 	void finishDraft(UUID orgId, UUID runId, String errorCode, Usage usage) {
 		int finished = jdbc.sql("""

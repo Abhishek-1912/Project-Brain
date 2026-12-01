@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import com.projectbrain.agent.api.ReleaseNotesWriter;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.delivery.api.ReleasePublisher;
 import com.projectbrain.delivery.api.ReleasePublisher.PublishException;
@@ -57,8 +58,12 @@ class ReleaseService {
 
 	private final ReleasePublisher publisher;
 
+	private final ReleaseNotesWriter notesWriter;
+
 	ReleaseService(ReleaseStore store, OrgTx orgTx, CurrentUserProvider currentUser, AuditLog auditLog,
-			ProjectLookup projects, TaskReleases tasks, RepositoryReader repositories, ReleasePublisher publisher) {
+			ProjectLookup projects, TaskReleases tasks, RepositoryReader repositories, ReleasePublisher publisher,
+			ReleaseNotesWriter notesWriter) {
+		this.notesWriter = notesWriter;
 		this.store = store;
 		this.orgTx = orgTx;
 		this.currentUser = currentUser;
@@ -158,6 +163,25 @@ class ReleaseService {
 			return ReleaseNotesDraft.build(release.name(), draftItems(items, "TASK"), draftItems(items, "DEFECT"),
 					draftItems(tasks.openDefects(orgId, release.projectId()), "DEFECT"));
 		});
+	}
+
+	/** Rewrites a draft of the notes with AI. Nothing is saved; a person edits the answer and saves it. */
+	String improveNotes(UUID orgId, UUID releaseId, String draft) {
+		record Input(UUID projectId, String name, List<ReleaseNotesWriter.Item> items) {
+		}
+		Input input = orgTx.inOrg(orgId, Permission.MANAGE_PROJECTS, () -> {
+			Release release = require(orgId, releaseId);
+			if (release.signedOff()) {
+				throw new ConflictException(SIGNED);
+			}
+			requireWritable(orgId, release.projectId());
+			List<ReleaseTask> items = items(orgId, release);
+			Map<UUID, String> descriptions = tasks.descriptions(orgId, items.stream().map(ReleaseTask::id).toList());
+			return new Input(release.projectId(), release.name(), items.stream()
+				.map(task -> new ReleaseNotesWriter.Item(task.title(), descriptions.getOrDefault(task.id(), "")))
+				.toList());
+		});
+		return notesWriter.improve(orgId, input.projectId(), input.name(), draft, input.items());
 	}
 
 	ReleaseDetail signOff(UUID orgId, UUID releaseId, boolean confirmOpenDefects, long version) {

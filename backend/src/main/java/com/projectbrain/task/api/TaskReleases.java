@@ -2,6 +2,7 @@ package com.projectbrain.task.api;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Tasks as releases see them. Every method must run inside an organization transaction. */
@@ -18,6 +19,9 @@ public interface TaskReleases {
 
 	/** As find, holding the tasks until the transaction ends, so none is reopened meanwhile. */
 	List<ReleaseTask> lock(UUID orgId, UUID projectId, Collection<UUID> taskIds);
+
+	/** The description of each of these tasks that has one. */
+	Map<UUID, String> descriptions(UUID orgId, Collection<UUID> taskIds);
 
 	/** False when the task's work needed testing and has not passed it, at the merged commit for merged code. */
 	boolean testedForRelease(UUID orgId, UUID taskId);

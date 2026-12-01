@@ -108,6 +108,24 @@ class HttpAgentAiClientTest {
 	}
 
 	@Test
+	void releaseNotesAreReadWithTheirUsage() throws Exception {
+		HttpAgentAiClient client = serve(exchange -> {
+			assertThat(exchange.getRequestURI().getPath()).isEqualTo("/v1/release-notes");
+			byte[] body = "{\"result\":{\"notes\":\"Better\"},\"usage\":{\"provider\":\"groq\",\"model\":\"m\",\"promptVersion\":\"release-notes-v1\",\"inputTokens\":7,\"outputTokens\":2}}"
+				.getBytes(StandardCharsets.UTF_8);
+			exchange.sendResponseHeaders(200, body.length);
+			exchange.getResponseBody().write(body);
+			exchange.close();
+		});
+
+		AgentAiClient.ReleaseNotes notes = client.releaseNotes(new AgentAiClient.ReleaseNotesRequest("groq", "m", "v1",
+				"Draft", List.of(new AgentAiClient.ReleaseNoteItem("T", ""))));
+
+		assertThat(notes.notes()).isEqualTo("Better");
+		assertThat(notes.usage().outputTokens()).isEqualTo(2);
+	}
+
+	@Test
 	void aStreamThatNeverEndsIsCutOff() throws Exception {
 		CountDownLatch done = new CountDownLatch(1);
 		serve(exchange -> {

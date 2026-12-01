@@ -11,7 +11,13 @@ from .extract import ExtractionError, extract_text
 from .providers import get_provider, provider_factory
 from .generation import analyze as run_analysis
 from .embeddings import DIMENSIONS, MODEL_NAME, Embedder, EmbeddingUnavailable, embed_texts, get_embedder
-from .generation import answer_question, draft_contract, generate_stories, run_architecture_step
+from .generation import (
+    answer_question,
+    draft_contract,
+    generate_stories,
+    rewrite_release_notes,
+    run_architecture_step,
+)
 from .model_call import call_model
 from .provider import AiProvider, ProviderError
 from .prompts import architecture_payload
@@ -25,6 +31,7 @@ from .schemas import (
     ContractDraftRequest,
     EmbedRequest,
     ModelCallRequest,
+    ReleaseNotesRequest,
     StoriesRequest,
 )
 from .security import ServiceGuard
@@ -103,6 +110,15 @@ def contract_draft(
     factory: Callable[[str, str], AiProvider] = Depends(provider_factory),
 ) -> dict[str, Any]:
     result, usage = draft_contract(factory(request.provider, request.model), request)
+    return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
+
+
+@app.post("/v1/release-notes")
+def release_notes(
+    request: ReleaseNotesRequest,
+    factory: Callable[[str, str], AiProvider] = Depends(provider_factory),
+) -> dict[str, Any]:
+    result, usage = rewrite_release_notes(factory(request.provider, request.model), request)
     return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
 
 

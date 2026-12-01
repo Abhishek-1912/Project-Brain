@@ -57,6 +57,11 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
 		return problem(422, ex.getMessage());
 	}
 
+	@ExceptionHandler(BadGatewayException.class)
+	ResponseEntity<Object> badGateway(BadGatewayException ex) {
+		return problem(502, ex.getMessage());
+	}
+
 	@ExceptionHandler(ServiceUnavailableException.class)
 	ResponseEntity<Object> serviceUnavailable(ServiceUnavailableException ex) {
 		return problem(503, ex.getMessage());

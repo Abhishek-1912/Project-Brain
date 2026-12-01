@@ -685,6 +685,45 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /organizations/{orgId}/releases/{releaseId}/notes/improve:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: releaseId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Releases]
+      operationId: improveReleaseNotes
+      summary: Rewrite draft notes with AI; nothing is saved (owner or admin)
+      description: >
+        One model call with the Project Manager agent's model, within the monthly budget, recorded as a RELEASE_NOTES
+        run. 502 when no usable answer comes back.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [draft]
+              properties:
+                draft: { type: string, minLength: 1, maxLength: 50000 }
+      responses:
+        '200':
+          description: Rewritten notes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReleaseNotes' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502':
+          description: The notes could not be improved
+
   /organizations/{orgId}/releases/{releaseId}/sign-off:
     parameters:
       - $ref: '#/components/parameters/OrgId'
@@ -3459,7 +3498,7 @@ components:
       required: [runId, runType, projectId, inputTokens, outputTokens, costUsd, status, createdAt]
       properties:
         runId: { type: string, format: uuid }
-        runType: { type: string, enum: [ANALYSIS, STORIES, ARCHITECTURE, AGENT, CONTRACT_DRAFT] }
+        runType: { type: string, enum: [ANALYSIS, STORIES, ARCHITECTURE, AGENT, CONTRACT_DRAFT, RELEASE_NOTES] }
         projectId: { type: string, format: uuid }
         taskId: { type: [string, 'null'], format: uuid }
         agentName: { type: [string, 'null'] }
@@ -3875,7 +3914,7 @@ components:
           type: [string, 'null']
           format: uuid
           description: Set only for analysis and story runs.
-        runType: { type: string, enum: [ANALYSIS, STORIES, ARCHITECTURE, AGENT, CONTRACT_DRAFT] }
+        runType: { type: string, enum: [ANALYSIS, STORIES, ARCHITECTURE, AGENT, CONTRACT_DRAFT, RELEASE_NOTES] }
         status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, NEEDS_INPUT, LIMIT_REACHED] }
         provider: { type: [string, 'null'] }
         model: { type: [string, 'null'] }
