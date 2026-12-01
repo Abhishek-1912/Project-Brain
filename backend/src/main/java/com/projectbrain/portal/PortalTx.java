@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import com.projectbrain.identity.api.CurrentUserProvider;
+import com.projectbrain.shared.web.NotFoundException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -33,6 +34,24 @@ class PortalTx {
 		UUID user = currentUser.get().id();
 		return transactions.execute(status -> {
 			setContext(user, "");
+			return work.get();
+		});
+	}
+
+	/** Refuses with 404 unless the signed-in user is a client user of this active client. */
+	<T> T inClient(UUID clientId, Supplier<T> work) {
+		UUID user = currentUser.get().id();
+		return transactions.execute(status -> {
+			setContext(user, "");
+			UUID org = jdbc.sql("SELECT brain.portal_client_org(:clientId)")
+				.param("clientId", clientId)
+				.query(UUID.class)
+				.optional()
+				.orElse(null);
+			if (org == null) {
+				throw new NotFoundException("Not found.");
+			}
+			setContext(user, clientId.toString());
 			return work.get();
 		});
 	}

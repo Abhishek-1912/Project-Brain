@@ -3287,6 +3287,39 @@ paths:
                     organizationName: { type: string }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /portal/clients/{clientId}/projects:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Portal]
+      operationId: listPortalProjects
+      summary: The client's linked projects with story progress (client users only)
+      description: Anything the signed-in user cannot see, including another client, returns the same 404.
+      responses:
+        '200':
+          description: Projects
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PortalProject' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /portal/clients/{clientId}/projects/{projectId}:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Portal]
+      operationId: getPortalProject
+      summary: A project's progress, scope versions and releases sent to the client
+      responses:
+        '200':
+          description: Project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalProjectDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -5223,4 +5256,56 @@ components:
           required: [version]
           properties:
             version: { type: integer, format: int64 }
-
+    PortalProject:
+      type: object
+      required: [projectId, name, status, storiesTotal, storiesDone]
+      properties:
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string }
+        storiesTotal: { type: integer, description: Stories in the latest approved scope, else approved stories }
+        storiesDone: { type: integer, description: Stories whose task is Done }
+    PortalProjectDetail:
+      type: object
+      required: [project, scopeVersions, releases]
+      properties:
+        project: { $ref: '#/components/schemas/PortalProject' }
+        scopeVersions: { type: array, items: { $ref: '#/components/schemas/ScopeVersion' } }
+        releases: { type: array, items: { $ref: '#/components/schemas/ReleaseAcceptance' } }
+    ScopeVersion:
+      type: object
+      required: [id, number, summary, stories, status, sentAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+        summary: { type: string }
+        stories:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              asA: { type: string }
+              iWant: { type: string }
+              soThat: { type: string }
+              acceptanceCriteria: { type: array, items: { type: string } }
+              priority: { type: string }
+        status: { type: string, enum: [SENT, APPROVED, CHANGES_REQUESTED, WITHDRAWN] }
+        sentAt: { type: string, format: date-time }
+        decidedByName: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decisionComment: { type: [string, 'null'] }
+    ReleaseAcceptance:
+      type: object
+      required: [id, releaseName, signedOffAt, status, sentAt]
+      properties:
+        id: { type: string, format: uuid }
+        releaseName: { type: string }
+        releaseNotes: { type: [string, 'null'] }
+        signedOffAt: { type: string, format: date-time }
+        status: { type: string, enum: [PENDING, ACCEPTED, PROBLEM_REPORTED] }
+        sentAt: { type: string, format: date-time }
+        decidedByName: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decisionComment: { type: [string, 'null'] }

@@ -2576,6 +2576,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/clients/{clientId}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The client's linked projects with story progress (client users only)
+         * @description Anything the signed-in user cannot see, including another client, returns the same 404.
+         */
+        get: operations["listPortalProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/clients/{clientId}/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** A project's progress, scope versions and releases sent to the client */
+        get: operations["getPortalProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4213,6 +4256,61 @@ export interface components {
         ContactEdit: components["schemas"]["ContactCreate"] & {
             /** Format: int64 */
             version: number;
+        };
+        PortalProject: {
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            status: string;
+            /** @description Stories in the latest approved scope */
+            storiesTotal: number;
+            /** @description Stories whose task is Done */
+            storiesDone: number;
+        };
+        PortalProjectDetail: {
+            project: components["schemas"]["PortalProject"];
+            scopeVersions: components["schemas"]["ScopeVersion"][];
+            releases: components["schemas"]["ReleaseAcceptance"][];
+        };
+        ScopeVersion: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            summary: string;
+            stories: {
+                /** Format: uuid */
+                id?: string;
+                title?: string;
+                asA?: string;
+                iWant?: string;
+                soThat?: string;
+                acceptanceCriteria?: string[];
+                priority?: string;
+            }[];
+            /** @enum {string} */
+            status: "SENT" | "APPROVED" | "CHANGES_REQUESTED" | "WITHDRAWN";
+            /** Format: date-time */
+            sentAt: string;
+            decidedByName?: string | null;
+            /** Format: date-time */
+            decidedAt?: string | null;
+            decisionComment?: string | null;
+        };
+        ReleaseAcceptance: {
+            /** Format: uuid */
+            id: string;
+            releaseName: string;
+            releaseNotes?: string | null;
+            /** Format: date-time */
+            signedOffAt: string;
+            /** @enum {string} */
+            status: "PENDING" | "ACCEPTED" | "PROBLEM_REPORTED";
+            /** Format: date-time */
+            sentAt: string;
+            decidedByName?: string | null;
+            /** Format: date-time */
+            decidedAt?: string | null;
+            decisionComment?: string | null;
         };
     };
     responses: {
@@ -9084,6 +9182,56 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listPortalProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Projects */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalProject"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPortalProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                /** @description Project ID */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalProjectDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

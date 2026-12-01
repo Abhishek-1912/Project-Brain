@@ -58,6 +58,43 @@ public abstract class CrmApiTestBase extends TeamApiTestBase {
 				+ "VALUES (?, ?, ?, ?)", o.id(), client, project, o.owner());
 	}
 
+	/** A signed-up person who is a client user of the client, through a new contact with their email. */
+	protected static UUID seedPortalUser(Org o, UUID client, String name) throws SQLException {
+		UUID user = seedProfile();
+		UUID contact = seedContact(o, client, name, emailOf(user));
+		execute("INSERT INTO brain.client_users (organization_id, client_id, contact_id, user_id) VALUES (?, ?, ?, ?)",
+				o.id(), client, contact, user);
+		return user;
+	}
+
+	protected static UUID seedScope(Org o, UUID client, UUID project, int number, String status, String storiesJson)
+			throws SQLException {
+		UUID id = UUID.randomUUID();
+		execute("INSERT INTO brain.scope_versions (id, organization_id, client_id, project_id, number, summary, stories, "
+				+ "status, sent_by, decided_at, decided_by_name) VALUES (?, ?, ?, ?, ?, 'Summary " + number
+				+ "', ?::jsonb, ?, ?, CASE WHEN ? IN ('APPROVED', 'CHANGES_REQUESTED') THEN now() END, "
+				+ "CASE WHEN ? IN ('APPROVED', 'CHANGES_REQUESTED') THEN 'Asha' END)", id, o.id(), client, project,
+				number, storiesJson, status, o.owner(), status, status);
+		return id;
+	}
+
+	protected static UUID seedSignedOffRelease(Org o, UUID project, String name) throws SQLException {
+		UUID id = UUID.randomUUID();
+		execute("INSERT INTO brain.releases (id, organization_id, project_id, name, status, notes, created_by, "
+				+ "signed_off_by, signed_off_at) VALUES (?, ?, ?, ?, 'SIGNED_OFF', 'Release notes', ?, ?, now())", id,
+				o.id(), project, name, o.owner(), o.owner());
+		return id;
+	}
+
+	protected static UUID seedAcceptance(Org o, UUID client, UUID project, UUID release) throws SQLException {
+		UUID id = UUID.randomUUID();
+		execute("INSERT INTO brain.release_acceptances (id, organization_id, client_id, project_id, release_id, "
+				+ "release_name, release_notes, signed_off_at, status, sent_by) "
+				+ "VALUES (?, ?, ?, ?, ?, 'v1', 'Release notes', now(), 'PENDING', ?)", id, o.id(), client, project,
+				release, o.owner());
+		return id;
+	}
+
 	protected static long audits(Org o, String action) throws SQLException {
 		return countRows("SELECT count(*) FROM brain.audit_events WHERE organization_id = ? AND action = ?", o.id(),
 				action);
