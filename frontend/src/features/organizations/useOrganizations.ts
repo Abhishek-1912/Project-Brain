@@ -17,6 +17,7 @@ export type Permission =
   | 'MANAGE_JOB_ROLES'
   | 'SIGN_OFF_RELEASES'
   | 'MANAGE_CRM'
+  | 'MANAGE_COMMERCIAL'
 
 // Mirrors backend Role.java. The API still enforces every permission.
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
@@ -31,8 +32,9 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'MANAGE_JOB_ROLES',
     'SIGN_OFF_RELEASES',
     'MANAGE_CRM',
+    'MANAGE_COMMERCIAL',
   ],
-  ADMIN: ['VIEW', 'EDIT_TASKS', 'MANAGE_PROJECTS', 'VIEW_AUDIT', 'INVITE_MEMBERS', 'MANAGE_CRM'],
+  ADMIN: ['VIEW', 'EDIT_TASKS', 'MANAGE_PROJECTS', 'VIEW_AUDIT', 'INVITE_MEMBERS', 'MANAGE_CRM', 'MANAGE_COMMERCIAL'],
   MEMBER: ['VIEW', 'EDIT_TASKS'],
   VIEWER: ['VIEW'],
 }

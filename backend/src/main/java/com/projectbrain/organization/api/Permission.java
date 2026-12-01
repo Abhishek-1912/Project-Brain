@@ -6,6 +6,8 @@ public enum Permission {
 	/** Owner only. */
 	SIGN_OFF_RELEASES,
 	/** Owner and Admin: leads, clients, contacts, opportunities, follow-ups and portal access. */
-	MANAGE_CRM
+	MANAGE_CRM,
+	/** Owner and Admin: quotations, proposals, contract drafts, invoices and manual payments. */
+	MANAGE_COMMERCIAL
 
 }
