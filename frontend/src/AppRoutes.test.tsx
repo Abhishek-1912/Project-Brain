@@ -312,6 +312,21 @@ describe('organization routes', () => {
     expect(link).toHaveAttribute('href', `/orgs/${ORG_A}/reviews`)
   })
 
+  it('counts testing sign-offs with reviews in the sidebar', async () => {
+    serve({
+      'GET /organizations': page([acme]),
+      [`GET /organizations/${ORG_A}`]: () => json(200, acme),
+      [`GET /organizations/${ORG_A}/reviews/mine`]: () =>
+        json(200, { items: [], page: 0, size: 1, totalItems: 3 }),
+      [`GET /organizations/${ORG_A}/reviews/testing`]: () =>
+        json(200, { items: [], page: 0, size: 1, totalItems: 2 }),
+    })
+
+    renderAt(`/orgs/${ORG_A}`)
+
+    expect(await screen.findByRole('link', { name: 'My reviews, 5 waiting' })).toBeInTheDocument()
+  })
+
   it('switches organizations from the sidebar', async () => {
     serve({
       'GET /organizations': page([acme, globex]),

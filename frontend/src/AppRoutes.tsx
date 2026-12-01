@@ -23,6 +23,9 @@ import { AccessTokensPage } from './features/tokens/AccessTokensPage'
 import { CreateOrganizationPage } from './features/organizations/CreateOrganizationPage'
 import { useOrganizations } from './features/organizations/useOrganizations'
 import { ProjectListPage } from './features/projects/ProjectListPage'
+import { DefectsPage } from './features/quality/DefectsPage'
+import { ReleaseDetail } from './features/quality/ReleaseDetail'
+import { ReleasesPage } from './features/quality/ReleasesPage'
 import { RequirementDetailPage } from './features/requirements/RequirementDetailPage'
 import { RequirementListPage } from './features/requirements/RequirementListPage'
 import { MyReviewsPage } from './features/reviews/MyReviewsPage'
@@ -122,6 +125,9 @@ export function AppRoutes() {
           <Route path="projects/:projectId/architecture/versions/:versionId" element={<ArchitectureVersionView />} />
           <Route path="projects/:projectId/knowledge" element={<KnowledgePage />} />
           <Route path="projects/:projectId/delivery" element={<ProjectDeliveryPage />} />
+          <Route path="projects/:projectId/defects" element={<DefectsPage />} />
+          <Route path="projects/:projectId/releases" element={<ReleasesPage />} />
+          <Route path="projects/:projectId/releases/:releaseId" element={<ReleaseDetail />} />
           <Route path="reviews" element={<MyReviewsPage />} />
           <Route path="team" element={<TeamPage />} />
           <Route path="audit" element={<AuditLogPage />} />

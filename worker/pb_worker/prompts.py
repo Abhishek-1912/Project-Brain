@@ -22,6 +22,19 @@ If the requirements conflict, or something essential is missing and you cannot f
 REPAIR = """Reply with a tool call, or with only {"done": {"summary": "..."}} or {"needsInput": "..."}."""
 
 
+QA = """You are testing this task, not building it. You may only add or change tests: files under a test, tests or
+__tests__ folder, or named *.test.*, *.spec.*, *Test.java, *Tests.java or *IT.java. Any other write is refused.
+Write tests for the acceptance criteria, run them, and report honestly when they fail. Never change product code to
+make a test pass."""
+
+
+def qa_cases(criteria: list[str]) -> str:
+    lines = "\n".join(f"- {c}" for c in criteria)
+    return ("Now list up to 10 manual test cases a person should try by hand for these acceptance criteria:\n"
+            f"{lines}\nReply with only "
+            '{"testCases": [{"title": "...", "steps": "...", "expectedResult": "..."}]}')
+
+
 def self_check(criteria: list[str]) -> str:
     listed = "\n".join(f"{i + 1}. {c}" for i, c in enumerate(criteria))
     return (

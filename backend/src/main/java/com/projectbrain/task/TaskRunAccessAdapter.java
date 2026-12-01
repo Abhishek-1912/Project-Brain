@@ -42,7 +42,7 @@ class TaskRunAccessAdapter implements TaskRunAccess {
 	public List<String> rejectionComments(UUID orgId, UUID taskId) {
 		return jdbc.sql("""
 				SELECT comment FROM brain.task_reviews
-				WHERE organization_id = :orgId AND task_id = :taskId AND action = 'REJECTED'
+				WHERE organization_id = :orgId AND task_id = :taskId AND action IN ('REJECTED', 'TESTING_FAILED')
 				ORDER BY created_at, id
 				""")
 			.param("orgId", orgId)

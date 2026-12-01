@@ -41,6 +41,8 @@ class Claim:
     allowed_tools: list[str]
     provider: str
     model: str
+    mode: str = "DEVELOP"
+    base_sha: str | None = None
 
 
 class BackendClient:
@@ -62,6 +64,7 @@ class BackendClient:
             rejection_comments=list(body.get("rejectionComments") or []), time_seconds=caps["timeSeconds"],
             max_steps=caps["maxSteps"], command_seconds=caps["commandSeconds"], token_cap=body["tokenCap"],
             allowed_tools=list(body["allowedTools"]), provider=body["provider"], model=body["model"],
+            mode=body.get("mode") or "DEVELOP", base_sha=body.get("baseSha"),
         )
 
     def step(self, report: dict) -> None:

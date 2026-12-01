@@ -78,3 +78,16 @@ def test_other_errors_are_backend_errors():
     with pytest.raises(BackendError) as error:
         backend.model([{"role": "user", "content": "hi"}], [], 100)
     assert error.value.code == "RATE_LIMITED"
+
+
+def test_a_claim_carries_the_qa_mode_and_base_commit():
+    body = dict(CLAIM, mode="QA", baseSha="abc1234")
+    claim = client(lambda request: httpx.Response(200, json=body)).claim("pbw_ticket")
+    assert claim.mode == "QA"
+    assert claim.base_sha == "abc1234"
+
+
+def test_an_older_claim_is_a_develop_run():
+    claim = client(lambda request: httpx.Response(200, json=CLAIM)).claim("pbw_ticket")
+    assert claim.mode == "DEVELOP"
+    assert claim.base_sha is None

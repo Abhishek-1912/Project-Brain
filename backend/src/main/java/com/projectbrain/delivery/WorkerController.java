@@ -87,7 +87,8 @@ class WorkerController {
 
 	record ClaimResponse(String runToken, String githubToken, Instant githubTokenExpiresAt, RepoView repo,
 			String branch, ContractView contract, String rolePrompt, String playbook, List<String> rejectionComments,
-			Caps caps, long tokenCap, List<String> allowedTools, String provider, String model) {
+			Caps caps, long tokenCap, List<String> allowedTools, String provider, String model, String mode,
+			String baseSha) {
 
 		@Override
 		public String toString() {
@@ -100,7 +101,13 @@ class WorkerController {
 			@Size(max = 40) @Pattern(regexp = "[A-Z_]{1,40}") String errorCode, @Size(max = 1000) String reason,
 			@NotBlank @Pattern(regexp = "[0-9a-f]{7,64}") String headSha, @Size(max = 2000) String summary,
 			@NotNull @Size(max = 10) List<@Valid CheckReport> checks,
-			@NotNull @Size(max = 20) List<@Valid CriterionReport> criteriaReport) {
+			@NotNull @Size(max = 20) List<@Valid CriterionReport> criteriaReport,
+			@Size(max = 50) List<@Valid TestCaseReport> testCases) {
+	}
+
+	/** A manual test case written by a QA run. */
+	record TestCaseReport(@NotBlank @Size(max = 200) String title, @Size(max = 4000) String steps,
+			@Size(max = 4000) String expectedResult) {
 	}
 
 	record CheckReport(@NotBlank @Size(max = 40) String name, @Size(max = 300) String command, Integer passed,

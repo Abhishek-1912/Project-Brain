@@ -199,6 +199,62 @@ class HttpGitHubClient implements GitHubClient {
 		return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
 	}
 
+	@Override
+	public List<ChangedFile> compare(InstallationToken token, RepoRef repo, String baseSha, String headSha) {
+		JsonNode files = send(token, "GET", path(repo, "/compare/" + seg(baseSha) + "..." + seg(headSha)), null)
+			.path("files");
+		// GitHub lists at most this many, so a full list may be missing files.
+		if (files.size() >= MAX_CHANGED_FILES) {
+			throw new GitHubException(200, "TOO_LARGE");
+		}
+		List<ChangedFile> changed = new ArrayList<>();
+		for (JsonNode file : files) {
+			String status = file.get("status").asString();
+			changed.add(new ChangedFile(file.get("filename").asString(), status, file.path("additions").asInt(),
+					file.path("deletions").asInt()));
+			// A rename also removes the old path.
+			if ("renamed".equals(status) && file.hasNonNull("previous_filename")) {
+				changed.add(new ChangedFile(file.get("previous_filename").asString(), "removed", 0, 0));
+			}
+		}
+		return changed;
+	}
+
+	@Override
+	public TagResult createTag(InstallationToken token, RepoRef repo, String tag, String sha) {
+		ObjectNode request = json.createObjectNode().put("ref", "refs/tags/" + tag).put("sha", sha);
+		try {
+			send(token, "POST", path(repo, "/git/refs"), request);
+			return TagResult.CREATED;
+		}
+		catch (GitHubException ex) {
+			if (!"CONFLICT".equals(ex.code())) {
+				throw ex;
+			}
+			String existing = send(token, "GET", path(repo, "/git/ref/tags/" + seg(tag)), null).get("object")
+				.get("sha")
+				.asString();
+			if (!existing.equals(sha)) {
+				throw new GitHubException(409, "CONFLICT");
+			}
+			return TagResult.EXISTED;
+		}
+	}
+
+	@Override
+	public String createRelease(InstallationToken token, RepoRef repo, String tag, String name, String body) {
+		try {
+			return send(token, "GET", path(repo, "/releases/tags/" + seg(tag)), null).get("html_url").asString();
+		}
+		catch (GitHubException ex) {
+			if (!"NOT_FOUND".equals(ex.code())) {
+				throw ex;
+			}
+		}
+		ObjectNode request = json.createObjectNode().put("tag_name", tag).put("name", name).put("body", body);
+		return send(token, "POST", path(repo, "/releases"), request).get("html_url").asString();
+	}
+
 	private JsonNode send(InstallationToken token, String method, String path, JsonNode body) {
 		HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(properties.apiUrl() + path))
 			.timeout(Duration.ofSeconds(30))

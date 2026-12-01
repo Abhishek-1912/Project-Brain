@@ -22,6 +22,7 @@ class GitOps:
         self.branch = branch
         self._askpass = None
         self._config: bytes | None = None
+        self._pushed: str | None = None
 
     def __repr__(self) -> str:
         return f"GitOps(branch={self.branch!r})"
@@ -38,20 +39,41 @@ class GitOps:
         self._git(self.root, "config", "user.name", AUTHOR[0])
         self._git(self.root, "config", "user.email", AUTHOR[1])
         # Project code runs in this folder and can change .git, so this copy is put back before every git call.
+        # Read before the saved settings exist, so this call leaves the fresh .git folder alone.
+        self._pushed = self.head()
         self._config = (self.root / ".git" / "config").read_bytes()
 
     def head(self) -> str:
         return self._git(self.root, "rev-parse", "HEAD")
 
-    def commit_and_push(self, message: str) -> str | None:
-        """Commits every change and pushes it to the run branch. None when nothing changed."""
-        self._git(self.root, "add", "-A")
-        if not self._git(self.root, "status", "--porcelain"):
+    def pushed_head(self) -> str:
+        """The last commit known to be on the run branch."""
+        return self._pushed or self.head()
+
+    def commit_and_push(self, message: str, allow=None) -> str | None:
+        """Commits every change, or with allow only the paths it accepts, and pushes to the run branch. None when
+        nothing changed."""
+        if allow is None:
+            self._git(self.root, "add", "-A")
+        else:
+            self._stage_only(allow)
+        if not self._git(self.root, "diff", "--cached", "--name-only"):
             return None
         self._git(self.root, "commit", "-q", "-m", message)
         # The address is given here, so no setting in the repository can send the push anywhere else.
         self._git(self.root, "push", "-q", self.remote_url(), f"HEAD:refs/heads/{self.branch}")
-        return self.head()
+        self._pushed = self.head()
+        return self._pushed
+
+    def _stage_only(self, allow) -> None:
+        # Project code may have staged or committed on its own, so start again from what was last pushed. The files
+        # stay as they are; only the allowed ones can leave.
+        self._git(self.root, "reset", "-q", "--mixed", self.pushed_head())
+        changed = self._git(self.root, "diff", "--name-only", "--no-renames", "-z")
+        new = self._git(self.root, "ls-files", "--others", "--exclude-standard", "-z")
+        wanted = [path for path in f"{changed}\0{new}".split("\0") if path and allow(path)]
+        if wanted:
+            self._git(self.root, "--literal-pathspecs", "add", "-A", "--", *wanted)
 
     @staticmethod
     def commit_url(owner: str, name: str, sha: str) -> str:
@@ -66,7 +88,7 @@ class GitOps:
         done = subprocess.run(["git", *safe, *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=300)
         if done.returncode != 0:
             # git's message can include the URL but never the token, which is only in this process's environment.
-            raise GitError(f"git {args[0]} failed")
+            raise GitError(f"git {next(a for a in args if not a.startswith('-'))} failed")
         return done.stdout.strip()
 
     def _reset_git_folder(self) -> None:

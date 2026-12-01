@@ -63,7 +63,7 @@ export function AgentRunStatus({ orgId, task, canRun, dirty = false, onTaskChang
       {shown && (
         <div className="mt-2 text-sm" aria-live="polite">
           <p className="text-text-primary">
-            {shown.agentName}: {RUN_STATUS[shown.status]}
+            {shown.agentName}{shown.mode === 'QA' && ' (QA run)'}: {RUN_STATUS[shown.status]}
           </p>
           <p className="font-mono text-xs text-text-meta">
             {timeFormat.format(new Date(shown.createdAt))}, {shown.model}, {usage(shown)}

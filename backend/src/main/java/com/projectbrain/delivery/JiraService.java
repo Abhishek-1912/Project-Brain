@@ -162,7 +162,8 @@ class JiraService {
 			int created = 0;
 			for (Issue issue : issues) {
 				if (existing.add(issue.key())) {
-					tasks.createImported(orgId, projectId, issue.summary(), issue.description(), issue.key());
+					tasks.createImported(orgId, projectId, issue.summary(), issue.description(), issue.key(),
+							severityOfBug(issue));
 					created++;
 				}
 			}
@@ -276,6 +277,19 @@ class JiraService {
 	private ConnectionView view(Optional<JiraStore.Connection> connection) {
 		return connection.map(c -> new ConnectionView(true, cipher.configured(), c.siteUrl(), c.accountEmail()))
 			.orElseGet(() -> new ConnectionView(false, cipher.configured(), null, null));
+	}
+
+	/** A Jira Bug becomes a defect, its severity taken from the Jira priority; any other ticket is a task (null). */
+	static String severityOfBug(JiraClient.Issue issue) {
+		if (!"bug".equalsIgnoreCase(issue.issueType().strip())) {
+			return null;
+		}
+		return switch (issue.priority().strip().toLowerCase(java.util.Locale.ROOT)) {
+			case "highest" -> "CRITICAL";
+			case "high" -> "HIGH";
+			case "low", "lowest" -> "LOW";
+			default -> "MEDIUM";
+		};
 	}
 
 }

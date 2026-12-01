@@ -83,6 +83,15 @@ class AgentStore {
 		return find(orgId, agentId, " FOR UPDATE");
 	}
 
+	Optional<AgentDefinition> activeByKey(UUID orgId, String key) {
+		return jdbc.sql("SELECT " + DEFINITION_COLUMNS
+				+ " FROM brain.agent_definitions d WHERE d.organization_id = :orgId AND d.key = :key AND d.active")
+			.param("orgId", orgId)
+			.param("key", key)
+			.query(DEFINITION)
+			.optional();
+	}
+
 	private Optional<AgentDefinition> find(UUID orgId, UUID agentId, String lock) {
 		return jdbc.sql("SELECT " + DEFINITION_COLUMNS
 				+ " FROM brain.agent_definitions d WHERE d.organization_id = :orgId AND d.id = :id" + lock)

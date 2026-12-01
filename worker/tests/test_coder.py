@@ -136,3 +136,96 @@ def test_an_unknown_command_name_is_refused_without_running(context):
     run(ctx)
 
     assert "refused command: deploy" in backend.summaries()
+
+
+def qa_cases(*titles):
+    return text(json.dumps({"testCases": [{"title": t, "steps": "Do it", "expectedResult": "It works"}
+                                          for t in titles]}))
+
+
+def qa_context(context, backend):
+    ctx = context(backend, mode="QA", base_sha="abc1234")
+    ctx.workspace = Workspace(ctx.git.root, test_only=True)
+    return ctx
+
+
+def test_a_qa_run_writes_tests_and_reports_test_cases(context, remote, git_cmd):
+    backend = FakeBackend(
+        text("1. Add a test"),
+        calls(("write_file", {"path": "tests/login.test.js", "text": "test('login', () => {})\n"})),
+        done("Added a login test."),
+        qa_cases("Log in with a wrong password"),
+    )
+    ctx = qa_context(context, backend)
+
+    report = run(ctx)
+
+    assert report["outcome"] == "SUCCEEDED"
+    assert report["testCases"] == [{"title": "Log in with a wrong password", "steps": "Do it",
+                                    "expectedResult": "It works"}]
+    assert report["criteriaReport"] == []
+    assert report["checks"][0]["name"] == "test"
+    assert git_cmd(remote, "show", "pb/abc-login:tests/login.test.js") == "test('login', () => {})"
+    system = backend.model_calls[0]["messages"][0]["content"]
+    assert "only add or change tests" in system
+
+
+def test_a_qa_run_cannot_change_product_code(context, remote, git_cmd):
+    backend = FakeBackend(
+        text("plan"),
+        calls(("write_file", {"path": "src/login.js", "text": "broken\n"})),
+        calls(("write_file", {"path": "src/test/../login.js", "text": "broken\n"})),
+        done(),
+        qa_cases(),
+    )
+    ctx = qa_context(context, backend)
+
+    report = run(ctx)
+
+    assert report["outcome"] == "SUCCEEDED"
+    assert "refused: src/login.js" in backend.summaries()
+    assert "src/login.js" not in git_cmd(remote, "ls-tree", "-r", "--name-only", "pb/abc-login")
+
+
+def test_an_injected_line_in_test_output_does_not_widen_a_qa_run(context, remote, git_cmd):
+    backend = FakeBackend(
+        text("plan"),
+        calls(("run_command", {"command": "test"})),
+        calls(("write_file", {"path": "package.json", "text": "{}"})),
+        done(),
+        qa_cases("Case"),
+    )
+    ctx = qa_context(context, backend)
+
+    run(ctx)
+
+    assert "refused: package.json" in backend.summaries()
+    assert json.loads(git_cmd(remote, "show", "pb/abc-login:package.json"))["name"] == "shop"
+
+
+def test_unreadable_test_cases_are_dropped(context):
+    backend = FakeBackend(text("plan"), done(), text("not json"))
+    report = run(qa_context(context, backend))
+    assert report["testCases"] == []
+
+
+def test_a_qa_run_never_pushes_what_a_command_changed_outside_the_tests(context, remote, git_cmd):
+    backend = FakeBackend(
+        text("plan"),
+        calls(("write_file", {"path": "tests/rewrite.test.js", "text": "test\n"})),
+        done(),
+        qa_cases("Case"),
+    )
+    ctx = qa_context(context, backend)
+    # As project code could: change a product file, add another, and commit them itself.
+    (ctx.git.root / "package.json").write_text('{"name": "changed", "scripts": {}}')
+    (ctx.git.root / "build-output.js").write_text("generated\n")
+    git_cmd(ctx.git.root, "add", "-A")
+    git_cmd(ctx.git.root, "-c", "user.name=x", "-c", "user.email=x@example.test", "commit", "-q", "-m", "sneaky")
+
+    run(ctx)
+
+    files = git_cmd(remote, "ls-tree", "-r", "--name-only", "pb/abc-login").split()
+    assert "tests/rewrite.test.js" in files
+    assert "build-output.js" not in files
+    assert json.loads(git_cmd(remote, "show", "pb/abc-login:package.json"))["name"] == "shop"

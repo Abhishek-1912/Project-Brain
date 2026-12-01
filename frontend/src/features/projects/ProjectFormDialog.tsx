@@ -46,6 +46,8 @@ export function ProjectFormDialog({ orgId, project, onClose }: ProjectFormDialog
   const [name, setName] = useState(project?.name ?? '')
   const [description, setDescription] = useState(project?.description ?? '')
   const [errors, setErrors] = useState<FormErrors>({})
+  const savedTesting = project?.testingRequiredForCode ?? true
+  const [testing, setTesting] = useState(savedTesting)
   const saving = createProject.isPending || updateProject.isPending
   const action = project ? 'Save changes' : 'Create project'
 
@@ -65,7 +67,11 @@ export function ProjectFormDialog({ orgId, project, onClose }: ProjectFormDialog
       if (project) {
         await updateProject.mutateAsync({
           projectId: project.id,
-          body: { ...fields, version: project.version },
+          body: {
+            ...fields,
+            ...(testing !== savedTesting ? { testingRequiredForCode: testing } : {}),
+            version: project.version,
+          },
         })
       } else {
         await createProject.mutateAsync(fields)
@@ -125,6 +131,13 @@ export function ProjectFormDialog({ orgId, project, onClose }: ProjectFormDialog
             </p>
           )}
         </div>
+
+        {project && (
+          <label className="flex items-center gap-2 text-sm text-text-primary">
+            <input type="checkbox" checked={testing} onChange={(event) => setTesting(event.target.checked)} />
+            Code tasks need testing
+          </label>
+        )}
 
         {errors.form && (
           <p role="alert" className="text-sm text-error-text">

@@ -3,8 +3,10 @@ package com.projectbrain.task;
 import java.util.Map;
 import java.util.UUID;
 
+import com.projectbrain.agent.api.AgentRunGuard;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.task.api.TaskApprovals;
+import com.projectbrain.task.api.TaskTesting;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +19,17 @@ class TaskApprovalsAdapter implements TaskApprovals {
 
 	private final AuditLog auditLog;
 
-	TaskApprovalsAdapter(TaskRepository tasks, JdbcClient jdbc, AuditLog auditLog) {
+	private final TestingRules testing;
+
+	private final AgentRunGuard agentRuns;
+
+	private final TaskTesting taskTesting;
+
+	TaskApprovalsAdapter(TaskRepository tasks, JdbcClient jdbc, AuditLog auditLog, TestingRules testing,
+			AgentRunGuard agentRuns, TaskTesting taskTesting) {
+		this.testing = testing;
+		this.agentRuns = agentRuns;
+		this.taskTesting = taskTesting;
 		this.tasks = tasks;
 		this.jdbc = jdbc;
 		this.auditLog = auditLog;
@@ -36,10 +48,37 @@ class TaskApprovalsAdapter implements TaskApprovals {
 	@Override
 	public void closedUnmerged(UUID orgId, UUID taskId) {
 		tasks.lockByOrganizationIdAndId(orgId, taskId)
-			.filter(task -> task.getStatus() == TaskStatus.IN_REVIEW || task.getStatus() == TaskStatus.APPROVED)
+			.filter(task -> task.getStatus() == TaskStatus.IN_TESTING || task.getStatus() == TaskStatus.IN_REVIEW
+					|| task.getStatus() == TaskStatus.APPROVED)
 			.ifPresent(task -> {
+				if (task.getStatus() == TaskStatus.IN_TESTING) {
+					testing.cancel(orgId, taskId, taskTesting.latestSubmitter(orgId, taskId));
+				}
 				task.setStatus(TaskStatus.IN_PROGRESS);
 				tasks.saveAndFlush(task);
+			});
+	}
+
+	@Override
+	public void newCommits(UUID orgId, UUID taskId, String headSha) {
+		tasks.lockByOrganizationIdAndId(orgId, taskId)
+			.ifPresent(task -> {
+				if (task.getStatus() == TaskStatus.IN_TESTING) {
+					// Followed even if testing was since switched off, or sign-off could never match the head again.
+					if (!agentRuns.hasActiveRun(orgId, taskId)) {
+						testing.moveTestedCommit(orgId, taskId, headSha);
+					}
+				}
+				else if (task.getStatus() == TaskStatus.IN_REVIEW && testing.requiresTesting(orgId, task)) {
+					boolean testedHere = testing.latest(orgId, taskId)
+						.map(round -> !"PASSED".equals(round.status()) || headSha.equals(round.testedSha()))
+						.orElse(true);
+					if (!testedHere) {
+						task.setStatus(TaskStatus.IN_TESTING);
+						tasks.saveAndFlush(task);
+						testing.startTesting(orgId, task, taskTesting.latestSubmitter(orgId, taskId), true);
+					}
+				}
 			});
 	}
 

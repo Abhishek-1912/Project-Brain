@@ -1,6 +1,7 @@
 package com.projectbrain.agent;
 
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,6 +17,10 @@ import com.projectbrain.agent.AgentRunStore.Spent;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.identity.api.RunTokenIssuer;
 import com.projectbrain.organization.api.OrgTx;
+import com.projectbrain.quality.api.AutomatedResults;
+import com.projectbrain.quality.api.NewCase;
+import com.projectbrain.quality.api.RoundView;
+import com.projectbrain.quality.api.Testing;
 import com.projectbrain.organization.api.Permission;
 import com.projectbrain.project.api.ProjectLookup;
 import com.projectbrain.project.api.ProjectStatus;
@@ -66,9 +71,12 @@ class AgentRunCompletion {
 
 	private final SubmissionChecks checks;
 
+	private final Testing testing;
+
 	AgentRunCompletion(OrgTx orgTx, AgentRunStore runs, TaskRunAccess tasks, RunTokenIssuer tokens,
 			AuditLog auditLog, TaskContractReader contracts, ProjectLookup projects, TaskWriter taskWriter,
-			SubmissionValidator validator, SubmissionChecks checks) {
+			SubmissionValidator validator, SubmissionChecks checks, Testing testing) {
+		this.testing = testing;
 		this.contracts = contracts;
 		this.projects = projects;
 		this.taskWriter = taskWriter;
@@ -141,6 +149,10 @@ class AgentRunCompletion {
 		if (projects.requireStatus(run.orgId(), target.projectId()) == ProjectStatus.ARCHIVED) {
 			throw new ArchivedProject();
 		}
+		if (runs.isQa(run.orgId(), run.runId())) {
+			acceptTestCases(run, active, response);
+			return;
+		}
 		TaskContract contract = contracts.version(run.orgId(), active.taskId(), target.contractVersion())
 			.orElseThrow();
 		validator.validate(contract.outputKind(), response.submission());
@@ -155,6 +167,42 @@ class AgentRunCompletion {
 		Spent spent = runs.spent(run.orgId(), run.runId()).orElseThrow();
 		auditLog.recordAs(run.actor(), run.orgId(), "AGENT_RUN_SUCCEEDED", "AI_RUN", run.runId(),
 				Map.of("runId", run.runId().toString(), "tokens", spent.tokens(), "costUsd", spent.costUsd()));
+	}
+
+	/** A QA text run: its test cases go on the open round, and the task stays in testing. */
+	private void acceptTestCases(RunRef run, ActiveRun active, AgentRunResponse response) {
+		validator.validate("TEST_CASES", response.submission());
+		RoundView round = testing.open(run.orgId(), active.taskId())
+			.orElseThrow(() -> new ConflictException("The testing round is no longer open."));
+		List<NewCase> cases = new ArrayList<>();
+		for (JsonNode item : response.submission().path("testCases")) {
+			List<String> steps = new ArrayList<>();
+			item.path("steps").forEach(step -> steps.add(step.asString()));
+			cases.add(new NewCase(item.path("title").asString().strip(), steps.isEmpty() ? null : String.join("\n", steps),
+					item.path("expected").asString()));
+		}
+		response.steps().forEach(step -> runs.insertStep(run.orgId(), run.runId(), step));
+		runs.recordUsage(run.orgId(), run.runId(), response.usage());
+		testing.recordQaResult(run.orgId(), round.id(), run.runId(), null,
+				new AutomatedResults(null, null, null, null, null), cases);
+		succeed(run);
+	}
+
+	/** Ends a QA run that put its results on the round rather than submitting. */
+	void succeedWithoutSubmission(RunRef run) {
+		orgTx.inOrgAs(run.actor(), run.orgId(), Permission.EDIT_TASKS, () -> {
+			runs.lockActive(run.orgId(), run.runId()).ifPresent(active -> succeed(run));
+			return null;
+		});
+	}
+
+	private void succeed(RunRef run) {
+		runs.finish(run.orgId(), run.runId(), "SUCCEEDED", null, null);
+		tokens.revokeForRun(run.orgId(), run.runId());
+		Spent spent = runs.spent(run.orgId(), run.runId()).orElseThrow();
+		auditLog.recordAs(run.actor(), run.orgId(), "AGENT_RUN_SUCCEEDED", "AI_RUN", run.runId(),
+				Map.of("runId", run.runId().toString(), "tokens", spent.tokens(), "costUsd", spent.costUsd(), "mode",
+						"QA"));
 	}
 
 	/**

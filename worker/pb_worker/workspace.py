@@ -11,13 +11,46 @@ MAX_LIST = 500
 MAX_HITS = 100
 
 
+TEST_FOLDERS = {"test", "tests", "__tests__"}
+TEST_FILE = re.compile(r".+\.test\.[^/]+|.+\.spec\.[^/]+|.+Test\.java|.+Tests\.java|.+IT\.java")
+
+
 class PathRefused(Exception):
     """The path leaves the repository or names a protected place."""
 
 
+def is_test_path(path: str) -> bool:
+    """The files a QA run may change. Project Brain applies the same rule in QaPaths.java."""
+    if not path or path.startswith("/") or "\\" in path:
+        return False
+    parts = path.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return False
+    if parts[0] == ".git" or parts[:2] == [".github", "workflows"]:
+        return False
+    return _under_test_folder(parts[:-1]) or TEST_FILE.fullmatch(parts[-1]) is not None
+
+
+def _under_test_folder(folders: list[str]) -> bool:
+    """A folder named like tests below src/main is product code, such as a package called test."""
+    for index, folder in enumerate(folders):
+        if folders[index : index + 2] == ["src", "main"]:
+            return False
+        if folder in TEST_FOLDERS:
+            return True
+    return False
+
+
 class Workspace:
-    def __init__(self, root) -> None:
+    def __init__(self, root, test_only: bool = False) -> None:
         self.root = Path(root).resolve()
+        # A QA run reads everything but changes tests only.
+        self.test_only = test_only
+
+    def _writable(self, path: str) -> Path:
+        if self.test_only and not is_test_path(path):
+            raise PathRefused(path)
+        return self.safe_path(path)
 
     def safe_path(self, path: str) -> Path:
         if not path or "\\" in path or "\x00" in path:
@@ -51,14 +84,14 @@ class Workspace:
             return handle.read(max_bytes).decode("utf-8", errors="replace")
 
     def write(self, path: str, text: str) -> None:
-        full = self.safe_path(path)
+        full = self._writable(path)
         full.parent.mkdir(parents=True, exist_ok=True)
         if full.is_symlink():
             raise PathRefused(path)
         full.write_text(text, encoding="utf-8")
 
     def delete(self, path: str) -> None:
-        full = self.safe_path(path)
+        full = self._writable(path)
         if full.is_file() or full.is_symlink():
             full.unlink()
 

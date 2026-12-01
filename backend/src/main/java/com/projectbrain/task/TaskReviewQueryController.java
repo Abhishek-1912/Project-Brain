@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.PageResponse;
+import com.projectbrain.task.TaskReviewQueryService.TestingQueueItem;
 import com.projectbrain.task.TaskReviewQueryService.ReviewEntry;
 import com.projectbrain.task.TaskReviewQueryService.ReviewQueueItem;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +27,12 @@ class TaskReviewQueryController {
 	PageResponse<ReviewQueueItem> mine(@PathVariable UUID orgId, @RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		return reviews.myQueue(orgId, PageParams.of(page, size));
+	}
+
+	@GetMapping("/reviews/testing")
+	PageResponse<TestingQueueItem> testing(@PathVariable UUID orgId, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		return reviews.testingQueue(orgId, PageParams.of(page, size));
 	}
 
 	@GetMapping("/tasks/{taskId}/reviews")

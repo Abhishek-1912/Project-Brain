@@ -147,6 +147,95 @@ class MergeWatcherTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void newCommitsAfterApprovalReopenTestingWhenTestingIsNeeded() throws Exception {
+		Seed s = seed("acme", "APPROVED", "abc1234", "abc1234");
+		needsTesting(s);
+		execute("INSERT INTO brain.test_rounds (id, organization_id, project_id, task_id, round_number, status, "
+				+ "tested_sha) SELECT ?, organization_id, project_id, id, 1, 'PASSED', 'abc1234' FROM brain.tasks "
+				+ "WHERE id = ?", UUID.randomUUID(), s.task);
+		execute("INSERT INTO brain.task_reviews (id, organization_id, project_id, task_id, task_version, action, "
+				+ "actor_id, job_role_id, approval_basis, approved_sha) SELECT ?, organization_id, project_id, id, 0, "
+				+ "'APPROVED', ?, responsible_job_role_id, 'OWNER_FALLBACK', 'abc1234' FROM brain.tasks WHERE id = ?",
+				UUID.randomUUID(), s.owner, s.task);
+		pullIs(s, "open", false, "def5678");
+		GITHUB.on("POST", "/repos/acme/shop/statuses/abc1234", 201, "{}");
+
+		watcher.checkAll();
+
+		assertThat(taskStatus(s)).isEqualTo("IN_TESTING");
+		assertThat(countRows("SELECT count(*) FROM brain.test_rounds WHERE task_id = ? AND round_number = 2 "
+				+ "AND status = 'OPEN' AND tested_sha = 'def5678'", s.task)).isEqualTo(1);
+	}
+
+	@Test
+	void newCommitsDuringTestingMoveTheRoundsCommit() throws Exception {
+		Seed s = seed("acme", "IN_TESTING", "abc1234", null);
+		needsTesting(s);
+		openRound(s, "abc1234");
+		pullIs(s, "open", false, "def5678");
+
+		watcher.checkAll();
+
+		assertThat(taskStatus(s)).isEqualTo("IN_TESTING");
+		assertThat(text("SELECT tested_sha FROM brain.test_rounds WHERE task_id = ?", s.task)).isEqualTo("def5678");
+	}
+
+	@Test
+	void commitsFromARunningQaAgentLeaveTheRoundAlone() throws Exception {
+		Seed s = seed("acme", "IN_TESTING", "abc1234", null);
+		needsTesting(s);
+		openRound(s, "abc1234");
+		execute("UPDATE brain.ai_runs SET status = 'RUNNING', run_mode = 'QA', previous_task_status = 'IN_TESTING' "
+				+ "WHERE id = ?", s.run);
+		pullIs(s, "open", false, "def5678");
+
+		watcher.checkAll();
+
+		assertThat(text("SELECT tested_sha FROM brain.test_rounds WHERE task_id = ?", s.task)).isEqualTo("abc1234");
+		assertThat(text("SELECT head_sha FROM brain.task_pull_requests WHERE task_id = ?", s.task)).isEqualTo("def5678");
+	}
+
+	@Test
+	void newCommitsDuringReviewReopenTestingWhenTestingIsNeeded() throws Exception {
+		Seed s = seed("acme", "IN_REVIEW", "abc1234", null);
+		needsTesting(s);
+		execute("INSERT INTO brain.test_rounds (id, organization_id, project_id, task_id, round_number, status, "
+				+ "tested_sha) SELECT ?, organization_id, project_id, id, 1, 'PASSED', 'abc1234' FROM brain.tasks "
+				+ "WHERE id = ?", UUID.randomUUID(), s.task);
+		pullIs(s, "open", false, "def5678");
+
+		watcher.checkAll();
+
+		assertThat(taskStatus(s)).isEqualTo("IN_TESTING");
+	}
+
+	@Test
+	void newCommitsDuringTestingAreFollowedEvenAfterTestingIsSwitchedOff() throws Exception {
+		Seed s = seed("acme", "IN_TESTING", "abc1234", null);
+		needsTesting(s);
+		openRound(s, "abc1234");
+		execute("UPDATE brain.tasks SET testing_mode = 'OFF' WHERE id = ?", s.task);
+		pullIs(s, "open", false, "def5678");
+
+		watcher.checkAll();
+
+		assertThat(text("SELECT tested_sha FROM brain.test_rounds WHERE task_id = ?", s.task)).isEqualTo("def5678");
+	}
+
+	@Test
+	void aPullRequestClosedDuringTestingSendsTheTaskBackToWork() throws Exception {
+		Seed s = seed("acme", "IN_TESTING", "abc1234", null);
+		needsTesting(s);
+		openRound(s, "abc1234");
+		pullIs(s, "closed", false, "abc1234");
+
+		watcher.checkAll();
+
+		assertThat(taskStatus(s)).isEqualTo("IN_PROGRESS");
+		assertThat(text("SELECT status FROM brain.test_rounds WHERE task_id = ?", s.task)).isEqualTo("CANCELLED");
+	}
+
+	@Test
 	void oneFailingRepositoryDoesNotStopTheOthers() throws Exception {
 		Seed broken = seed("acme", "IN_REVIEW", "abc1234", null);
 		Seed fine = seed("beta", "APPROVED", "abc1234", "abc1234");
@@ -191,6 +280,19 @@ class MergeWatcherTest extends TeamApiTestBase {
 				+ "'https://github.com/acme/shop/pull/5', 'OPEN', ?, ?)", UUID.randomUUID(), org, project, task, repo, head,
 				approved);
 		return new Seed(owner, org, task, run, repoOwner);
+	}
+
+	private static void needsTesting(Seed s) throws Exception {
+		execute("INSERT INTO brain.task_contracts (id, organization_id, project_id, task_id, version, goal, "
+				+ "acceptance_criteria, output_kind, checks, created_by) SELECT ?, organization_id, project_id, id, 1, "
+				+ "'Add login', '[\"Works\"]'::jsonb, 'CODE_CHANGE', ARRAY[]::text[], ? FROM brain.tasks WHERE id = ?",
+				UUID.randomUUID(), s.owner, s.task);
+	}
+
+	private static void openRound(Seed s, String sha) throws Exception {
+		execute("INSERT INTO brain.test_rounds (id, organization_id, project_id, task_id, round_number, status, "
+				+ "tested_sha, start_sha) SELECT ?, organization_id, project_id, id, 1, 'OPEN', ?, ? FROM brain.tasks "
+				+ "WHERE id = ?", UUID.randomUUID(), sha, sha, s.task);
 	}
 
 	private static void pullIs(Seed s, String state, boolean merged, String head) {

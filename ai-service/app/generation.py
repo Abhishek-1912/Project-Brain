@@ -17,10 +17,13 @@ from .prompts import (
     CONTRACT_DRAFT_VERSION,
     KNOWLEDGE_ANSWER_SYSTEM,
     KNOWLEDGE_ANSWER_VERSION,
+    RELEASE_NOTES_SYSTEM,
+    RELEASE_NOTES_VERSION,
     analysis_payload,
     answer_payload,
     architecture_payload,
     contract_draft_payload,
+    release_notes_payload,
     stories_payload,
 )
 from .provider import AiProvider, ProviderError
@@ -35,6 +38,8 @@ from .schemas import (
     ContractDraftRequest,
     StoriesRequest,
     KnowledgeAnswer,
+    ReleaseNotes,
+    ReleaseNotesRequest,
     StoriesResult,
     Usage,
 )
@@ -86,6 +91,12 @@ def draft_contract(provider: AiProvider, request: ContractDraftRequest) -> tuple
     )
     return _generate(
         provider, CONTRACT_DRAFT_SYSTEM, contract_draft_payload(request), schema, CONTRACT_DRAFT_VERSION
+    )
+
+
+def rewrite_release_notes(provider: AiProvider, request: ReleaseNotesRequest) -> tuple[ReleaseNotes, Usage]:
+    return _generate(
+        provider, RELEASE_NOTES_SYSTEM, release_notes_payload(request), ReleaseNotes, RELEASE_NOTES_VERSION
     )
 
 

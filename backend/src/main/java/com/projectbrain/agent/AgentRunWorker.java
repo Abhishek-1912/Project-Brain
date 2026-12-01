@@ -156,7 +156,8 @@ class AgentRunWorker {
 			String token = tokens.issue(job.orgId(), job.actor(), job.runId(),
 					new HashSet<>(version.allowedTools()), Instant.now().plus(TOKEN_MINUTES, ChronoUnit.MINUTES));
 			return new AgentRunRequest(job.runId(), job.projectId(), version.provider(), version.model(),
-					version.rolePrompt(), version.playbook(), version.allowedTools(), contract.outputKind(),
+					version.rolePrompt(), version.playbook(), version.allowedTools(),
+					runs.isQa(job.orgId(), job.runId()) ? "TEST_CASES" : contract.outputKind(),
 					new Contract(contract.goal(), contract.acceptanceCriteria(), contract.inputs()),
 					comments.subList(Math.max(0, comments.size() - MAX_COMMENTS), comments.size()),
 					tokenCap(job.orgId(), version), version.maxSteps(), TIME_CAP_SECONDS, mcpUrl, token);

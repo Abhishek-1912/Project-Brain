@@ -40,7 +40,11 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(ConflictException.class)
 	ResponseEntity<Object> conflict(ConflictException ex) {
-		return problem(409, ex.getMessage());
+		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(409), ex.getMessage());
+		if (ex.code() != null) {
+			body.setProperty("code", ex.code());
+		}
+		return respond(body);
 	}
 
 	@ExceptionHandler(OptimisticLockingFailureException.class)
@@ -51,6 +55,11 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(UnprocessableException.class)
 	ResponseEntity<Object> unprocessable(UnprocessableException ex) {
 		return problem(422, ex.getMessage());
+	}
+
+	@ExceptionHandler(BadGatewayException.class)
+	ResponseEntity<Object> badGateway(BadGatewayException ex) {
+		return problem(502, ex.getMessage());
 	}
 
 	@ExceptionHandler(ServiceUnavailableException.class)

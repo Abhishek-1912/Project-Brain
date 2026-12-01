@@ -33,11 +33,15 @@ class TaskJiraAdapter implements TaskJira {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public UUID createImported(UUID orgId, UUID projectId, String title, String description, String jiraIssueKey) {
+	public UUID createImported(UUID orgId, UUID projectId, String title, String description, String jiraIssueKey,
+			String defectSeverity) {
 		String cleanTitle = title == null || title.isBlank() ? jiraIssueKey : title.strip();
 		Task task = new Task(UUID.randomUUID(), orgId, projectId, cut(cleanTitle, MAX_TITLE),
 				description == null || description.isBlank() ? null : cut(description.strip(), MAX_DESCRIPTION),
 				TaskStatus.BACKLOG, TaskPriority.MEDIUM, null, null, null, currentUser.get().id());
+		if (defectSeverity != null) {
+			task.makeDefect(DefectSeverity.valueOf(defectSeverity), null, null);
+		}
 		tasks.saveAndFlush(task);
 		jdbc.sql("UPDATE brain.tasks SET jira_issue_key = :key WHERE organization_id = :orgId AND id = :id")
 			.param("key", jiraIssueKey)

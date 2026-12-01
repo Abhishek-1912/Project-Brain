@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.projectbrain.identity.api.CurrentUserProvider;
@@ -16,14 +17,18 @@ import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.PageResponse;
 import com.projectbrain.task.TaskService.TaskView;
 import com.projectbrain.team.api.ApprovalBasis;
+import com.projectbrain.team.api.JobRoleLookup;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 @Service
 class TaskReviewQueryService {
 
-	/** Applies the same eligibility rules as ApproverPolicy, so the queue can paginate in SQL. */
-	private static final String MY_QUEUE = """
+	/**
+	 * Applies the same eligibility rules as ApproverPolicy, so a queue can paginate in SQL. The placeholders are the job
+	 * role that decides and the status of the tasks waiting.
+	 */
+	private static final String QUEUE = """
 			WITH latest AS (
 			    SELECT DISTINCT ON (task_id) task_id, actor_id AS submitter, created_at AS submitted_at, agent_run_id
 			    FROM brain.task_reviews
@@ -37,7 +42,7 @@ class TaskReviewQueryService {
 			            JOIN brain.organization_members m
 			              ON m.organization_id = a.organization_id AND m.user_id = a.user_id
 			            WHERE a.organization_id = t.organization_id AND a.project_id = t.project_id
-			              AND a.job_role_id = t.responsible_job_role_id
+			              AND a.job_role_id = %1$s
 			              AND m.role IN ('OWNER', 'ADMIN', 'MEMBER')
 			              AND (:allowSelf OR a.user_id <> l.submitter)
 			        ) AS has_eligible_holder,
@@ -46,7 +51,7 @@ class TaskReviewQueryService {
 			            JOIN brain.organization_members m
 			              ON m.organization_id = a.organization_id AND m.user_id = a.user_id
 			            WHERE a.organization_id = t.organization_id AND a.project_id = t.project_id
-			              AND a.job_role_id = t.responsible_job_role_id
+			              AND a.job_role_id = %1$s
 			              AND m.role IN ('OWNER', 'ADMIN', 'MEMBER')
 			              AND a.user_id = :me
 			        ) AS me_holder
@@ -54,7 +59,7 @@ class TaskReviewQueryService {
 			    JOIN latest l ON l.task_id = t.id
 			    JOIN brain.projects p ON p.organization_id = t.organization_id AND p.id = t.project_id
 			    JOIN brain.job_roles r ON r.organization_id = t.organization_id AND r.id = t.responsible_job_role_id
-			    WHERE t.organization_id = :orgId AND t.status = 'IN_REVIEW' AND p.status = 'ACTIVE'
+			    WHERE t.organization_id = :orgId AND t.status = '%2$s' AND p.status = 'ACTIVE'
 			), mine AS (
 			    SELECT q.*
 			    FROM queue q
@@ -62,6 +67,11 @@ class TaskReviewQueryService {
 			      AND ((q.has_eligible_holder AND q.me_holder) OR (NOT q.has_eligible_holder AND :isOwner))
 			)
 			""";
+
+	private static final String MY_QUEUE = QUEUE.formatted("t.responsible_job_role_id", "IN_REVIEW");
+
+	/** Testing is signed off by the QA job role, whatever the task's own role. */
+	private static final String TESTING_QUEUE = QUEUE.formatted(":qaRole", "IN_TESTING");
 
 	/** The agent behind a submission, when a run made it. The placeholder is the alias holding agent_run_id. */
 	private static final String AGENT_JOIN = """
@@ -79,8 +89,11 @@ class TaskReviewQueryService {
 
 	private final CurrentUserProvider currentUser;
 
+	private final JobRoleLookup jobRoles;
+
 	TaskReviewQueryService(OrgTx orgTx, JdbcClient jdbc, ApprovalSettings approvalSettings,
-			CurrentUserProvider currentUser) {
+			CurrentUserProvider currentUser, JobRoleLookup jobRoles) {
+		this.jobRoles = jobRoles;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.approvalSettings = approvalSettings;
@@ -91,14 +104,7 @@ class TaskReviewQueryService {
 		UUID me = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
 			boolean allowSelf = approvalSettings.allowsSelfApproval(orgId);
-			boolean isOwner = jdbc.sql("""
-					SELECT role = 'OWNER' FROM brain.organization_members
-					WHERE organization_id = :orgId AND user_id = :me
-					""")
-				.param("orgId", orgId)
-				.param("me", me)
-				.query(Boolean.class)
-				.single();
+			boolean isOwner = isOwner(orgId, me);
 			long total = jdbc.sql(MY_QUEUE + "SELECT count(*) FROM mine")
 				.param("orgId", orgId)
 				.param("me", me)
@@ -122,14 +128,7 @@ class TaskReviewQueryService {
 				.param("limit", paging.size())
 				.param("offset", paging.offset())
 				.query((row, rowNumber) -> {
-					TaskView task = new TaskView(row.getObject("id", UUID.class),
-							row.getObject("organization_id", UUID.class), row.getObject("project_id", UUID.class),
-							row.getString("title"), row.getString("description"),
-							TaskStatus.valueOf(row.getString("status")), TaskPriority.valueOf(row.getString("priority")),
-							row.getObject("assignee_id", UUID.class), row.getObject("due_date", LocalDate.class),
-							row.getObject("responsible_job_role_id", UUID.class), row.getObject("created_by", UUID.class),
-							row.getObject("created_at", OffsetDateTime.class),
-							row.getObject("updated_at", OffsetDateTime.class), row.getLong("version"));
+					TaskView task = TaskView.fromRow(row);
 					UUID submitter = row.getObject("submitter", UUID.class);
 					ApprovalBasis basis = row.getBoolean("has_eligible_holder") ? ApprovalBasis.ROLE_HOLDER
 							: ApprovalBasis.OWNER_FALLBACK;
@@ -141,6 +140,59 @@ class TaskReviewQueryService {
 				.list();
 			return new PageResponse<>(items, paging.page(), paging.size(), total);
 		});
+	}
+
+	/** Tasks in testing whose results this person may sign off, oldest submission first. */
+	PageResponse<TestingQueueItem> testingQueue(UUID orgId, PageParams paging) {
+		UUID me = currentUser.get().id();
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			Optional<UUID> qaRole = jobRoles.findActiveByName(orgId, "QA");
+			if (qaRole.isEmpty()) {
+				return new PageResponse<TestingQueueItem>(List.of(), paging.page(), paging.size(), 0);
+			}
+			boolean allowSelf = approvalSettings.allowsSelfApproval(orgId);
+			boolean isOwner = isOwner(orgId, me);
+			long total = jdbc.sql(TESTING_QUEUE + "SELECT count(*) FROM mine")
+				.param("orgId", orgId)
+				.param("me", me)
+				.param("allowSelf", allowSelf)
+				.param("isOwner", isOwner)
+				.param("qaRole", qaRole.get())
+				.query(Long.class)
+				.single();
+			List<TestingQueueItem> items = jdbc.sql(TESTING_QUEUE + """
+					SELECT mine.*, COALESCE(s.display_name, s.email) AS submitter_name,
+					       (SELECT max(round_number) FROM brain.test_rounds tr
+					        WHERE tr.organization_id = mine.organization_id AND tr.task_id = mine.id) AS round_number
+					FROM mine
+					LEFT JOIN brain.profiles s ON s.id = mine.submitter
+					ORDER BY mine.submitted_at, mine.id
+					LIMIT :limit OFFSET :offset
+					""")
+				.param("orgId", orgId)
+				.param("me", me)
+				.param("allowSelf", allowSelf)
+				.param("isOwner", isOwner)
+				.param("qaRole", qaRole.get())
+				.param("limit", paging.size())
+				.param("offset", paging.offset())
+				.query((row, rowNumber) -> new TestingQueueItem(TaskView.fromRow(row), row.getString("project_name"),
+						row.getString("submitter_name"), row.getObject("submitted_at", OffsetDateTime.class),
+						row.getInt("round_number")))
+				.list();
+			return new PageResponse<>(items, paging.page(), paging.size(), total);
+		});
+	}
+
+	private boolean isOwner(UUID orgId, UUID userId) {
+		return jdbc.sql("""
+				SELECT role = 'OWNER' FROM brain.organization_members
+				WHERE organization_id = :orgId AND user_id = :userId
+				""")
+			.param("orgId", orgId)
+			.param("userId", userId)
+			.query(Boolean.class)
+			.single();
 	}
 
 	PageResponse<ReviewEntry> history(UUID orgId, UUID taskId, PageParams paging) {
@@ -210,6 +262,10 @@ class TaskReviewQueryService {
 	record ReviewEntry(UUID id, UUID taskId, long taskVersion, TaskReviewAction action, UUID actorId, String actorName,
 			UUID jobRoleId, String jobRoleName, ApprovalBasis approvalBasis, boolean selfApproved, String comment,
 			OffsetDateTime createdAt, AgentRunSummary agentRun) {
+	}
+
+	record TestingQueueItem(TaskView task, String projectName, String submittedByName, OffsetDateTime submittedAt,
+			int roundNumber) {
 	}
 
 }

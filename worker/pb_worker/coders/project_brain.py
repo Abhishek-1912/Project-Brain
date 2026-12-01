@@ -11,7 +11,7 @@ from langgraph.graph import END, StateGraph
 from .. import prompts
 from ..backend import BackendError, CapReached
 from ..commands import CommandRefused, CommandResult
-from ..workspace import PathRefused
+from ..workspace import PathRefused, is_test_path
 from . import CoderContext
 
 MAX_OUTPUT_TOKENS = 4000
@@ -46,6 +46,7 @@ class State(TypedDict, total=False):
     summary: str
     checks: list[dict]
     criteria: list[dict]
+    testCases: list[dict]
 
 
 class Steps:
@@ -84,7 +85,8 @@ class ProjectBrainCoder:
         graph.add_node("plan", lambda state: self._plan(ctx, steps, state))
         graph.add_node("work", lambda state: self._work(ctx, steps, state, tools))
         graph.add_node("checks", lambda state: self._checks(ctx, steps, state))
-        graph.add_node("self_check", lambda state: self._self_check(ctx, steps, state))
+        qa = ctx.claim.mode == "QA"
+        graph.add_node("self_check", lambda state: (self._qa_cases if qa else self._self_check)(ctx, steps, state))
         graph.set_entry_point("plan")
         graph.add_edge("plan", "work")
         graph.add_edge("work", "checks")
@@ -98,7 +100,8 @@ class ProjectBrainCoder:
 
     def _start(self, ctx: CoderContext, steps: Steps) -> list[dict]:
         claim = ctx.claim
-        system = "\n\n".join(p for p in (prompts.FRAMEWORK, claim.role_prompt, claim.playbook) if p)
+        qa = prompts.QA if claim.mode == "QA" else None
+        system = "\n\n".join(p for p in (prompts.FRAMEWORK, qa, claim.role_prompt, claim.playbook) if p)
         task = [f"Task goal: {claim.goal}", "Acceptance criteria:"] + [f"- {c}" for c in claim.acceptance_criteria]
         if claim.rejection_comments:
             task += ["Earlier reviews rejected this work with these comments:"] + [
@@ -182,6 +185,17 @@ class ProjectBrainCoder:
                 report[i]["reason"] = str(entry.get("reason", ""))[:1000]
         return {"criteria": report}
 
+    def _qa_cases(self, ctx: CoderContext, steps: Steps, state: State) -> State:
+        messages = state["messages"] + [{"role": "user", "content": prompts.qa_cases(ctx.claim.acceptance_criteria)}]
+        answer = _json(self._ask(ctx, steps, messages, [], "wrote manual test cases").get("content") or "")
+        cases = []
+        for entry in answer.get("testCases") or []:
+            if isinstance(entry, dict) and str(entry.get("title", "")).strip() and len(cases) < 50:
+                cases.append({"title": str(entry["title"]).strip()[:200],
+                              "steps": str(entry.get("steps") or "")[:4000] or None,
+                              "expectedResult": str(entry.get("expectedResult") or "")[:4000] or None})
+        return {"testCases": cases}
+
     def _ask(self, ctx: CoderContext, steps: Steps, messages: list[dict], tools: list[dict], summary: str) -> dict:
         began = time.monotonic()
         try:
@@ -262,7 +276,8 @@ class ProjectBrainCoder:
 
     def _commit(self, ctx: CoderContext, steps: Steps, message: str) -> None:
         began = time.monotonic()
-        sha = ctx.git.commit_and_push(message[:72])
+        # A QA run pushes test files only, whatever its commands changed on disk.
+        sha = ctx.git.commit_and_push(message[:72], allow=is_test_path if ctx.claim.mode == "QA" else None)
         if sha:
             steps.record("COMMIT", f"committed {sha[:7]}", link=ctx.git.commit_url(ctx.claim.owner, ctx.claim.name, sha),
                          began=began)
@@ -270,12 +285,16 @@ class ProjectBrainCoder:
     @staticmethod
     def _report(ctx: CoderContext, outcome: str, code: str | None, reason: str | None, state: dict) -> dict:
         try:
-            head = ctx.git.head()
+            # Commands run after the last push may commit; a QA run reports what it actually pushed.
+            head = ctx.git.pushed_head() if ctx.claim.mode == "QA" else ctx.git.head()
         except Exception:  # noqa: BLE001 - a run that never cloned still reports
             head = "0000000"
-        return {"outcome": outcome, "errorCode": code, "reason": reason, "headSha": head,
-                "summary": state.get("summary") or "", "checks": state.get("checks") or [],
-                "criteriaReport": state.get("criteria") or []}
+        report = {"outcome": outcome, "errorCode": code, "reason": reason, "headSha": head,
+                  "summary": state.get("summary") or "", "checks": state.get("checks") or [],
+                  "criteriaReport": state.get("criteria") or []}
+        if ctx.claim.mode == "QA":
+            report["testCases"] = state.get("testCases") or []
+        return report
 
 
 def _counts(result: CommandResult) -> str:

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { isActive, useTaskRuns } from '../agentRuns/useAgentRuns'
@@ -31,6 +31,8 @@ const ACTION_VERBS: Record<TaskReview['action'], string> = {
   WITHDRAWN: 'withdrew',
   REOPENED: 'reopened',
   STALE: 'approved earlier, but new commits arrived after',
+  TESTING_PASSED: 'passed testing',
+  TESTING_FAILED: 'failed testing',
 }
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -66,6 +68,7 @@ export function TaskReviewSection({
   onReload,
 }: TaskReviewSectionProps) {
   const { org } = useCurrentOrg()
+  const commentId = useId()
   const history = useTaskReviews(orgId, task.id)
   const inReview = task.status === 'IN_REVIEW'
   const queue = useMyReviews(orgId, 0, QUEUE_LOOKUP_SIZE, !readOnly && inReview)
@@ -161,25 +164,25 @@ export function TaskReviewSection({
 
           {(queueItem || comment) && (
             <div className="mt-3 flex flex-col gap-1.5">
-              <label htmlFor="review-comment" className="text-sm font-medium text-text-primary">
+              <label htmlFor={commentId} className="text-sm font-medium text-text-primary">
                 Review comment
               </label>
               <textarea
-                id="review-comment"
+                id={commentId}
                 maxLength={2000}
                 readOnly={!queueItem}
                 className="min-h-20 w-full resize-y rounded-md border border-border bg-surface-low px-3 py-2 text-sm text-text-primary aria-invalid:border-error"
                 placeholder="Required when rejecting"
                 value={comment}
                 aria-invalid={commentError ? true : undefined}
-                aria-describedby={commentError ? 'review-comment-error' : undefined}
+                aria-describedby={commentError ? `${commentId}-error` : undefined}
                 onChange={(event) => {
                   setComment(event.target.value)
                   setCommentError(null)
                 }}
               />
               {commentError && (
-                <p id="review-comment-error" className="text-sm text-error-text">
+                <p id={`${commentId}-error`} className="text-sm text-error-text">
                   {commentError}
                 </p>
               )}
@@ -212,7 +215,7 @@ export function TaskReviewSection({
                 Submit for review
               </button>
             )}
-            {inReview && (
+            {(inReview || task.status === 'IN_TESTING') && (
               <button type="button" disabled={busy} className={quietButton} onClick={() => void run('withdraw')}>
                 Withdraw
               </button>

@@ -48,6 +48,9 @@ public class Project {
 	@Version
 	private Long version;
 
+	@Column(name = "testing_required_for_code", nullable = false)
+	private boolean testingRequiredForCode = true;
+
 	protected Project() {
 	}
 
@@ -122,6 +125,14 @@ public class Project {
 
 	Long getVersion() {
 		return version;
+	}
+
+	boolean isTestingRequiredForCode() {
+		return testingRequiredForCode;
+	}
+
+	void setTestingRequiredForCode(boolean testingRequiredForCode) {
+		this.testingRequiredForCode = testingRequiredForCode;
 	}
 
 }

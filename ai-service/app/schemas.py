@@ -268,6 +268,23 @@ class ContractDraft(ApiModel):
     searches: list[ContractSearch] = Field(default_factory=list, max_length=5)
 
 
+class ReleaseItem(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    summary: str = Field(default="", max_length=2000)
+
+
+class ReleaseNotesRequest(ApiModel):
+    provider: str = Field(min_length=1, max_length=60)
+    model: str = Field(min_length=1, max_length=200)
+    release_name: str = Field(min_length=1, max_length=80)
+    draft: str = Field(min_length=1, max_length=50_000)
+    items: list[ReleaseItem] = Field(default_factory=list, max_length=500)
+
+
+class ReleaseNotes(ApiModel):
+    notes: str = Field(min_length=1, max_length=50_000)
+
+
 AgentCriterion = Annotated[str, StringConstraints(min_length=1, max_length=1000)]
 Id = Annotated[str, StringConstraints(min_length=1, max_length=60)]
 

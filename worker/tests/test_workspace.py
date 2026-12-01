@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from pb_worker.workspace import PathRefused, Workspace
+from pb_worker.workspace import PathRefused, Workspace, is_test_path
 
 
 @pytest.fixture
@@ -76,3 +76,43 @@ def test_read_is_capped(ws):
     ws.write("big.txt", "x" * 300_000)
 
     assert len(ws.read("big.txt")) == 200_000
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["src/main/App.java", "src/test/../main/App.java", "pom.xml", "src/main/Testing.java", "package.json"],
+)
+def test_a_qa_workspace_refuses_product_files(tmp_path, path):
+    root = tmp_path / "qa"
+    (root / "src" / "test").mkdir(parents=True)
+    ws = Workspace(root, test_only=True)
+    with pytest.raises(PathRefused):
+        ws.write(path, "x")
+    with pytest.raises(PathRefused):
+        ws.delete(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["src/test/java/AppTest.java", "web/src/a.test.ts", "web/src/a.spec.tsx", "tests/test_a.py",
+     "app/__tests__/a.js", "src/it/java/LoginIT.java"],
+)
+def test_a_qa_workspace_writes_test_files(tmp_path, path):
+    ws = Workspace(tmp_path / "qa", test_only=True)
+    ws.write(path, "x")
+    assert ws.read(path) == "x"
+
+
+def test_a_qa_workspace_still_reads_product_files(tmp_path):
+    root = tmp_path / "qa"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "App.java").write_text("class App {}")
+    assert Workspace(root, test_only=True).read("src/App.java") == "class App {}"
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [("src/test/A.java", True), ("a.test.ts", True), ("src/main/java/com/acme/test/Util.java", False), ("src/main/A.java", False), ("test/../x", False), ("", False)],
+)
+def test_is_test_path_matches_the_backend_rule(path, expected):
+    assert is_test_path(path) is expected
