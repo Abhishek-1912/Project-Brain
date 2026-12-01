@@ -4289,6 +4289,80 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/payment-gateway:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Billing]
+      operationId: getPaymentGateway
+      summary: Whether online payment is set up, and the gateway name (none until Razorpay keys are added)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentGatewayStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /portal/clients/{clientId}/invoices/{invoiceId}/payment-orders:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: createPortalPaymentOrder
+      summary: Start an online payment for the amount still due. 503 PAYMENTS_NOT_CONFIGURED while no gateway is set up.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrder' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /portal/clients/{clientId}/invoices/{invoiceId}/payment-orders/{orderId}/confirm:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, description: 'The gateway order id the checkout returned', schema: { type: string } }
+    post:
+      tags: [Portal]
+      operationId: confirmPortalPayment
+      summary: Send back what the checkout returned. Spring checks the signature, records the payment once and returns the invoice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentConfirm' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalInvoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /payments/webhooks/{gateway}:
+    parameters:
+      - { name: gateway, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Billing]
+      operationId: receivePaymentWebhook
+      summary: Called by the payment gateway with no sign-in. The gateway's signature is checked. 404 while that gateway is not set up.
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Received }
+        '400': { description: Not a verified captured payment }
+        '404': { $ref: '#/components/responses/NotFound' }
 
 components:
   securitySchemes:
@@ -6660,3 +6734,24 @@ components:
               method: { type: string }
               receivedOn: { type: string, format: date }
               reference: { type: [string, 'null'] }
+    PaymentGatewayStatus:
+      type: object
+      required: [configured, name]
+      properties:
+        configured: { type: boolean }
+        name: { type: string }
+    PaymentOrder:
+      type: object
+      required: [orderId, gatewayOrderId, publicKeyId, amount, currency]
+      properties:
+        orderId: { type: string, format: uuid }
+        gatewayOrderId: { type: string }
+        publicKeyId: { type: string, description: 'The gateway public key id the checkout needs; never a secret' }
+        amount: { $ref: '#/components/schemas/Money' }
+        currency: { type: string }
+    PaymentConfirm:
+      type: object
+      required: [gatewayPaymentId, signature]
+      properties:
+        gatewayPaymentId: { type: string, maxLength: 100 }
+        signature: { type: string, maxLength: 500 }

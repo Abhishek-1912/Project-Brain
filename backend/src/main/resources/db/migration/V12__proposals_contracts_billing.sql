@@ -456,7 +456,8 @@ END
 $$;
 
 -- Records a verified gateway payment for the order named by app.current_gateway_order_id. Used by the portal confirm
--- step and the webhook. Returns OK, NOT_FOUND, DUPLICATE or AMOUNT_MISMATCH. Records even on a paid invoice, because
+-- step and the webhook. Returns OK, NOT_FOUND, DUPLICATE or AMOUNT_MISMATCH. A null amount (the checkout confirm step,
+-- whose signature already ties the payment to this order) means the order amount. Records even on a paid invoice, because
 -- the money did move.
 CREATE FUNCTION brain.record_gateway_payment(p_gateway text, p_gateway_payment_id text, p_amount numeric) RETURNS text
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
@@ -475,20 +476,20 @@ BEGIN
     IF EXISTS (SELECT 1 FROM brain.payments p WHERE p.gateway = p_gateway AND p.gateway_payment_id = p_gateway_payment_id) THEN
         RETURN 'DUPLICATE';
     END IF;
-    IF p_amount IS NULL OR p_amount <> o.amount THEN
+    IF p_amount IS NOT NULL AND p_amount <> o.amount THEN
         RETURN 'AMOUNT_MISMATCH';
     END IF;
     SELECT i.* INTO inv FROM brain.invoices i WHERE i.id = o.invoice_id FOR UPDATE;
     INSERT INTO brain.payments (id, organization_id, client_id, invoice_id, amount, method, received_on, gateway,
         gateway_order_id, gateway_payment_id)
-    VALUES (gen_random_uuid(), o.organization_id, o.client_id, o.invoice_id, p_amount, 'GATEWAY',
+    VALUES (gen_random_uuid(), o.organization_id, o.client_id, o.invoice_id, o.amount, 'GATEWAY',
         (now() AT TIME ZONE 'Asia/Kolkata')::date, p_gateway, o.gateway_order_id, p_gateway_payment_id)
     ON CONFLICT (gateway, gateway_payment_id) DO NOTHING
     RETURNING id INTO payment_id;
     IF payment_id IS NULL THEN
         RETURN 'DUPLICATE';
     END IF;
-    paid := inv.amount_paid + p_amount;
+    paid := inv.amount_paid + o.amount;
     UPDATE brain.invoices
     SET amount_paid = paid,
         status = CASE WHEN status = 'CANCELLED' THEN status WHEN paid >= total THEN 'PAID' ELSE 'PARTLY_PAID' END,
@@ -497,7 +498,7 @@ BEGIN
     UPDATE brain.payment_orders SET status = 'PAID', paid_at = now() WHERE id = o.id;
     INSERT INTO brain.audit_events (id, organization_id, actor_id, action, entity_type, entity_id, metadata)
     VALUES (gen_random_uuid(), o.organization_id, o.created_by, 'GATEWAY_PAYMENT_RECORDED', 'INVOICE', o.invoice_id,
-        jsonb_build_object('source', 'GATEWAY', 'amount', p_amount, 'currency', o.currency));
+        jsonb_build_object('source', 'GATEWAY', 'amount', o.amount, 'currency', o.currency));
     RETURN 'OK';
 END
 $$;

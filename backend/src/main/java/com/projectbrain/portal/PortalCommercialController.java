@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.projectbrain.billing.api.PortalBilling;
+import com.projectbrain.billing.api.PortalBilling.CreatedPaymentOrder;
 import com.projectbrain.billing.api.PortalBilling.PortalInvoice;
 import com.projectbrain.commercial.api.PortalContracts;
 import com.projectbrain.commercial.api.PortalContracts.PortalContract;
@@ -11,6 +12,7 @@ import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.UnprocessableException;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -78,6 +80,27 @@ class PortalCommercialController {
 	PortalInvoice invoice(@PathVariable UUID clientId, @PathVariable UUID invoiceId) {
 		return portalTx.inClient(clientId,
 				() -> billing.invoice(invoiceId).orElseThrow(() -> new NotFoundException("Not found.")));
+	}
+
+	@PostMapping("/invoices/{invoiceId}/payment-orders")
+	CreatedPaymentOrder createPaymentOrder(@PathVariable UUID clientId, @PathVariable UUID invoiceId) {
+		return portalTx.inClient(clientId, () -> billing.createPaymentOrder(invoiceId));
+	}
+
+	/**
+	 * The browser sends back what the checkout returned. {@code orderId} is the gateway order id. The payment is recorded
+	 * in its own transaction, then the invoice is read back for this client.
+	 */
+	@PostMapping("/invoices/{invoiceId}/payment-orders/{orderId}/confirm")
+	PortalInvoice confirm(@PathVariable UUID clientId, @PathVariable UUID invoiceId, @PathVariable String orderId,
+			@Valid @RequestBody ConfirmRequest request) {
+		portalTx.inClient(clientId,
+				() -> billing.invoice(invoiceId).orElseThrow(() -> new NotFoundException("Not found.")));
+		billing.confirmPayment(orderId, request.gatewayPaymentId(), request.signature());
+		return invoice(clientId, invoiceId);
+	}
+
+	record ConfirmRequest(@NotBlank @Size(max = 100) String gatewayPaymentId, @NotBlank @Size(max = 500) String signature) {
 	}
 
 	record DecisionRequest(@NotNull @Pattern(regexp = "ACCEPT|REQUEST_CHANGES") String decision,

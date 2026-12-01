@@ -13,8 +13,21 @@ class PortalBillingImpl implements PortalBilling {
 
 	private final InvoiceStore store;
 
-	PortalBillingImpl(InvoiceStore store) {
+	private final GatewayPaymentService gateway;
+
+	PortalBillingImpl(InvoiceStore store, GatewayPaymentService gateway) {
 		this.store = store;
+		this.gateway = gateway;
+	}
+
+	@Override
+	public CreatedPaymentOrder createPaymentOrder(UUID invoiceId) {
+		return gateway.createOrder(invoiceId);
+	}
+
+	@Override
+	public void confirmPayment(String gatewayOrderId, String gatewayPaymentId, String signature) {
+		gateway.confirm(gatewayOrderId, gatewayPaymentId, signature);
 	}
 
 	@Override
