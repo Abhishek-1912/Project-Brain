@@ -11,6 +11,7 @@ import {
   type Role,
 } from '../features/organizations/useOrganizations'
 import { ErrorState } from './ErrorState'
+import { usePortalClients } from '../features/portal/usePortal'
 import { LoadingState } from './LoadingState'
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -34,6 +35,7 @@ function OrganizationNav() {
   const activityPath = `/orgs/${org.id}/agent-activity`
   const usagePath = `/orgs/${org.id}/usage`
   const integrationsPath = `/orgs/${org.id}/integrations`
+  const crmPath = `/orgs/${org.id}/crm/leads`
   const section =
     pathname === auditPath
       ? 'audit'
@@ -47,6 +49,8 @@ function OrganizationNav() {
         ? 'usage'
       : pathname === integrationsPath
         ? 'integrations'
+      : pathname.startsWith(`/orgs/${org.id}/crm/`)
+        ? 'crm'
       : pathname === teamPath
         ? 'team'
         : pathname === reviewsPath
@@ -80,6 +84,11 @@ function OrganizationNav() {
           )}
         </span>
       </Link>
+      {can('MANAGE_CRM') && (
+        <Link to={crmPath} {...itemProps('crm')}>
+          CRM
+        </Link>
+      )}
       <Link to={teamPath} {...itemProps('team')}>
         Team
       </Link>
@@ -116,6 +125,7 @@ function OrganizationNav() {
 export function AppLayout() {
   const { orgId = '' } = useParams()
   const { user, signOut } = useAuth()
+  const portalClients = usePortalClients()
   const { data: org, error, isPending, isFetching, refetch } = useOrganization(orgId)
 
   if (isPending) return <LoadingState label="Loading organization" />
@@ -159,6 +169,11 @@ export function AppLayout() {
           <Link to="/orgs/new" className="text-sm">
             Create organization
           </Link>
+          {(portalClients.data ?? []).length > 0 && (
+            <Link to="/portal" className="text-sm">
+              Client portal
+            </Link>
+          )}
           <div className="flex items-center justify-between gap-3 border-t border-border pt-4 text-sm md:mt-auto">
             <span className="min-w-0 truncate text-text-meta" title={user?.email}>
               {user?.email}

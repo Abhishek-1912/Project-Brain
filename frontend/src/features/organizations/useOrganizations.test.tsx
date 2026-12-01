@@ -35,8 +35,9 @@ const ALLOWED: Record<Role, Permission[]> = {
     'MANAGE_MEMBERS',
     'MANAGE_JOB_ROLES',
     'SIGN_OFF_RELEASES',
+    'MANAGE_CRM',
   ],
-  ADMIN: ['VIEW', 'EDIT_TASKS', 'MANAGE_PROJECTS', 'VIEW_AUDIT', 'INVITE_MEMBERS'],
+  ADMIN: ['VIEW', 'EDIT_TASKS', 'MANAGE_PROJECTS', 'VIEW_AUDIT', 'INVITE_MEMBERS', 'MANAGE_CRM'],
   MEMBER: ['VIEW', 'EDIT_TASKS'],
   VIEWER: ['VIEW'],
 }
@@ -51,6 +52,7 @@ const PERMISSIONS: Permission[] = [
   'MANAGE_MEMBERS',
   'MANAGE_JOB_ROLES',
   'SIGN_OFF_RELEASES',
+  'MANAGE_CRM',
 ]
 
 describe('useCurrentOrg', () => {

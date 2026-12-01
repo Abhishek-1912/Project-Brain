@@ -16,6 +16,10 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: Portal
+    description: Client portal invites and access, and what a client contact sees and decides
+  - name: CRM
+    description: Leads, clients, contacts, opportunities and follow-ups (Owner and Admin)
   - name: Identity
     description: Current user
   - name: Organizations
@@ -2773,6 +2777,761 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organizations/{orgId}/leads:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [CRM]
+      operationId: listLeads
+      summary: List leads, newest first (Owner and Admin)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [NEW, CONTACTED, QUALIFIED, WON, LOST] }
+      responses:
+        '200':
+          description: Leads with their next follow-up date
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Lead' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [CRM]
+      operationId: createLead
+      summary: Create a lead with status NEW
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeadCreate' }
+      responses:
+        '201':
+          description: Lead created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lead' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/leads/{leadId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: leadId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [CRM]
+      operationId: getLead
+      summary: A lead with its opportunities and follow-ups
+      responses:
+        '200':
+          description: Lead
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeadDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [CRM]
+      operationId: updateLead
+      summary: Edit a lead (all editable fields). WON is set only by converting; LOST needs a reason.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeadEdit' }
+      responses:
+        '200':
+          description: Lead updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lead' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/opportunities:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    post:
+      tags: [CRM]
+      operationId: createOpportunity
+      summary: Add an opportunity to a lead or a client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OpportunityCreate' }
+      responses:
+        '201':
+          description: Opportunity created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Opportunity' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/opportunities/{opportunityId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: opportunityId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [CRM]
+      operationId: updateOpportunity
+      summary: Edit an opportunity (all editable fields)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OpportunityEdit' }
+      responses:
+        '200':
+          description: Opportunity updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Opportunity' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/follow-ups:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    post:
+      tags: [CRM]
+      operationId: logFollowUp
+      summary: Log a call, email, meeting or note. Follow-ups cannot be changed or deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FollowUpCreate' }
+      responses:
+        '201':
+          description: Follow-up logged
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FollowUp' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/follow-ups/{followUpId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: followUpId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [CRM]
+      operationId: getFollowUp
+      summary: One follow-up
+      responses:
+        '200':
+          description: Follow-up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FollowUp' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organizations/{orgId}/clients:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [CRM]
+      operationId: listClients
+      summary: List clients, active first (Owner and Admin)
+      responses:
+        '200':
+          description: Clients
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ClientSummary' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [CRM]
+      operationId: createClient
+      summary: Create a client. A name another client uses, ignoring case, returns 409 with code CLIENT_NAME_TAKEN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientCreate' }
+      responses:
+        '201':
+          description: Client created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Client' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/clients/{clientId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [CRM]
+      operationId: getClient
+      summary: A client with its contacts, projects, opportunities and follow-ups
+      responses:
+        '200':
+          description: Client
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [CRM]
+      operationId: updateClient
+      summary: Edit, archive or restore a client. Archiving ends its contacts' portal access until it is restored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientEdit' }
+      responses:
+        '200':
+          description: Client updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Client' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/clients/{clientId}/contacts:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [CRM]
+      operationId: addContact
+      summary: Add a contact to a client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactCreate' }
+      responses:
+        '201':
+          description: Contact added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contact' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/contacts/{contactId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: contactId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [CRM]
+      operationId: updateContact
+      summary: Edit a contact. Changing the email cancels the contact's pending portal invite.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactEdit' }
+      responses:
+        '200':
+          description: Contact updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contact' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [CRM]
+      operationId: deleteContact
+      summary: Remove a contact, with its portal access and invites
+      responses:
+        '204': { description: Contact removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/clients/{clientId}/projects:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [CRM]
+      operationId: linkClientProject
+      summary: Link a project to the client. A project belongs to at most one client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId]
+              properties:
+                projectId: { type: string, format: uuid }
+      responses:
+        '204': { description: Linked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/clients/{clientId}/projects/{projectId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - $ref: '#/components/parameters/ProjectId'
+    delete:
+      tags: [CRM]
+      operationId: unlinkClientProject
+      summary: Unlink a project from the client. The portal stops showing it at once.
+      responses:
+        '204': { description: Unlinked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/projects/{projectId}/client:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [CRM]
+      operationId: getProjectClient
+      summary: The project's client id and name, for any member who can see the project
+      responses:
+        '200':
+          description: The client
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+        '204': { description: The project has no client }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/leads/{leadId}/convert:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: leadId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [CRM]
+      operationId: convertLead
+      summary: Turn a lead into a client, or attach it to an existing client
+      description: >
+        With neither field, the new client takes the lead's company name. A clashing name returns 409 with code
+        CLIENT_NAME_TAKEN. Opportunities and follow-ups move to the client, a contact is added from the lead's contact
+        name, and the lead becomes WON.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                clientName: { type: [string, 'null'], maxLength: 200 }
+                existingClientId: { type: [string, 'null'], format: uuid }
+      responses:
+        '200':
+          description: The client
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Client' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /organizations/{orgId}/contacts/{contactId}/portal-invites:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: contactId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: invitePortalContact
+      summary: Create a one-time portal link for a contact (7 days). Replaces the contact's pending invite.
+      description: The token is returned once and only its hash is stored. The link is <app>/portal/invite#token=<token>.
+      responses:
+        '201':
+          description: Invite created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inviteId, token, expiresAt]
+                properties:
+                  inviteId: { type: string, format: uuid }
+                  token: { type: string }
+                  expiresAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/portal-invites/{inviteId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: inviteId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: cancelPortalInvite
+      summary: Cancel a pending portal invite
+      responses:
+        '204': { description: Cancelled }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/contacts/{contactId}/portal-access:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: contactId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [Portal]
+      operationId: revokePortalAccess
+      summary: Remove a contact's portal access. A new invite is needed to give it back.
+      responses:
+        '204': { description: Access removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/clients/{clientId}/portal-access:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Portal]
+      operationId: listPortalAccess
+      summary: Each contact's portal state
+      responses:
+        '200':
+          description: Contacts with their state
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [contactId, name, state]
+                  properties:
+                    contactId: { type: string, format: uuid }
+                    name: { type: string }
+                    state: { type: string, enum: [NONE, INVITED, ACTIVE] }
+                    inviteId: { type: [string, 'null'], format: uuid }
+                    expiresAt: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /portal/invites/accept:
+    post:
+      tags: [Portal]
+      operationId: acceptPortalInvite
+      summary: Accept a portal invite as the signed-in user, whose email must match the invite
+      description: Every invalid, used, expired, cancelled or mismatched invite returns the same 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clientId]
+                properties:
+                  clientId: { type: string, format: uuid }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /portal/clients:
+    get:
+      tags: [Portal]
+      operationId: listMyPortalClients
+      summary: Active clients the signed-in user can open in the portal
+      responses:
+        '200':
+          description: Portal clients
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [clientId, clientName, organizationName]
+                  properties:
+                    clientId: { type: string, format: uuid }
+                    clientName: { type: string }
+                    organizationName: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /portal/clients/{clientId}/projects:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Portal]
+      operationId: listPortalProjects
+      summary: The client's linked projects with story progress (client users only)
+      description: Anything the signed-in user cannot see, including another client, returns the same 404.
+      responses:
+        '200':
+          description: Projects
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PortalProject' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /portal/clients/{clientId}/projects/{projectId}:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Portal]
+      operationId: getPortalProject
+      summary: A project's progress, scope versions and releases sent to the client
+      responses:
+        '200':
+          description: Project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalProjectDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organizations/{orgId}/projects/{projectId}/scope-versions:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Portal]
+      operationId: listScopeVersions
+      summary: The project's scope versions, newest first, and whether any client contact has portal access
+      responses:
+        '200':
+          description: Scope versions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [versions, hasPortalAccess]
+                properties:
+                  versions: { type: array, items: { $ref: '#/components/schemas/ScopeVersion' } }
+                  hasPortalAccess: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Portal]
+      operationId: sendScopeVersion
+      summary: Freeze chosen approved stories and a summary and send them to the client
+      description: >
+        Only the project's Project Manager, or the Owner when nobody holds that role. The project must be linked to an
+        active client. Sending withdraws the open version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [summary, storyIds]
+              properties:
+                summary: { type: string, minLength: 1, maxLength: 10000 }
+                storyIds: { type: array, maxItems: 200, items: { type: string, format: uuid } }
+      responses:
+        '201':
+          description: Sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScopeVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/scope-versions/{versionId}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: withdrawScopeVersion
+      summary: Withdraw the open scope version
+      responses:
+        '200':
+          description: Withdrawn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScopeVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /portal/clients/{clientId}/scope-versions/{versionId}/decision:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: decideScopeVersion
+      summary: A client contact approves the scope or asks for changes (with a comment)
+      description: The number must be the version the contact saw; otherwise 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, number]
+              properties:
+                decision: { type: string, enum: [APPROVE, REQUEST_CHANGES] }
+                number: { type: integer }
+                comment: { type: [string, 'null'], maxLength: 4000 }
+      responses:
+        '200':
+          description: Decided
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScopeVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /organizations/{orgId}/releases/{releaseId}/client-acceptance:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: releaseId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Portal]
+      operationId: getReleaseAcceptance
+      summary: The client's acceptance of this release, if it was sent
+      responses:
+        '200':
+          description: Acceptance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReleaseAcceptance' }
+        '204': { description: Not sent to the client }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Portal]
+      operationId: sendReleaseToClient
+      summary: Send a signed-off release to the project's client for acceptance (Owner only, once)
+      description: The release name, notes and sign-off time are copied, so later changes never reach the client.
+      responses:
+        '201':
+          description: Sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReleaseAcceptance' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/client-decisions:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Portal]
+      operationId: listClientDecisions
+      summary: Scope changes asked for and release problems reported in the last 30 days (Owner and Admin)
+      responses:
+        '200':
+          description: Decisions, newest first, without comment text
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [type, projectId, projectName, clientName, title, decidedAt]
+                  properties:
+                    type: { type: string, enum: [SCOPE_CHANGES, RELEASE_PROBLEM] }
+                    projectId: { type: string, format: uuid }
+                    projectName: { type: string }
+                    clientName: { type: string }
+                    title: { type: string }
+                    decidedAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /portal/clients/{clientId}/release-acceptances/{acceptanceId}/decision:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: acceptanceId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: decideReleaseAcceptance
+      summary: A client contact accepts the release or reports a problem (with a comment). The decision is final.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [ACCEPT, REPORT_PROBLEM] }
+                comment: { type: [string, 'null'], maxLength: 4000 }
+      responses:
+        '200':
+          description: Decided
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReleaseAcceptance' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /organizations/{orgId}/projects/{projectId}/scope-versions/stories:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Portal]
+      operationId: listScopeStories
+      summary: The project's approved stories, including converted ones, to choose from for a scope version
+      responses:
+        '200':
+          description: Stories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, title, priority, status]
+                  properties:
+                    id: { type: string, format: uuid }
+                    title: { type: string }
+                    priority: { type: string }
+                    status: { type: string, enum: [APPROVED, CONVERTED] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4519,3 +5278,247 @@ components:
           additionalProperties:
             type: array
             items: { type: string }
+    Lead:
+      type: object
+      required: [id, companyName, status, createdAt, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        companyName: { type: string }
+        contactName: { type: [string, 'null'] }
+        email: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        source: { type: [string, 'null'] }
+        status: { type: string, enum: [NEW, CONTACTED, QUALIFIED, WON, LOST] }
+        lostReason: { type: [string, 'null'] }
+        ownerUserId: { type: [string, 'null'], format: uuid }
+        notes: { type: [string, 'null'] }
+        clientId: { type: [string, 'null'], format: uuid }
+        nextFollowUpOn: { type: [string, 'null'], format: date }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    LeadCreate:
+      type: object
+      required: [companyName]
+      properties:
+        companyName: { type: string, minLength: 1, maxLength: 200 }
+        contactName: { type: [string, 'null'], maxLength: 200 }
+        email: { type: [string, 'null'], maxLength: 320 }
+        phone: { type: [string, 'null'], maxLength: 40 }
+        source: { type: [string, 'null'], maxLength: 100 }
+        ownerUserId: { type: [string, 'null'], format: uuid }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+    LeadEdit:
+      allOf:
+        - $ref: '#/components/schemas/LeadCreate'
+        - type: object
+          required: [status, version]
+          properties:
+            status: { type: string, enum: [NEW, CONTACTED, QUALIFIED, WON, LOST] }
+            lostReason: { type: [string, 'null'], maxLength: 500 }
+            version: { type: integer, format: int64 }
+    LeadDetail:
+      type: object
+      required: [lead, opportunities, followUps]
+      properties:
+        lead: { $ref: '#/components/schemas/Lead' }
+        opportunities: { type: array, items: { $ref: '#/components/schemas/Opportunity' } }
+        followUps: { type: array, items: { $ref: '#/components/schemas/FollowUp' } }
+    Opportunity:
+      type: object
+      required: [id, title, currency, stage, createdAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        leadId: { type: [string, 'null'], format: uuid }
+        clientId: { type: [string, 'null'], format: uuid }
+        title: { type: string }
+        estimatedValue: { type: [number, 'null'] }
+        currency: { type: string }
+        stage: { type: string, enum: [OPEN, WON, LOST] }
+        expectedCloseDate: { type: [string, 'null'], format: date }
+        projectId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    OpportunityCreate:
+      type: object
+      required: [title]
+      description: Exactly one of leadId and clientId. A projectId needs a clientId and a project linked to that client.
+      properties:
+        leadId: { type: [string, 'null'], format: uuid }
+        clientId: { type: [string, 'null'], format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        estimatedValue: { type: [number, 'null'], minimum: 0 }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', default: INR }
+        stage: { type: [string, 'null'], enum: [OPEN, WON, LOST, null], default: OPEN }
+        expectedCloseDate: { type: [string, 'null'], format: date }
+        projectId: { type: [string, 'null'], format: uuid }
+    OpportunityEdit:
+      type: object
+      required: [title, currency, stage, version]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        estimatedValue: { type: [number, 'null'], minimum: 0 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        stage: { type: string, enum: [OPEN, WON, LOST] }
+        expectedCloseDate: { type: [string, 'null'], format: date }
+        projectId: { type: [string, 'null'], format: uuid }
+        version: { type: integer, format: int64 }
+    FollowUp:
+      type: object
+      required: [id, kind, summary, happenedAt, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        leadId: { type: [string, 'null'], format: uuid }
+        clientId: { type: [string, 'null'], format: uuid }
+        opportunityId: { type: [string, 'null'], format: uuid }
+        kind: { type: string, enum: [CALL, EMAIL, MEETING, NOTE] }
+        summary: { type: string }
+        happenedAt: { type: string, format: date-time }
+        nextFollowUpOn: { type: [string, 'null'], format: date }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+    FollowUpCreate:
+      type: object
+      required: [kind, summary]
+      description: Exactly one of leadId and clientId. happenedAt defaults to now.
+      properties:
+        leadId: { type: [string, 'null'], format: uuid }
+        clientId: { type: [string, 'null'], format: uuid }
+        opportunityId: { type: [string, 'null'], format: uuid }
+        kind: { type: string, enum: [CALL, EMAIL, MEETING, NOTE] }
+        summary: { type: string, minLength: 1, maxLength: 4000 }
+        happenedAt: { type: [string, 'null'], format: date-time }
+        nextFollowUpOn: { type: [string, 'null'], format: date }
+    Client:
+      type: object
+      required: [id, name, status, createdAt, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        notes: { type: [string, 'null'] }
+        leadId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    ClientSummary:
+      type: object
+      required: [id, name, status, contactCount, projectCount, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        contactCount: { type: integer }
+        projectCount: { type: integer }
+        version: { type: integer, format: int64 }
+    ClientCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+    ClientEdit:
+      type: object
+      required: [name, status, version]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        version: { type: integer, format: int64 }
+    ClientDetail:
+      type: object
+      required: [client, contacts, projects, opportunities, followUps]
+      properties:
+        client: { $ref: '#/components/schemas/Client' }
+        contacts: { type: array, items: { $ref: '#/components/schemas/Contact' } }
+        projects:
+          type: array
+          items:
+            type: object
+            required: [id, name, status]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              status: { type: string }
+        opportunities: { type: array, items: { $ref: '#/components/schemas/Opportunity' } }
+        followUps: { type: array, items: { $ref: '#/components/schemas/FollowUp' } }
+    Contact:
+      type: object
+      required: [id, clientId, name, version]
+      properties:
+        id: { type: string, format: uuid }
+        clientId: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        jobTitle: { type: [string, 'null'] }
+        version: { type: integer, format: int64 }
+    ContactCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        email: { type: [string, 'null'], maxLength: 320 }
+        phone: { type: [string, 'null'], maxLength: 40 }
+        jobTitle: { type: [string, 'null'], maxLength: 100 }
+    ContactEdit:
+      allOf:
+        - $ref: '#/components/schemas/ContactCreate'
+        - type: object
+          required: [version]
+          properties:
+            version: { type: integer, format: int64 }
+    PortalProject:
+      type: object
+      required: [projectId, name, status, storiesTotal, storiesDone]
+      properties:
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string }
+        storiesTotal: { type: integer, description: Stories in the latest approved scope, else approved stories }
+        storiesDone: { type: integer, description: Stories whose task is Done }
+    PortalProjectDetail:
+      type: object
+      required: [project, scopeVersions, releases]
+      properties:
+        project: { $ref: '#/components/schemas/PortalProject' }
+        scopeVersions: { type: array, items: { $ref: '#/components/schemas/ScopeVersion' } }
+        releases: { type: array, items: { $ref: '#/components/schemas/ReleaseAcceptance' } }
+    ScopeVersion:
+      type: object
+      required: [id, number, summary, stories, status, sentAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+        summary: { type: string }
+        stories:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              asA: { type: string }
+              iWant: { type: string }
+              soThat: { type: string }
+              acceptanceCriteria: { type: array, items: { type: string } }
+              priority: { type: string }
+        status: { type: string, enum: [SENT, APPROVED, CHANGES_REQUESTED, WITHDRAWN] }
+        sentAt: { type: string, format: date-time }
+        decidedByName: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decisionComment: { type: [string, 'null'] }
+    ReleaseAcceptance:
+      type: object
+      required: [id, releaseName, signedOffAt, status, sentAt]
+      properties:
+        id: { type: string, format: uuid }
+        releaseName: { type: string }
+        releaseNotes: { type: [string, 'null'] }
+        signedOffAt: { type: string, format: date-time }
+        status: { type: string, enum: [PENDING, ACCEPTED, PROBLEM_REPORTED] }
+        sentAt: { type: string, format: date-time }
+        decidedByName: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decisionComment: { type: [string, 'null'] }
+

@@ -19,7 +19,7 @@ class ArchitectureTest {
 
 	private static final String ROOT = "com.projectbrain.";
 	private static final Set<String> MODULES = Set.of("identity", "organization", "project", "task", "audit", "team", "requirement", "quality",
-			"knowledge", "mcp", "agent", "delivery");
+			"knowledge", "mcp", "agent", "delivery", "crm", "portal");
 
 	@ArchTest
 	static final ArchRule modulesOnlyUseOtherModulesApi = classes()

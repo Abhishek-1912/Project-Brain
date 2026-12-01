@@ -46,7 +46,11 @@ class RolePermissionTest {
 			"OWNER,  SIGN_OFF_RELEASES, true",
 			"ADMIN,  SIGN_OFF_RELEASES, false",
 			"MEMBER, SIGN_OFF_RELEASES, false",
-			"VIEWER, SIGN_OFF_RELEASES, false" })
+			"VIEWER, SIGN_OFF_RELEASES, false",
+			"OWNER,  MANAGE_CRM, true",
+			"ADMIN,  MANAGE_CRM, true",
+			"MEMBER, MANAGE_CRM, false",
+			"VIEWER, MANAGE_CRM, false" })
 	void roleMatrixMatchesSpecSection9(Role role, Permission permission, boolean allowed) {
 		assertThat(role.allows(permission)).isEqualTo(allowed);
 	}

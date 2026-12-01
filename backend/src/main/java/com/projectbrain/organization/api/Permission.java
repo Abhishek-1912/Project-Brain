@@ -4,6 +4,8 @@ public enum Permission {
 
 	VIEW, EDIT_TASKS, MANAGE_PROJECTS, VIEW_AUDIT, EDIT_ORGANIZATION, INVITE_MEMBERS, MANAGE_MEMBERS, MANAGE_JOB_ROLES,
 	/** Owner only. */
-	SIGN_OFF_RELEASES
+	SIGN_OFF_RELEASES,
+	/** Owner and Admin: leads, clients, contacts, opportunities, follow-ups and portal access. */
+	MANAGE_CRM
 
 }
