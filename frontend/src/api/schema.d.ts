@@ -2151,6 +2151,131 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** List leads, newest first (Owner and Admin) */
+        get: operations["listLeads"];
+        put?: never;
+        /** Create a lead with status NEW */
+        post: operations["createLead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/leads/{leadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        /** A lead with its opportunities and follow-ups */
+        get: operations["getLead"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit a lead (all editable fields). WON is set only by converting; LOST needs a reason. */
+        patch: operations["updateLead"];
+        trace?: never;
+    };
+    "/organizations/{orgId}/opportunities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an opportunity to a lead or a client */
+        post: operations["createOpportunity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/opportunities/{opportunityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                opportunityId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit an opportunity (all editable fields) */
+        patch: operations["updateOpportunity"];
+        trace?: never;
+    };
+    "/organizations/{orgId}/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Log a call, email, meeting or note. Follow-ups cannot be changed or deleted. */
+        post: operations["logFollowUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/follow-ups/{followUpId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                followUpId: string;
+            };
+            cookie?: never;
+        };
+        /** One follow-up */
+        get: operations["getFollowUp"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3577,6 +3702,144 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+        };
+        Lead: {
+            /** Format: uuid */
+            id: string;
+            companyName: string;
+            contactName?: string | null;
+            email?: string | null;
+            phone?: string | null;
+            source?: string | null;
+            /** @enum {string} */
+            status: "NEW" | "CONTACTED" | "QUALIFIED" | "WON" | "LOST";
+            lostReason?: string | null;
+            /** Format: uuid */
+            ownerUserId?: string | null;
+            notes?: string | null;
+            /** Format: uuid */
+            clientId?: string | null;
+            /** Format: date */
+            nextFollowUpOn?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        LeadCreate: {
+            companyName: string;
+            contactName?: string | null;
+            email?: string | null;
+            phone?: string | null;
+            source?: string | null;
+            /** Format: uuid */
+            ownerUserId?: string | null;
+            notes?: string | null;
+        };
+        LeadEdit: components["schemas"]["LeadCreate"] & {
+            /** @enum {string} */
+            status: "NEW" | "CONTACTED" | "QUALIFIED" | "WON" | "LOST";
+            lostReason?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        LeadDetail: {
+            lead: components["schemas"]["Lead"];
+            opportunities: components["schemas"]["Opportunity"][];
+            followUps: components["schemas"]["FollowUp"][];
+        };
+        Opportunity: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            leadId?: string | null;
+            /** Format: uuid */
+            clientId?: string | null;
+            title: string;
+            estimatedValue?: number | null;
+            currency: string;
+            /** @enum {string} */
+            stage: "OPEN" | "WON" | "LOST";
+            /** Format: date */
+            expectedCloseDate?: string | null;
+            /** Format: uuid */
+            projectId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description Exactly one of leadId and clientId. A projectId needs a clientId and a project linked to that client. */
+        OpportunityCreate: {
+            /** Format: uuid */
+            leadId?: string | null;
+            /** Format: uuid */
+            clientId?: string | null;
+            title: string;
+            estimatedValue?: number | null;
+            /** @default INR */
+            currency: string | null;
+            /**
+             * @default OPEN
+             * @enum {string|null}
+             */
+            stage: "OPEN" | "WON" | "LOST" | null;
+            /** Format: date */
+            expectedCloseDate?: string | null;
+            /** Format: uuid */
+            projectId?: string | null;
+        };
+        OpportunityEdit: {
+            title: string;
+            estimatedValue?: number | null;
+            currency: string;
+            /** @enum {string} */
+            stage: "OPEN" | "WON" | "LOST";
+            /** Format: date */
+            expectedCloseDate?: string | null;
+            /** Format: uuid */
+            projectId?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        FollowUp: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            leadId?: string | null;
+            /** Format: uuid */
+            clientId?: string | null;
+            /** Format: uuid */
+            opportunityId?: string | null;
+            /** @enum {string} */
+            kind: "CALL" | "EMAIL" | "MEETING" | "NOTE";
+            summary: string;
+            /** Format: date-time */
+            happenedAt: string;
+            /** Format: date */
+            nextFollowUpOn?: string | null;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description Exactly one of leadId and clientId. happenedAt defaults to now. */
+        FollowUpCreate: {
+            /** Format: uuid */
+            leadId?: string | null;
+            /** Format: uuid */
+            clientId?: string | null;
+            /** Format: uuid */
+            opportunityId?: string | null;
+            /** @enum {string} */
+            kind: "CALL" | "EMAIL" | "MEETING" | "NOTE";
+            summary: string;
+            /** Format: date-time */
+            happenedAt?: string | null;
+            /** Format: date */
+            nextFollowUpOn?: string | null;
         };
     };
     responses: {
@@ -7681,6 +7944,247 @@ export interface operations {
                         configured?: boolean;
                         githubConfigured?: boolean;
                     };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listLeads: {
+        parameters: {
+            query?: {
+                status?: "NEW" | "CONTACTED" | "QUALIFIED" | "WON" | "LOST";
+            };
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Leads with their next follow-up date */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lead"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadCreate"];
+            };
+        };
+        responses: {
+            /** @description Lead created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lead"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lead */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadEdit"];
+            };
+        };
+        responses: {
+            /** @description Lead updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lead"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    createOpportunity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpportunityCreate"];
+            };
+        };
+        responses: {
+            /** @description Opportunity created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Opportunity"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    updateOpportunity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                opportunityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpportunityEdit"];
+            };
+        };
+        responses: {
+            /** @description Opportunity updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Opportunity"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    logFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpCreate"];
+            };
+        };
+        responses: {
+            /** @description Follow-up logged */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUp"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                followUpId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Follow-up */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUp"];
                 };
             };
             401: components["responses"]["Unauthorized"];

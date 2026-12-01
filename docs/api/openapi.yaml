@@ -16,6 +16,8 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: CRM
+    description: Leads, clients, contacts, opportunities and follow-ups (Owner and Admin)
   - name: Identity
     description: Current user
   - name: Organizations
@@ -2773,6 +2775,169 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organizations/{orgId}/leads:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [CRM]
+      operationId: listLeads
+      summary: List leads, newest first (Owner and Admin)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [NEW, CONTACTED, QUALIFIED, WON, LOST] }
+      responses:
+        '200':
+          description: Leads with their next follow-up date
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Lead' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [CRM]
+      operationId: createLead
+      summary: Create a lead with status NEW
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeadCreate' }
+      responses:
+        '201':
+          description: Lead created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lead' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/leads/{leadId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: leadId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [CRM]
+      operationId: getLead
+      summary: A lead with its opportunities and follow-ups
+      responses:
+        '200':
+          description: Lead
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeadDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [CRM]
+      operationId: updateLead
+      summary: Edit a lead (all editable fields). WON is set only by converting; LOST needs a reason.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeadEdit' }
+      responses:
+        '200':
+          description: Lead updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lead' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/opportunities:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    post:
+      tags: [CRM]
+      operationId: createOpportunity
+      summary: Add an opportunity to a lead or a client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OpportunityCreate' }
+      responses:
+        '201':
+          description: Opportunity created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Opportunity' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/opportunities/{opportunityId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: opportunityId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [CRM]
+      operationId: updateOpportunity
+      summary: Edit an opportunity (all editable fields)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OpportunityEdit' }
+      responses:
+        '200':
+          description: Opportunity updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Opportunity' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/follow-ups:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    post:
+      tags: [CRM]
+      operationId: logFollowUp
+      summary: Log a call, email, meeting or note. Follow-ups cannot be changed or deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FollowUpCreate' }
+      responses:
+        '201':
+          description: Follow-up logged
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FollowUp' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/follow-ups/{followUpId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: followUpId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [CRM]
+      operationId: getFollowUp
+      summary: One follow-up
+      responses:
+        '200':
+          description: Follow-up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FollowUp' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4519,3 +4684,114 @@ components:
           additionalProperties:
             type: array
             items: { type: string }
+    Lead:
+      type: object
+      required: [id, companyName, status, createdAt, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        companyName: { type: string }
+        contactName: { type: [string, 'null'] }
+        email: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        source: { type: [string, 'null'] }
+        status: { type: string, enum: [NEW, CONTACTED, QUALIFIED, WON, LOST] }
+        lostReason: { type: [string, 'null'] }
+        ownerUserId: { type: [string, 'null'], format: uuid }
+        notes: { type: [string, 'null'] }
+        clientId: { type: [string, 'null'], format: uuid }
+        nextFollowUpOn: { type: [string, 'null'], format: date }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    LeadCreate:
+      type: object
+      required: [companyName]
+      properties:
+        companyName: { type: string, minLength: 1, maxLength: 200 }
+        contactName: { type: [string, 'null'], maxLength: 200 }
+        email: { type: [string, 'null'], maxLength: 320 }
+        phone: { type: [string, 'null'], maxLength: 40 }
+        source: { type: [string, 'null'], maxLength: 100 }
+        ownerUserId: { type: [string, 'null'], format: uuid }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+    LeadEdit:
+      allOf:
+        - $ref: '#/components/schemas/LeadCreate'
+        - type: object
+          required: [status, version]
+          properties:
+            status: { type: string, enum: [NEW, CONTACTED, QUALIFIED, WON, LOST] }
+            lostReason: { type: [string, 'null'], maxLength: 500 }
+            version: { type: integer, format: int64 }
+    LeadDetail:
+      type: object
+      required: [lead, opportunities, followUps]
+      properties:
+        lead: { $ref: '#/components/schemas/Lead' }
+        opportunities: { type: array, items: { $ref: '#/components/schemas/Opportunity' } }
+        followUps: { type: array, items: { $ref: '#/components/schemas/FollowUp' } }
+    Opportunity:
+      type: object
+      required: [id, title, currency, stage, createdAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        leadId: { type: [string, 'null'], format: uuid }
+        clientId: { type: [string, 'null'], format: uuid }
+        title: { type: string }
+        estimatedValue: { type: [number, 'null'] }
+        currency: { type: string }
+        stage: { type: string, enum: [OPEN, WON, LOST] }
+        expectedCloseDate: { type: [string, 'null'], format: date }
+        projectId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    OpportunityCreate:
+      type: object
+      required: [title]
+      description: Exactly one of leadId and clientId. A projectId needs a clientId and a project linked to that client.
+      properties:
+        leadId: { type: [string, 'null'], format: uuid }
+        clientId: { type: [string, 'null'], format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        estimatedValue: { type: [number, 'null'], minimum: 0 }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', default: INR }
+        stage: { type: [string, 'null'], enum: [OPEN, WON, LOST, null], default: OPEN }
+        expectedCloseDate: { type: [string, 'null'], format: date }
+        projectId: { type: [string, 'null'], format: uuid }
+    OpportunityEdit:
+      type: object
+      required: [title, currency, stage, version]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        estimatedValue: { type: [number, 'null'], minimum: 0 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        stage: { type: string, enum: [OPEN, WON, LOST] }
+        expectedCloseDate: { type: [string, 'null'], format: date }
+        projectId: { type: [string, 'null'], format: uuid }
+        version: { type: integer, format: int64 }
+    FollowUp:
+      type: object
+      required: [id, kind, summary, happenedAt, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        leadId: { type: [string, 'null'], format: uuid }
+        clientId: { type: [string, 'null'], format: uuid }
+        opportunityId: { type: [string, 'null'], format: uuid }
+        kind: { type: string, enum: [CALL, EMAIL, MEETING, NOTE] }
+        summary: { type: string }
+        happenedAt: { type: string, format: date-time }
+        nextFollowUpOn: { type: [string, 'null'], format: date }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+    FollowUpCreate:
+      type: object
+      required: [kind, summary]
+      description: Exactly one of leadId and clientId. happenedAt defaults to now.
+      properties:
+        leadId: { type: [string, 'null'], format: uuid }
+        clientId: { type: [string, 'null'], format: uuid }
+        opportunityId: { type: [string, 'null'], format: uuid }
+        kind: { type: string, enum: [CALL, EMAIL, MEETING, NOTE] }
+        summary: { type: string, minLength: 1, maxLength: 4000 }
+        happenedAt: { type: [string, 'null'], format: date-time }
+        nextFollowUpOn: { type: [string, 'null'], format: date }
