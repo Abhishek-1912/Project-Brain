@@ -1,5 +1,8 @@
 package com.projectbrain.support;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.UUID;
 
@@ -32,6 +35,19 @@ public abstract class PlansApiTestBase extends CommercialApiTestBase {
 				+ "sha256, extracted_text, dummy_data_confirmed, uploaded_by) "
 				+ "VALUES (?, ?, ?, 'dummy.md', 'text/markdown', ?, ?, 'Dummy', true, ?)", UUID.randomUUID(), o.id(),
 				project, sizeBytes, UUID.randomUUID().toString().replace("-", "").repeat(2), o.owner());
+	}
+
+	/** The first column of the first row as text, read past row-level security. */
+	protected static String queryString(String sql, Object... params) throws SQLException {
+		try (Connection admin = adminConnection(); PreparedStatement statement = admin.prepareStatement(sql)) {
+			for (int i = 0; i < params.length; i++) {
+				statement.setObject(i + 1, params[i]);
+			}
+			try (ResultSet rows = statement.executeQuery()) {
+				rows.next();
+				return String.valueOf(rows.getObject(1));
+			}
+		}
 	}
 
 }

@@ -110,9 +110,24 @@ CREATE FUNCTION brain.platform_public_settings()
     SELECT s.organizations_open, s.trial_days, s.max_trial_orgs_per_user FROM brain.platform_settings s
 $$;
 
+-- The onboarding count reads only the signed-in person's own organizations.
+CREATE POLICY organizations_creator_select ON brain.organizations FOR SELECT TO brain_migrator
+    USING (created_by = brain.current_user_id());
+
+-- How many trial organizations a person created (ended trials still count). Used by onboarding.
+CREATE FUNCTION brain.trial_organizations_created_by(p_user uuid) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+    SELECT count(*)::integer
+    FROM brain.organization_subscriptions s
+    JOIN brain.organizations o ON o.id = s.organization_id
+    WHERE o.created_by = p_user AND s.status = 'TRIAL'
+$$;
+
 REVOKE ALL ON FUNCTION brain.organization_writable(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION brain.platform_is_operator() FROM PUBLIC;
 REVOKE ALL ON FUNCTION brain.platform_public_settings() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION brain.organization_writable(uuid) TO brain_app;
 GRANT EXECUTE ON FUNCTION brain.platform_is_operator() TO brain_app;
 GRANT EXECUTE ON FUNCTION brain.platform_public_settings() TO brain_app;
+REVOKE ALL ON FUNCTION brain.trial_organizations_created_by(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION brain.trial_organizations_created_by(uuid) TO brain_app;

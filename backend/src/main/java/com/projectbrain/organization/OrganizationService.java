@@ -14,6 +14,7 @@ import com.projectbrain.organization.api.OrganizationInitializer;
 import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.organization.api.Permission;
 import com.projectbrain.organization.api.Role;
+import com.projectbrain.plans.api.OrganizationCreation;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.PageResponse;
@@ -52,9 +53,12 @@ class OrganizationService implements ApprovalSettings {
 
 	private final List<OrganizationInitializer> initializers;
 
+	private final OrganizationCreation creation;
+
 	OrganizationService(OrgTx orgTx, JdbcClient jdbc, CurrentUserProvider currentUser, ProfileProvisioner profiles,
-			AuditLog auditLog, List<OrganizationInitializer> initializers) {
+			AuditLog auditLog, List<OrganizationInitializer> initializers, OrganizationCreation creation) {
 		this.initializers = initializers;
+		this.creation = creation;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.currentUser = currentUser;
@@ -89,6 +93,7 @@ class OrganizationService implements ApprovalSettings {
 
 	Organization create(String name, String slug) {
 		CurrentUser user = currentUser.get();
+		creation.requireAllowed(user.id());
 		return orgTx.asUser(() -> {
 			profiles.ensureExists(user);
 			UUID orgId = UUID.randomUUID();
