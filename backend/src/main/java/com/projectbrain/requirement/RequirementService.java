@@ -128,7 +128,7 @@ class RequirementService {
 		orgTx.inOrg(orgId, Permission.MANAGE_PROJECTS, () -> {
 			requireWritable(orgId, projectId);
 			if (!dummyDataConfirmed) {
-				throw new UnprocessableException("Confirm that this document contains only dummy test data.");
+				throw new UnprocessableException("Confirm that you have permission to upload this document and have it processed by AI.");
 			}
 			if (file.isEmpty() || file.getSize() > MAX_FILE_BYTES) {
 				throw new UnprocessableException(FILE_ERRORS.get("FILE_TOO_LARGE"));

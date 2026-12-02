@@ -911,7 +911,7 @@ export interface paths {
         /** List a project's requirement documents */
         get: operations["listRequirementDocuments"];
         put?: never;
-        /** Upload a dummy PRD (owner or admin) */
+        /** Upload a requirements document (owner or admin) */
         post: operations["uploadRequirementDocument"];
         delete?: never;
         options?: never;
@@ -4010,7 +4010,7 @@ export interface components {
         RequirementUpload: {
             /** Format: binary */
             file: string;
-            /** @description Must be true. Phase 2 accepts dummy documents only. */
+            /** @description Must be true. Confirms the uploader may have this document processed by AI. */
             dummyDataConfirmed: boolean;
             /** Format: uuid */
             approverJobRoleId?: string;

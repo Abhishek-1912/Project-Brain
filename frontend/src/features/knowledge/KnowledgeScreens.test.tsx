@@ -152,7 +152,7 @@ describe('knowledge screens', () => {
     renderPage('VIEWER')
 
     expect(await screen.findByRole('heading', { name: 'Table booking knowledge' })).toBeInTheDocument()
-    expect(screen.getByText(/Use dummy data only/)).toBeInTheDocument()
+    expect(screen.getByText(/Upload only documents you have permission to use/)).toBeInTheDocument()
     expect(screen.getByLabelText('Ask a question')).toBeInTheDocument()
     const sources = screen.getByRole('region', { name: 'Indexed sources' })
     const rows = await within(sources).findAllByRole('listitem')

@@ -1292,7 +1292,7 @@ paths:
     post:
       tags: [Requirements]
       operationId: uploadRequirementDocument
-      summary: Upload a dummy PRD (owner or admin)
+      summary: Upload a requirements document (owner or admin)
       requestBody:
         required: true
         content:
@@ -5016,7 +5016,7 @@ components:
         file: { type: string, format: binary }
         dummyDataConfirmed:
           type: boolean
-          description: Must be true. Phase 2 accepts dummy documents only.
+          description: Must be true. Confirms the uploader may have this document processed by AI.
         approverJobRoleId: { type: string, format: uuid }
 
     AuditEvent:

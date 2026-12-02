@@ -200,16 +200,16 @@ const detailPath = `${listPath}/${DOCUMENT}`
 describe('requirement screens', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('always shows the dummy-data test banner', async () => {
+  it('always shows the data notice', async () => {
     serve({ [`GET ${DOC}/analysis`]: () => json(200, emptyState) })
 
     renderAt(listPath, 'VIEWER')
 
     expect(await screen.findByRole('link', { name: 'dummy-prd.md' })).toBeInTheDocument()
-    expect(screen.getByText(/Use dummy data only/)).toBeInTheDocument()
+    expect(screen.getByText(/Upload only documents you have permission to use/)).toBeInTheDocument()
   })
 
-  it('requires the dummy-data checkbox before upload', async () => {
+  it('requires the permission checkbox before upload', async () => {
     const user = userEvent.setup()
     const calls = serve({ [`POST ${LIST}`]: () => json(201, documentView) })
     renderAt(listPath)
@@ -221,7 +221,7 @@ describe('requirement screens', () => {
     const submit = within(dialog).getByRole('button', { name: 'Upload' })
     expect(submit).toBeDisabled()
 
-    await user.click(within(dialog).getByRole('checkbox', { name: /only dummy test data/ }))
+    await user.click(within(dialog).getByRole('checkbox', { name: /I have permission to upload this file/ }))
     expect(submit).toBeEnabled()
     await user.click(submit)
 
