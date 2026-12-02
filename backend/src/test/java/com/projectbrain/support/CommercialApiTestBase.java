@@ -62,4 +62,25 @@ public abstract class CommercialApiTestBase extends CrmApiTestBase {
 		return json.readTree(result.andReturn().getResponse().getContentAsString());
 	}
 
+	/** An AI run on the project with the given cost in US dollars, created at the given instant (ISO, UTC). */
+	protected static void seedAiRun(Org o, UUID project, String costUsd, String createdAtIso) throws SQLException {
+		UUID document = UUID.randomUUID();
+		execute("INSERT INTO brain.requirement_documents (id, organization_id, project_id, name, media_type, size_bytes, "
+				+ "sha256, extracted_text, dummy_data_confirmed, uploaded_by) "
+				+ "VALUES (?, ?, ?, 'dummy.md', 'text/markdown', 5, ?, 'Dummy', true, ?)", document, o.id(), project,
+				UUID.randomUUID().toString().replace("-", "").repeat(2), o.owner());
+		execute("INSERT INTO brain.ai_runs (id, organization_id, project_id, document_id, run_type, status, cost_usd, "
+				+ "requested_by, created_at) VALUES (?, ?, ?, ?, 'ANALYSIS', 'SUCCEEDED', CAST(? AS numeric), ?, "
+				+ "CAST(? AS timestamptz))", UUID.randomUUID(), o.id(), project, document, costUsd, o.owner(), createdAtIso);
+	}
+
+	/** A knowledge answer that stores tokens only; part C prices it with the model list. */
+	protected static void seedKnowledgeAnswer(Org o, UUID project, String provider, String model, long inputTokens,
+			long outputTokens, String createdAtIso) throws SQLException {
+		execute("INSERT INTO brain.knowledge_answers (id, organization_id, project_id, asked_by, question, found, provider, "
+				+ "model, input_tokens, output_tokens, created_at) VALUES (?, ?, ?, ?, 'Q?', true, ?, ?, ?, ?, "
+				+ "CAST(? AS timestamptz))", UUID.randomUUID(), o.id(), project, o.owner(), provider, model, inputTokens,
+				outputTokens, createdAtIso);
+	}
+
 }
