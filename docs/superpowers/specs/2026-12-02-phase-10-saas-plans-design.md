@@ -102,13 +102,15 @@ Per-organization **overrides** replace any single limit for one organization (th
 
 One row per organization: plan key, status, `trial_ends_at`, an optional `current_period_ends_at` (kept for the later payments work and unused now), overrides, an operator note (up to 500 characters), `updated_by`, `updated_at`, `version`.
 
-- **Created** when an organization is created: plan `STARTER`, status `TRIAL`, `trial_ends_at` = now plus the trial days setting. The migration gives every existing organization `INTERNAL` and `ACTIVE`.
+- **Created** when an organization is created, **by anyone including an operator**: plan `STARTER`, status `TRIAL`, `trial_ends_at` = now plus the trial days setting. The operator moves an organization they set up to `ACTIVE` by hand. *(Claude's call.)* The migration gives every existing organization `INTERNAL` and `ACTIVE`.
 - **Effective status** is worked out when read, with no scheduled job: a `TRIAL` whose end date has passed is **trial ended**, treated like `SUSPENDED`. The operator moves an organization to `ACTIVE`, or extends the trial, by hand.
 - `ACTIVE` and an unexpired `TRIAL` are writable. `SUSPENDED`, `CANCELLED` and trial ended are **read-only**.
 
 ### 7.4 The read-only rule
 
-On a read-only organization every write is refused with `403`, code `ORGANIZATION_READ_ONLY`, "This organization's plan is not active. You can view your data but not change it. Ask the platform owner." This covers the team API, MCP tools, agent and coding run starts, and any other write path; a run already in progress is allowed to finish. The builder chooses the central place for the check, and must prove every write path is covered (section 8). Reading, signing in, and the customer's own plan view keep working. The operator is not exempt inside an organization: the console, not the organization's own screens, is how they act.
+On a read-only organization every write is refused with `403`, code `ORGANIZATION_READ_ONLY`, "This organization's plan is not active. You can view your data but not change it. Ask the platform owner." This covers the team API, MCP tools, agent and coding run starts, and any other write path; a run already in progress is allowed to finish. **Where it is checked** *(Claude's call, following the builder check)*: `OrgTx.inOrg` refuses any permission other than `VIEW` on a read-only organization. Every method that writes while holding only `VIEW` (the builder lists them by reading the code, and a test covers each), every MCP tool that writes, every agent and coding run start, and every worker entry point calls `OrganizationAccess` explicitly. Organization creation itself is exempt. There is **no allow-list of writes** on a read-only organization (the Owner cannot even lower the AI budget), with two exceptions that are not "work": a payment that already happened is still recorded (a gateway payment, because the money moved), and runs already queued or running finish. The builder must prove every write path is covered (section 8).
+
+**The client portal** *(Claude's call, which the developer should check)*: client decisions and payment orders in the portal are writes too, so on a read-only organization they are refused with the same message, shown to the client as "This account is read-only right now. Please contact <the organization>." The portal's `SECURITY DEFINER` functions check the subscription inside the database. The cost if this is wrong: while a customer's plan is lapsed, that customer's own clients cannot approve or pay. It never applies to the developer's own `INTERNAL` organization. Reading, signing in, and the customer's own plan view keep working. The operator is not exempt inside an organization: the console, not the organization's own screens, is how they act.
 
 ### 7.5 Limits: where and how
 
@@ -116,19 +118,19 @@ A check refuses with `409`, code `PLAN_LIMIT_REACHED`, and a detail such as "You
 
 | Limit | Checked when |
 |---|---|
-| members | An invite is created, and an invite is accepted |
+| members | An invite is created (members plus pending invites). Accepting an invite is not checked again, because it was counted when created. A plan change that puts an organization over a limit never removes anything; it only stops new additions. |
 | projects | A project is created, and an archived project is made active again |
-| agentRunsPerMonth | An agent run or a coding run is started |
+| agentRunsPerMonth | A user starts an agent run or a coding run. It counts rows in the existing run tables for the calendar month, so a retry (a new run row) counts again, and a run that is already queued is not counted again when a worker picks it up. |
 | storageMb | A requirement document is uploaded |
-| integrations | Jira is connected, or a project is linked to a GitHub repository |
+| integrations | Jira is connected, or a project is linked to a GitHub repository. Unlinking or disconnecting frees the slot; linking again is checked again. |
 | concurrentCodingRuns | A coding run is started |
-| AI budget | The existing `SpendGuard` stays; the effective budget is the **lower** of the Owner's setting and the plan ceiling, and the Owner cannot save a budget above the ceiling |
+| AI budget | The existing `SpendGuard` stays. The effective budget is **worked out when read** as the lower of the Owner's saved setting and the plan ceiling (through `plans.api`); the saved setting is never rewritten, so a plan change takes effect at once and reverses cleanly. The Owner cannot save a budget above the ceiling. |
 
 The existing usage page keeps its numbers. Existing organizations on `INTERNAL` are not limited, so their behaviour does not change.
 
 ### 7.6 Onboarding
 
-- `POST /organizations` first runs the creation check: if the platform setting **new organizations open** is off, only operators may create one (`403`, code `ORGANIZATIONS_CLOSED`, "New organizations are not open right now."). Otherwise a person who already owns the allowed number of trial organizations (counting those still on `TRIAL` or whose trial ended) is refused (`409`, code `TRIAL_LIMIT`, "You already have a trial organization."). Operators are exempt from both.
+- `POST /organizations` first runs the creation check: if the platform setting **new organizations open** is off, only operators may create one (`403`, code `ORGANIZATIONS_CLOSED`, "New organizations are not open right now."). Otherwise a person who already **created** (`created_by`) the allowed number of trial organizations (counting those still on `TRIAL` or whose trial ended; transferring ownership is a non-goal) is refused (`409`, code `TRIAL_LIMIT`, "You already have a trial organization."). Operators are exempt from both.
 - Counting a person's organizations crosses organizations, so it goes through a narrow `SECURITY DEFINER` function.
 - Supabase sign-up (separate from this) must be on for people to reach this; the go-live guide turns it off by default. The private deployment guide and the ADR say so.
 - The creator becomes Owner, as today. Nothing else about onboarding changes.
@@ -137,9 +139,9 @@ The existing usage page keeps its numbers. Existing organizations on `INTERNAL` 
 
 - **Operators** are rows in `platform_operators` (user id, added date, note). The table has **no grant to `brain_app`**; only the `SECURITY DEFINER` functions read it. The developer adds an operator with one SQL statement in Supabase (documented). There is no screen or API to add one.
 - **`PlatformTx`**, like `PortalTx`, runs a console request in one transaction that sets the signed-in user and never the organization. Every console function checks, inside the database, that the signed-in user is an operator, and Spring checks it again. A non-operator gets `404` (not `403`, so the console's existence is not advertised).
-- **Console functions** (all `SECURITY DEFINER`, running as `brain_migrator` with narrow policies, each writing a platform audit event):
-  - list organizations: id, name, slug, created date, Owner display name and email, plan, status, trial end, and usage counts and numbers (members, projects, agent runs this month, storage, AI cost this month);
-  - change an organization's plan, status, trial end, overrides and note (version-checked). This also writes `PLAN_CHANGED` into **that organization's** audit log with source `PLATFORM` and the plan keys and status, never the note;
+- **Console functions** (all `SECURITY DEFINER`, running as `brain_migrator`, which has no `BYPASSRLS`; `V14` therefore adds read-only `brain_migrator` policies on each table whose rows are counted, as `V11` did for the portal, and every new organization-scoped table has `FORCE ROW LEVEL SECURITY`. Each function writes a platform audit event in the same transaction):
+  - list organizations: id, name, slug, created date, the display name and email of each user who holds the `OWNER` role (there may be several), plan, status, trial end, and usage counts and numbers (members, projects, agent runs this month, storage, AI cost this month);
+  - change an organization's plan, status, trial end, overrides and note (version-checked). This also inserts `PLAN_CHANGED` into **that organization's** audit log directly from the function, in the same transaction (the portal audit function of `V11` is the pattern), with source `PLATFORM` and the plan keys and status, never the note;
   - list and edit plans (limits, display prices, active);
   - read and edit the platform settings;
   - list the platform audit log.
