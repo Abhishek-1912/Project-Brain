@@ -102,6 +102,23 @@ describe('requirement inventory', () => {
     expect(screen.getByText('Admin sign in: Old.')).toBeInTheDocument()
   })
 
+  it('expands every requirement at once and collapses them again', async () => {
+    const user = userEvent.setup()
+    const second = { ...item, id: DOC, code: 'REQ-002', title: 'Contact form', sourceText: '- Contact form page' }
+    serve({ ...full, items: [item, second] })
+    show()
+
+    await user.click(await screen.findByRole('button', { name: 'Expand all' }))
+    expect(screen.getByText('- POST /auth/login')).toBeInTheDocument()
+    expect(screen.getByText('- Contact form page')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Admin login' }))
+    expect(screen.queryByText('- POST /auth/login')).not.toBeInTheDocument()
+    expect(screen.getByText('- Contact form page')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Expand all' }))
+    await user.click(screen.getByRole('button', { name: 'Collapse all' }))
+    expect(screen.queryByText('- Contact form page')).not.toBeInTheDocument()
+  })
+
   it('starts an extraction and dismisses a requirement', async () => {
     const user = userEvent.setup()
     const calls = serve(full)
