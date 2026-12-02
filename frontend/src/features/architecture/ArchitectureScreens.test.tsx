@@ -201,7 +201,7 @@ describe('architecture screens', () => {
 
     renderAt(pagePath, 'VIEWER')
 
-    expect(await screen.findByText(/Use dummy data only/)).toBeInTheDocument()
+    expect(await screen.findByText(/Upload only documents you have permission to use/)).toBeInTheDocument()
     const current = screen.getByRole('region', { name: 'Current architecture' })
     expect(within(current).getByRole('link', { name: /Version 1/ })).toHaveAttribute(
       'href',

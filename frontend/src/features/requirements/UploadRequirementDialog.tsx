@@ -93,7 +93,7 @@ export function UploadRequirementDialog({ orgId, projectId, onClose }: UploadReq
             checked={confirmed}
             onChange={(event) => setConfirmed(event.target.checked)}
           />
-          <span>This file contains only dummy test data, with no client or personal information.</span>
+          <span>I have permission to upload this file and have it processed by AI.</span>
         </label>
         {failure && (
           <p role="alert" className="text-sm text-error-text">

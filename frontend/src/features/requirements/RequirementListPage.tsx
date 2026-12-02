@@ -64,7 +64,7 @@ function ProjectRequirements({ projectId }: { projectId: string }) {
         title="No requirement documents yet"
         description={
           canUpload
-            ? 'Upload a dummy PRD to find its gaps and turn it into user stories.'
+            ? 'Upload a PRD to find its gaps and turn it into user stories.'
             : 'Documents will appear here once an Owner or Admin uploads one.'
         }
       />

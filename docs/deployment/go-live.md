@@ -4,17 +4,17 @@ How to move Project Brain from your laptop to real use: your own project first, 
 
 Written on 1 December 2026. **Nobody has run these steps on real hosts yet.** Screen names, prices and limits change, so check them as you go.
 
-## 0. Fix these in the code first
+## 0. Code fixes (done, merge them before deploying)
 
-The app is not ready to deploy as it stands. Ask Claude Code to make these changes in one small pull request, with tests, and merge it before section 5.
+These five changes were found while writing this guide. They are made on this branch with tests. Merge them to `main` before section 5, because Railway and Vercel deploy from `main`.
 
 | # | Change | Why |
 |---|---|---|
 | 1 | In `SecurityConfig.java`, add `PUT` to the allowed CORS methods. | Confirmed: the browser's check for a `PUT` request is refused (403). Saving task contracts, project job roles, the budget, release items, test results, the repository link and Jira settings fails. |
-| 2 | Change the upload screen's "dummy data only" banner and tick box into wording for real documents (for example, "I have permission to process this document"). | Upload is blocked until the box is ticked, and today the box says the file has no client or personal information. The banner also says a free AI tier is used. **Upload no real document before this change.** |
+| 2 | The upload banner and tick box now ask for permission to upload and process the document, instead of "dummy data only". | Upload is blocked until the box is ticked, and it used to say the file held no client or personal information. The banner now also warns that free AI plans may keep content. |
 | 3 | In `application.properties`, give the Gemini models their paid prices and set `billing-tier=PAID`: Gemini 3.8 Flash `1.50` in and `7.50` out, Gemini 3.5 Flash-Lite `0.30` in and `2.50` out (US$ per million tokens). | All prices are `0` today, so the app records every call as free and the dollar budget never stops anything. |
 | 4 | Let anyone call `/actuator/health` (health only). | Confirmed: it answers 401, so a host health check fails and the deploy is marked as failed. |
-| 5 | Add `backend/Dockerfile`, `ai-service/Dockerfile` (section 6) and `frontend/vercel.json` (section 7). | Only the coding worker has a Dockerfile. Without `vercel.json`, opening or refreshing a page such as `/reset-password` gives "404". |
+| 5 | Add `backend/Dockerfile`, `ai-service/Dockerfile`, `frontend/vercel.json` and `frontend/public/_redirects` (section 7). | Only the coding worker had a Dockerfile. Without a redirect file, opening or refreshing a page such as `/reset-password` gives "404". The Dockerfiles have not been built yet. |
 
 ## 1. What is dummy today and what replaces it
 
@@ -115,7 +115,7 @@ Why: while sign-up is open, any stranger can make an account and an organization
 3. Set up billing in AI Studio (**Billing**). New accounts may have to pay in advance. If the balance reaches zero, every call stops until you add money.
 4. Hard limit: in AI Studio open **Spend**, then **Monthly spend cap**, and set, for example, $15. Google calls this experimental and it can lag by some minutes.
 5. Alert: in Google Cloud Console open **Billing → Budgets & alerts → Create budget**. Pick this project, enter a monthly amount (for example ₹1,500), keep alerts at 50%, 90% and 100%, and send them by email. An alert does not stop spending.
-6. The app's own limit: as the Owner, open **Usage**. Each organization starts at $5 and 2,000,000 tokens a month, warns at 80%, and refuses new AI work at 100%. It checks before work starts, so work already running can pass it slightly. The dollar limit works only after fix 3.
+6. The app's own limit: as the Owner, open **Usage**. Each organization starts at $5 and 2,000,000 tokens a month, warns at 80%, and refuses new AI work at 100%. It checks before work starts, so work already running can pass it slightly.
 
 On the paid tier, Google says your content is not used to improve its products.
 
@@ -123,41 +123,9 @@ Keep `GEMINI_MODEL` to a model listed in `application.properties`, or its cost i
 
 ## 6. Backend and AI service on Railway
 
-### 6.1 The two files (fix 5)
+### 6.1 The two Dockerfiles
 
-`backend/Dockerfile`:
-
-```dockerfile
-FROM maven:3.9-eclipse-temurin-17 AS build
-WORKDIR /app
-COPY pom.xml .
-COPY src src
-RUN mvn -B -q -Dmaven.test.skip=true package
-
-FROM eclipse-temurin:17-jre
-WORKDIR /app
-COPY --from=build /app/target/backend-*.jar app.jar
-RUN useradd --create-home app
-USER app
-CMD ["java", "-jar", "app.jar"]
-```
-
-`ai-service/Dockerfile` (it downloads the search model while building, so restarts do not):
-
-```dockerfile
-FROM python:3.12-slim
-WORKDIR /app
-COPY pyproject.toml .
-COPY app app
-RUN pip install --no-cache-dir .
-ENV FASTEMBED_CACHE_PATH=/app/models
-RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')"
-RUN useradd --create-home app && chown -R app /app/models
-USER app
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8090}"]
-```
-
-These two files have not been built yet. The Python packages have no locked versions, so a later build can pick up newer ones.
+`backend/Dockerfile` builds the Spring jar and runs `java -jar app.jar`. `ai-service/Dockerfile` installs the service, downloads the search model while building (so restarts do not), and runs `uvicorn` on `$PORT`. Neither has been built yet, and the Python packages have no locked versions, so a later build can pick up newer ones.
 
 ### 6.2 Create the services
 
@@ -170,7 +138,7 @@ These two files have not been built yet. The Python packages have no locked vers
 | Watch Paths (redeploy only when these change) | `/backend/**` | `/ai-service/**` |
 | Region | Singapore | Singapore |
 | Custom Start Command | leave empty (`java -jar app.jar`) | leave empty (`uvicorn`, from the Dockerfile) |
-| Healthcheck Path | `/actuator/health` (needs fix 4) | `/health` |
+| Healthcheck Path | `/actuator/health` | `/health` |
 | Memory limit (a starting guess) | 1 GB | 1 GB |
 | Replicas | 1 | 1 |
 | Serverless / app sleeping | off | off |
@@ -242,13 +210,7 @@ It also works. Make the backend a **Web Service** and the AI service a **Private
 
 ## 7. Frontend on Vercel
 
-1. Add `frontend/vercel.json` (fix 5):
-
-```json
-{
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
-}
-```
+1. `frontend/vercel.json` is already in the repository. It sends every address to `index.html`, so deep links and refreshes work.
 
 2. In Vercel, **Add New → Project**, import the repository. Set **Root Directory** to `frontend` and **Framework Preset** to **Vite** (build `npm run build`, output `dist`).
 3. **Settings → Environment Variables**, for **Production** only:
@@ -264,7 +226,7 @@ VITE_API_BASE_URL=https://api.yourdomain.com
 
 These values are built into the site, so redeploy after changing one. Preview deployments will not reach the backend, because CORS allows only your domain.
 
-**Cloudflare Pages instead:** same root folder, build command, output folder and three variables. It serves `index.html` for unknown paths by itself, as long as there is no `404.html`, so `vercel.json` is not needed. If the build fails on an old Node version, set `NODE_VERSION=24`.
+**Cloudflare Pages instead:** same root folder, build command, output folder and three variables. `frontend/public/_redirects` is already in the repository and sends every address to `index.html`, so `vercel.json` is not needed. If the build fails on an old Node version, set `NODE_VERSION=24`.
 
 ## 8. Email and sign-in addresses
 
