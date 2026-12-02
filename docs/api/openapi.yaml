@@ -16,6 +16,8 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: Reports
+    description: Project cost entries, estimates, the exchange rate and profitability reports
   - name: Commercial
     description: Quotations, proposals and contracts with payment milestones
   - name: Billing
@@ -4363,6 +4365,75 @@ paths:
         '200': { description: Received }
         '400': { description: Not a verified captured payment }
         '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/projects/{projectId}/cost-entries:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Reports]
+      operationId: listCostEntries
+      summary: Cost entries of a project, newest first (up to 500). Owner and Admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/CostEntry' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Reports]
+      operationId: createCostEntry
+      summary: Add a cost entry. For developer time give hours and an hourly rate and the amount is worked out, or give an amount.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CostEntryInput' }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CostEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/cost-entries/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [Reports]
+      operationId: updateCostEntry
+      summary: Replace a cost entry (version check)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CostEntryEdit' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CostEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Reports]
+      operationId: deleteCostEntry
+      summary: Delete a cost entry
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
 components:
   securitySchemes:
@@ -6755,3 +6826,33 @@ components:
       properties:
         gatewayPaymentId: { type: string, maxLength: 100 }
         signature: { type: string, maxLength: 500 }
+    CostEntryInput:
+      type: object
+      required: [incurredOn, kind, note]
+      properties:
+        incurredOn: { type: string, format: date }
+        kind: { type: string, enum: [DEVELOPER, INFRASTRUCTURE, OTHER] }
+        note: { type: string, minLength: 1, maxLength: 200 }
+        amount: { type: [string, 'null'], description: 'Rupees, more than 0. Not allowed together with hours and rate.' }
+        hours: { type: [string, 'null'], description: 'Developer kind only, more than 0 and up to 9999.99. Needs an hourly rate.' }
+        hourlyRate: { type: [string, 'null'], description: 'Developer kind only, 0 or more. Needs hours.' }
+    CostEntryEdit:
+      allOf:
+        - $ref: '#/components/schemas/CostEntryInput'
+        - type: object
+          required: [version]
+          properties:
+            version: { type: integer, format: int64 }
+    CostEntry:
+      type: object
+      required: [id, projectId, incurredOn, kind, note, amount, version]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        incurredOn: { type: string, format: date }
+        kind: { type: string, enum: [DEVELOPER, INFRASTRUCTURE, OTHER] }
+        note: { type: string }
+        hours: { type: [string, 'null'] }
+        hourlyRate: { type: [string, 'null'] }
+        amount: { $ref: '#/components/schemas/Money' }
+        version: { type: integer, format: int64 }
