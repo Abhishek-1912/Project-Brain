@@ -1,4 +1,9 @@
+import pytest
+
 from app.chunking import chunk_document
+from app.schemas import DocumentLine, ExtractRequirementsRequest
+from app.requirement_extractor import extract_requirements
+from app.provider import ProviderError, ProviderResult
 
 DOCUMENT = """# Portfolio CMS
 Intro text about the product.
@@ -112,7 +117,7 @@ def test_chunks_endpoint_needs_no_model(client, auth_headers):
     response = client.post("/v1/requirements/chunks", json={"text": DOCUMENT}, headers=auth_headers)
 
     assert response.status_code == 200
-    assert response.json()["promptVersion"] == "requirements-v3"
+    assert response.json()["promptVersion"] == "requirements-v4"
     assert response.json()["chunks"][0]["lines"][0] == {
         "number": 1, "text": "# Portfolio CMS", "section": "Portfolio CMS", "claimable": False, "level": 0, "kind": "HEADING"}
 
@@ -128,7 +133,8 @@ def test_extracts_requirements_and_drops_line_numbers_outside_the_chunk(client, 
 
 
 def test_a_requirement_without_a_real_line_is_kept_and_flagged(client, auth_headers, use_provider):
-    use_provider({"requirements": [requirement(lineRefs=[99])]})
+    # The second reply is the search for its evidence, which finds nothing.
+    use_provider({"requirements": [requirement(lineRefs=[99])]}, {"fixes": []})
 
     item = client.post("/v1/requirements/extract", json=chunk_body(), headers=auth_headers).json()["result"]["requirements"][0]
 
@@ -152,3 +158,108 @@ def test_page_markers_become_part_of_the_section_and_are_not_lines():
     assert [line.text for line in lines] == ["# Backend", "- Login", "- Contact form"]
     assert lines[1].section == "Backend (page 1)"
     assert lines[2].section == "Backend (page 2)"
+
+
+class Placeholders:
+    """A made-up reply that invents numbered items from a line that only gives a count."""
+
+    name = "fake"
+
+    def __init__(self, titles):
+        self.titles = titles
+
+    def generate_json(self, system, document, schema):
+        items = [
+            {
+                "title": title, "description": "d", "category": "API", "module": "Api", "priority": "HIGH",
+                "lineRefs": [1], "quote": "CRUD for four product types", "ambiguous": True, "question": "Which?",
+            }
+            for title in self.titles
+        ]
+        return ProviderResult(data={"requirements": items}, model="m", input_tokens=1, output_tokens=1)
+
+
+@pytest.mark.parametrize(
+    "titles, expected",
+    [
+        ([f"CRUD for product type {n}" for n in range(1, 5)], ["CRUD for product type"]),
+        (["CRUD for breads", "CRUD for cakes"], ["CRUD for breads", "CRUD for cakes"]),
+        (["Delivery type 1", "Delivery type 2"], ["Delivery type 1", "Delivery type 2"]),
+    ],
+)
+def test_numbered_placeholders_from_one_line_become_one_requirement(titles, expected):
+    request = ExtractRequirementsRequest(lines=[DocumentLine(number=1, text="CRUD for four product types")])
+
+    result, _ = extract_requirements(Placeholders(titles), request)
+
+    assert [item.title for item in result.requirements] == expected
+    if len(expected) == 1:
+        assert result.requirements[0].ambiguous is False
+        assert result.requirements[0].question is None
+
+
+class Scripted:
+    """Answers each call in turn and remembers what it was asked."""
+
+    name = "fake"
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.asked = []
+
+    def generate_json(self, system, document, schema):
+        self.asked.append(document)
+        reply = self.replies.pop(0)
+        if isinstance(reply, ProviderError):
+            raise reply
+        return ProviderResult(data=reply, model="m", input_tokens=10, output_tokens=5)
+
+
+def one(quote, refs):
+    return {
+        "requirements": [
+            {
+                "title": "Order inbox", "description": "List orders.", "category": "API", "module": "Api",
+                "priority": "HIGH", "lineRefs": refs, "quote": quote, "ambiguous": False, "question": None,
+            }
+        ]
+    }
+
+
+ORDERS = ExtractRequirementsRequest(
+    lines=[DocumentLine(number=1, text="- Newsletter signup"), DocumentLine(number=2, text="- ☐ Order inbox: list")]
+)
+
+
+def test_found_evidence_needs_no_second_call():
+    provider = Scripted(one("Order inbox: list", [2]))
+
+    result, usage = extract_requirements(provider, ORDERS)
+
+    assert len(provider.asked) == 1
+    assert (result.requirements[0].line_refs, usage.input_tokens) == ([2], 10)
+
+
+def test_missing_evidence_is_asked_for_once_and_only_a_findable_quote_replaces_it():
+    fix = {"fixes": [{"item": 1, "quote": "Order inbox: list", "lineRefs": [2]}]}
+    provider = Scripted(one("Show incoming orders", [1]), fix)
+
+    result, usage = extract_requirements(provider, ORDERS)
+
+    item = result.requirements[0]
+    assert (item.title, item.quote, item.line_refs) == ("Order inbox", "Order inbox: list", [2])
+    assert "Requirements to locate:\n1. Order inbox" in provider.asked[1]
+    assert (usage.input_tokens, usage.output_tokens) == (20, 10)
+
+
+@pytest.mark.parametrize(
+    "second",
+    [{"fixes": [{"item": 1, "quote": "Words that are nowhere", "lineRefs": [2]}]}, ProviderError("RATE_LIMITED")],
+)
+def test_a_failed_correction_keeps_the_first_reading(second):
+    provider = Scripted(one("Show incoming orders", [1]), second)
+
+    result, _ = extract_requirements(provider, ORDERS)
+
+    assert (result.requirements[0].quote, result.requirements[0].line_refs) == ("Show incoming orders", [1])
+    assert len(provider.asked) == 2

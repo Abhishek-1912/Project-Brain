@@ -21,7 +21,7 @@ class RunInputs {
 
 	static final String ANALYSIS_VERSION = "analysis-v4";
 
-	static final String REQUIREMENTS_VERSION = "requirements-v3";
+	static final String REQUIREMENTS_VERSION = "requirements-v4";
 
 	static final String STORIES_VERSION = "stories-v3";
 

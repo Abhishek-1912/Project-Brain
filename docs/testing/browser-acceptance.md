@@ -449,3 +449,17 @@ Needs a restarted backend and AI service, which applies migration `V22`. Steps 2
 | 223 | Click **Restore** on one superseded requirement. | It is active again. |
 | 224 | Only if you accept the token cost: **Extract again**. | No number changes to a different requirement. Doubtful sources are marked **Source needs review**. |
 
+
+## Part 24: Extraction quality
+
+Needs a restarted backend and AI service. No migration. Steps 225 to 230 use no AI tokens and work on an inventory saved earlier. Do not extract again before step 231.
+
+| # | Do | Expect |
+|---|---|---|
+| 225 | Open the portfolio document's inventory. | A line shows unique requirements, possible duplicates, placeholders and sources not verified. |
+| 226 | Read **Repairs to confirm**. | No suggestion points the file type rule at the upload endpoint, or the home page at a table heading. The contact page is offered line 177. |
+| 227 | Find the numbered "Content Type" requirements. | Each is offered **Dismiss placeholder** or **Keep it**. Nothing is dismissed before you click. |
+| 228 | Read a possible duplicate and the requirements it names. | **Mark as superseded** or **Keep both**. Click **Keep both** on one you disagree with: it is not offered again. |
+| 229 | Mark one real repeat as superseded, then **Restore** it. | It shows **Superseded by**, then is active again. |
+| 230 | Open **Lines to review**. | Grouped as To check, In a summary section, Table headings and Notes. |
+| 231 | Only if you accept the token cost: upload the document to a new project and extract. | No "Content Type 1" requirements. Short quotes such as "Java 21" are accepted. |

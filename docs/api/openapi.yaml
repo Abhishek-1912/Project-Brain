@@ -1436,7 +1436,7 @@ paths:
               type: object
               required: [kind, version]
               properties:
-                kind: { type: string, enum: [USE_LINE, RESTORE_WORDING, CONFIRM_SOURCE, SUPERSEDE] }
+                kind: { type: string, enum: [USE_LINE, RESTORE_WORDING, CONFIRM_SOURCE, SUPERSEDE, MARK_DUPLICATE, DISMISS_PLACEHOLDER] }
                 version: { type: integer, format: int64 }
       responses:
         '200':
@@ -6616,6 +6616,7 @@ components:
               number: { type: integer }
               text: { type: string }
               section: { type: string }
+              reason: { type: string, enum: [TO_CHECK, TABLE_HEADER, SUMMARY, NOTE] }
         checkedLines: { type: integer }
         coverage:
           type: object
@@ -6632,7 +6633,7 @@ components:
             properties:
               itemId: { type: string, format: uuid }
               code: { type: string }
-              kind: { type: string, enum: [USE_LINE, RESTORE_WORDING, CONFIRM_SOURCE, SUPERSEDE] }
+              kind: { type: string, enum: [USE_LINE, RESTORE_WORDING, CONFIRM_SOURCE, SUPERSEDE, MARK_DUPLICATE, DISMISS_PLACEHOLDER] }
               version: { type: integer, format: int64 }
               message: { type: string }
         lineCounts:
