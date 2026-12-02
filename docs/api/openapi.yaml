@@ -4434,6 +4434,77 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/projects/{projectId}/estimates:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Reports]
+      operationId: getProjectEstimates
+      summary: A project's estimates in rupees (all empty and version 0 until saved). Owner and Admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estimates' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Reports]
+      operationId: saveProjectEstimates
+      summary: Save a project's estimates (version check). Any of the three may be left empty.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EstimatesSave' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estimates' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/exchange-rate:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Reports]
+      operationId: getExchangeRate
+      summary: The US dollar to rupee rate used for AI cost (empty and version 0 until set). Owner and Admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExchangeRate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [Reports]
+      operationId: setExchangeRate
+      summary: Owner only. Set the rate, above 0 and up to 10,000. Changes every AI cost and margin at once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExchangeRateSave' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExchangeRate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
 
 components:
   securitySchemes:
@@ -6855,4 +6926,32 @@ components:
         hours: { type: [string, 'null'] }
         hourlyRate: { type: [string, 'null'] }
         amount: { $ref: '#/components/schemas/Money' }
+        version: { type: integer, format: int64 }
+    Estimates:
+      type: object
+      required: [version]
+      properties:
+        developer: { type: [string, 'null'], description: 'Rupees' }
+        infrastructure: { type: [string, 'null'], description: 'Rupees' }
+        ai: { type: [string, 'null'], description: 'Rupees' }
+        version: { type: integer, format: int64 }
+    EstimatesSave:
+      type: object
+      required: [version]
+      properties:
+        developer: { type: [string, 'null'], description: '0 or more' }
+        infrastructure: { type: [string, 'null'], description: '0 or more' }
+        ai: { type: [string, 'null'], description: '0 or more' }
+        version: { type: integer, format: int64 }
+    ExchangeRate:
+      type: object
+      required: [version]
+      properties:
+        usdToInr: { type: [string, 'null'], description: 'Rupees per US dollar with 4 decimals; empty until set' }
+        version: { type: integer, format: int64 }
+    ExchangeRateSave:
+      type: object
+      required: [usdToInr, version]
+      properties:
+        usdToInr: { type: string, description: 'Above 0 and up to 10000' }
         version: { type: integer, format: int64 }
