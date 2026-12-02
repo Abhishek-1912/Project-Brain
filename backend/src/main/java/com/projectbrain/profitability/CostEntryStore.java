@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -80,11 +81,42 @@ class CostEntryStore {
 			.update();
 	}
 
+	/** Totals per project and kind, over all time. */
+	List<KindSum> sumsByProjectAndKind(UUID orgId) {
+		return jdbc.sql("""
+				SELECT project_id, kind, sum(amount) AS total FROM brain.cost_entries
+				WHERE organization_id = :orgId GROUP BY project_id, kind
+				""")
+			.param("orgId", orgId)
+			.query((row, n) -> new KindSum(row.getObject("project_id", UUID.class), row.getString("kind"),
+					row.getBigDecimal("total")))
+			.list();
+	}
+
+	/** Totals per calendar month of the date incurred, from the start date up to but not including the end date. */
+	List<MonthSum> sumsByMonth(UUID orgId, LocalDate start, LocalDate endExclusive) {
+		return jdbc.sql("""
+				SELECT to_char(incurred_on, 'YYYY-MM') AS month, sum(amount) AS total FROM brain.cost_entries
+				WHERE organization_id = :orgId AND incurred_on >= :start AND incurred_on < :end GROUP BY month
+				""")
+			.param("orgId", orgId)
+			.param("start", start)
+			.param("end", endExclusive)
+			.query((row, n) -> new MonthSum(YearMonth.parse(row.getString("month")), row.getBigDecimal("total")))
+			.list();
+	}
+
 	void delete(UUID orgId, UUID id) {
 		jdbc.sql("DELETE FROM brain.cost_entries WHERE organization_id = :orgId AND id = :id")
 			.param("orgId", orgId)
 			.param("id", id)
 			.update();
+	}
+
+	record KindSum(UUID projectId, String kind, BigDecimal total) {
+	}
+
+	record MonthSum(YearMonth month, BigDecimal total) {
 	}
 
 	record CostEntry(UUID id, UUID projectId, LocalDate incurredOn, String kind, String note, BigDecimal hours,

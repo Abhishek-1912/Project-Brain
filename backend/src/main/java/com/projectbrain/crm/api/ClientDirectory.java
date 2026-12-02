@@ -1,6 +1,7 @@
 package com.projectbrain.crm.api;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,6 +17,9 @@ public interface ClientDirectory {
 	Optional<ContactRef> contact(UUID orgId, UUID contactId);
 
 	Optional<OpportunityRef> opportunity(UUID orgId, UUID opportunityId);
+
+	/** The name of the client each linked project belongs to, in one query. Projects with no client are absent. */
+	Map<UUID, String> clientNamesByProject(UUID orgId);
 
 	record ClientRef(UUID id, String name, boolean active, String billingAddress, String taxId) {
 	}

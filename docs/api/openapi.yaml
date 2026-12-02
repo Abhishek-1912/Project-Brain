@@ -4505,6 +4505,55 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/reports/projects:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Reports]
+      operationId: getProjectsReport
+      summary: Every project with revenue, cost or estimates, ranked by invoiced margin; projects whose margin cannot be shown come last with the reason. Owner and Admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectsReport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      parameters:
+        - { name: activeOnly, in: query, required: false, schema: { type: boolean } }
+  /organizations/{orgId}/reports/projects/{projectId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Reports]
+      operationId: getProjectReport
+      summary: One project with its revenue, each cost kind estimated against actual, AI cost, and both margins
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectReport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/reports/months:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Reports]
+      operationId: getMonthsReport
+      summary: The current month and the 11 before it (India time), newest first, with revenue invoiced, actual cost and result
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MonthRow' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
 components:
   securitySchemes:
@@ -6955,3 +7004,76 @@ components:
       properties:
         usdToInr: { type: string, description: 'Above 0 and up to 10000' }
         version: { type: integer, format: int64 }
+    MarginUnavailable:
+      type: [string, 'null']
+      enum: [NO_RATE, NOT_INR, MIXED_CURRENCY, null]
+      description: 'Why margin is not shown: NO_RATE (AI cost but no exchange rate), NOT_INR (revenue not in rupees), MIXED_CURRENCY (invoices in more than one currency)'
+    ProjectsReport:
+      type: object
+      required: [rows]
+      properties:
+        rate: { type: [string, 'null'], description: 'Rupees per US dollar, empty when not set' }
+        rows: { type: array, items: { $ref: '#/components/schemas/ProjectReportRow' } }
+    ProjectReportRow:
+      type: object
+      required: [projectId, name, status, currency, revenueInvoiced, revenueReceived, actualCost]
+      properties:
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        clientName: { type: [string, 'null'] }
+        currency: { type: string }
+        revenueInvoiced: { $ref: '#/components/schemas/Money' }
+        revenueReceived: { $ref: '#/components/schemas/Money' }
+        actualCost: { $ref: '#/components/schemas/Money' }
+        marginInvoiced: { type: [string, 'null'] }
+        marginInvoicedPercent: { type: [string, 'null'] }
+        marginReceived: { type: [string, 'null'] }
+        marginReceivedPercent: { type: [string, 'null'] }
+        marginUnavailable: { $ref: '#/components/schemas/MarginUnavailable' }
+    ReportRevenue:
+      type: object
+      required: [currency, invoiced, received, receivedExTax]
+      properties:
+        currency: { type: string }
+        invoiced: { $ref: '#/components/schemas/Money' }
+        received: { $ref: '#/components/schemas/Money' }
+        receivedExTax: { $ref: '#/components/schemas/Money' }
+    ReportCostLine:
+      type: object
+      required: [kind, overEstimate]
+      properties:
+        kind: { type: string, enum: [DEVELOPER, INFRASTRUCTURE, AI, OTHER] }
+        estimated: { type: [string, 'null'] }
+        actual: { type: [string, 'null'] }
+        difference: { type: [string, 'null'] }
+        overEstimate: { type: boolean }
+    ProjectReport:
+      type: object
+      required: [projectId, name, status, revenue, costs, aiCostUsd, actualCostTotal]
+      properties:
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        clientName: { type: [string, 'null'] }
+        revenue: { $ref: '#/components/schemas/ReportRevenue' }
+        costs: { type: array, items: { $ref: '#/components/schemas/ReportCostLine' } }
+        aiCostUsd: { type: string, description: 'US dollars with 6 decimals' }
+        rate: { type: [string, 'null'] }
+        actualCostTotal: { $ref: '#/components/schemas/Money' }
+        marginInvoiced: { type: [string, 'null'] }
+        marginInvoicedPercent: { type: [string, 'null'] }
+        marginReceived: { type: [string, 'null'] }
+        marginReceivedPercent: { type: [string, 'null'] }
+        marginUnavailable: { $ref: '#/components/schemas/MarginUnavailable' }
+    MonthRow:
+      type: object
+      required: [month, revenueInvoiced, actualCost, receivedInclTax, otherCurrencyInvoices]
+      properties:
+        month: { type: string, description: 'YYYY-MM, India time' }
+        revenueInvoiced: { $ref: '#/components/schemas/Money' }
+        actualCost: { $ref: '#/components/schemas/Money' }
+        result: { type: [string, 'null'] }
+        resultUnavailable: { type: [string, 'null'], enum: [NO_RATE, null] }
+        receivedInclTax: { $ref: '#/components/schemas/Money' }
+        otherCurrencyInvoices: { type: integer, description: 'Invoices in another currency left out of this month' }

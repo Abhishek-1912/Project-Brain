@@ -14,6 +14,11 @@ final class ProfitabilityText {
 		return value == null ? null : value.setScale(2, RoundingMode.HALF_UP).toPlainString();
 	}
 
+	/** US dollars as a string with 6 decimals, the precision the usage records keep. */
+	static String usd(BigDecimal value) {
+		return value == null ? null : value.setScale(6, RoundingMode.HALF_UP).toPlainString();
+	}
+
 	/** The exchange rate as a string with 4 decimals. */
 	static String rate(BigDecimal value) {
 		return value == null ? null : value.setScale(4, RoundingMode.HALF_UP).toPlainString();

@@ -1,6 +1,8 @@
 package com.projectbrain.profitability;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,6 +27,20 @@ class EstimateStore {
 	Optional<Estimate> find(UUID orgId, UUID projectId) {
 		return jdbc.sql(SELECT).param("orgId", orgId).param("projectId", projectId).query(EstimateStore::estimate)
 			.optional();
+	}
+
+	/** Every project's estimates, by project id. */
+	Map<UUID, Estimate> all(UUID orgId) {
+		Map<UUID, Estimate> estimates = new HashMap<>();
+		jdbc.sql("SELECT project_id, developer, infrastructure, ai, version FROM brain.project_estimates "
+				+ "WHERE organization_id = :orgId")
+			.param("orgId", orgId)
+			.query((row, n) -> {
+				estimates.put(row.getObject("project_id", UUID.class), estimate(row, n));
+				return 0;
+			})
+			.list();
+		return estimates;
 	}
 
 	Optional<Estimate> lock(UUID orgId, UUID projectId) {

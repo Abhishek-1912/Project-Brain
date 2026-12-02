@@ -83,4 +83,38 @@ public abstract class CommercialApiTestBase extends CrmApiTestBase {
 				outputTokens, createdAtIso);
 	}
 
+	/** A project linked to a new client, so it can be invoiced. Billing settings must exist (tax may be empty). */
+	protected static UUID linkedProject(Org o, String clientName) throws SQLException {
+		UUID client = seedClient(o, clientName);
+		UUID project = seedProject(o.id(), o.owner(), "ACTIVE");
+		linkProject(o, client, project);
+		return project;
+	}
+
+	/** Creates and sends an invoice of one line (quantity 1) through the API. Returns the invoice id. */
+	protected String sentInvoiceFor(Org o, UUID project, String currency, String price) throws Exception {
+		Map<String, Object> body = new HashMap<>();
+		body.put("projectId", project);
+		body.put("currency", currency);
+		body.put("lines", List.of(line("Work", "1", price)));
+		String id = idOf(post(o.owner(), o.path("/invoices"), body));
+		post(o.owner(), o.path("/invoices/" + id + "/send"), Map.of());
+		return id;
+	}
+
+	/** Adds a cost entry through the API as the Owner. */
+	protected void addCost(Org o, UUID project, String kind, String amount, String date) throws Exception {
+		Map<String, Object> body = new HashMap<>();
+		body.put("incurredOn", date);
+		body.put("kind", kind);
+		body.put("note", "Cost");
+		body.put("amount", amount);
+		post(o.owner(), o.path("/projects/" + project + "/cost-entries"), body);
+	}
+
+	/** Sets the exchange rate through the API as the Owner (the rate must not be set yet). */
+	protected void setRate(Org o, String rate) throws Exception {
+		put(o.owner(), o.path("/exchange-rate"), Map.of("usdToInr", rate, "version", 0));
+	}
+
 }

@@ -1,6 +1,7 @@
 package com.projectbrain.crm;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -44,6 +45,11 @@ class ClientDirectoryImpl implements ClientDirectory {
 	public Optional<OpportunityRef> opportunity(UUID orgId, UUID opportunityId) {
 		return crm.findOpportunity(orgId, opportunityId)
 			.map(o -> new OpportunityRef(o.id(), o.leadId(), o.clientId(), o.title(), o.currency()));
+	}
+
+	@Override
+	public Map<UUID, String> clientNamesByProject(UUID orgId) {
+		return clients.clientNamesByProject(orgId);
 	}
 
 }
