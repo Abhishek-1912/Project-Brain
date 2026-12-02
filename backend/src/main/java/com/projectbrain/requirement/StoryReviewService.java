@@ -25,6 +25,7 @@ import com.projectbrain.task.api.TaskCreator;
 import com.projectbrain.team.api.Approvers;
 import com.projectbrain.team.api.JobRoleLookup;
 import com.projectbrain.team.api.ProjectTeamLookup;
+import com.projectbrain.plans.api.OrganizationAccess;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -61,11 +62,14 @@ class StoryReviewService {
 
 	private final ApplicationEventPublisher events;
 
+	private final OrganizationAccess orgAccess;
+
 	private final JsonMapper json;
 
 	StoryReviewService(OrgTx orgTx, JdbcClient jdbc, StoryService stories, RequirementAccess access,
 			ProjectTeamLookup team, ApprovalSettings approvalSettings, JobRoleLookup jobRoles, TaskCreator taskCreator,
-			CurrentUserProvider currentUser, AuditLog auditLog, JsonMapper json, ApplicationEventPublisher events) {
+			CurrentUserProvider currentUser, AuditLog auditLog, JsonMapper json, ApplicationEventPublisher events, OrganizationAccess orgAccess) {
+		this.orgAccess = orgAccess;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.stories = stories;
@@ -83,6 +87,7 @@ class StoryReviewService {
 	StoryView approve(UUID orgId, UUID storyId, Long version) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
 			Target target = lock(orgId, storyId);
 			Approvers approvers = requireApprover(orgId, target, actor);
 			requireDecidable(orgId, target, version);
@@ -103,6 +108,7 @@ class StoryReviewService {
 	StoryView reject(UUID orgId, UUID storyId, Long version, String comment) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
 			Target target = lock(orgId, storyId);
 			Approvers approvers = requireApprover(orgId, target, actor);
 			requireDecidable(orgId, target, version);
@@ -159,6 +165,7 @@ class StoryReviewService {
 	CreateTasksResult createTasks(UUID orgId, UUID documentId) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
 			DocumentRef document = document(orgId, documentId);
 			access.requireEditor(orgId, document.projectId(), document.approverRole(), actor);
 			access.requireWritable(orgId, document.projectId());

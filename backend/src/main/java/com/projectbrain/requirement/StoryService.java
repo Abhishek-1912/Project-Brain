@@ -30,6 +30,7 @@ import com.projectbrain.shared.web.PageResponse;
 import com.projectbrain.shared.web.UnprocessableException;
 import com.projectbrain.team.api.JobRoleLookup;
 import com.projectbrain.team.api.ProjectTeamLookup;
+import com.projectbrain.plans.api.OrganizationAccess;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -83,11 +84,14 @@ class StoryService {
 
 	private final ApplicationEventPublisher events;
 
+	private final OrganizationAccess orgAccess;
+
 	private final RowMapper<StoryView> mapper;
 
 	StoryService(OrgTx orgTx, JdbcClient jdbc, AnalysisService analyses, RequirementAccess access, JobRoleLookup jobRoles,
 			CurrentUserProvider currentUser, AuditLog auditLog, JsonMapper json, ProjectTeamLookup team,
-			ApprovalSettings approvalSettings, ProjectLookup projects, ApplicationEventPublisher events) {
+			ApprovalSettings approvalSettings, ProjectLookup projects, ApplicationEventPublisher events, OrganizationAccess orgAccess) {
+		this.orgAccess = orgAccess;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.analyses = analyses;
@@ -140,6 +144,7 @@ class StoryService {
 	StoryView update(UUID orgId, UUID storyId, StoryUpdate update) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
 			Target target = lockTarget(orgId, storyId);
 			access.requireEditor(orgId, target.projectId(), target.approverRole(), actor);
 			access.requireWritable(orgId, target.projectId());

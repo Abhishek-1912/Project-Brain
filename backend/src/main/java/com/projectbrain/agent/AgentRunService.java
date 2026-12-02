@@ -29,6 +29,8 @@ import com.projectbrain.task.api.TaskContract;
 import com.projectbrain.task.api.TaskContractReader;
 import com.projectbrain.task.api.TaskRunAccess;
 import com.projectbrain.task.api.TaskRunAccess.RunnableTask;
+import com.projectbrain.plans.api.PlanLimits;
+import com.projectbrain.plans.api.PlanLimits.Limit;
 import org.springframework.stereotype.Service;
 
 /** A person starts each run. Nothing starts one by itself. */
@@ -65,10 +67,13 @@ class AgentRunService {
 
 	private final Testing testing;
 
+	private final PlanLimits limits;
+
 	AgentRunService(OrgTx orgTx, AgentRunStore runs, AgentStore agents, TaskRunAccess tasks,
 			TaskContractReader contracts, ProjectLookup projects, SpendGuard spend, CurrentUserProvider currentUser,
 			AuditLog auditLog, AgentRunWorker worker, ModelPricing models, CodingRuns coding,
-			AgentRunCompletion completion, Testing testing) {
+			AgentRunCompletion completion, Testing testing, PlanLimits limits) {
+		this.limits = limits;
 		this.testing = testing;
 		this.coding = coding;
 		this.completion = completion;
@@ -92,7 +97,7 @@ class AgentRunService {
 		Optional<Reservation> reservation = coding.reserve(orgId, taskId, runId);
 		AgentRunWorker.Job job;
 		try {
-			job = save(orgId, taskId, agentId, actor, runId);
+			job = save(orgId, taskId, agentId, actor, runId, reservation.isPresent());
 		}
 		catch (RuntimeException ex) {
 			reservation.ifPresent(coding::cancel);
@@ -163,6 +168,10 @@ class AgentRunService {
 			}
 			TaskContract contract = contracts.current(orgId, taskId)
 				.orElseThrow(() -> new ConflictException("Add a contract first."));
+			limits.require(orgId, Limit.AGENT_RUNS);
+			if (code) {
+				limits.require(orgId, Limit.CODING_RUNS);
+			}
 			spend.requireAvailable(orgId);
 			runs.insert(new NewRun(runId, orgId, task.projectId(), actor, taskId, version.id(), contract.version(),
 					"IN_TESTING", version.provider(), version.model()));
@@ -192,7 +201,7 @@ class AgentRunService {
 	}
 
 	/** The worker starts only after this transaction commits, so it can always see the run. */
-	private AgentRunWorker.Job save(UUID orgId, UUID taskId, UUID agentId, UUID actor, UUID runId) {
+	private AgentRunWorker.Job save(UUID orgId, UUID taskId, UUID agentId, UUID actor, UUID runId, boolean code) {
 		return orgTx.inOrg(orgId, Permission.EDIT_TASKS, () -> {
 			// Holding the task makes a second start wait, then see this run.
 			RunnableTask task = tasks.lock(orgId, taskId)
@@ -212,6 +221,10 @@ class AgentRunService {
 			TaskContract contract = contracts.current(orgId, taskId)
 				.orElseThrow(() -> new ConflictException("Add a contract first."));
 			AgentVersion version = version(orgId, agentId, task.jobRoleId(), contract);
+			limits.require(orgId, Limit.AGENT_RUNS);
+			if (code) {
+				limits.require(orgId, Limit.CODING_RUNS);
+			}
 			spend.requireAvailable(orgId);
 			runs.insert(new NewRun(runId, orgId, task.projectId(), actor, taskId, version.id(), contract.version(),
 					task.status(), version.provider(), version.model()));

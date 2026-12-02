@@ -20,6 +20,7 @@ import com.projectbrain.organization.api.Permission;
 import com.projectbrain.project.api.ProjectLookup;
 import com.projectbrain.shared.web.ServiceUnavailableException;
 import com.projectbrain.shared.web.UnprocessableException;
+import com.projectbrain.plans.api.OrganizationAccess;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
@@ -58,11 +59,14 @@ class KnowledgeAskService {
 
 	private final Semaphore asking = new Semaphore(2);
 
+	private final OrganizationAccess orgAccess;
+
 	private final SpendGuard spend;
 
 	KnowledgeAskService(OrgTx orgTx, JdbcClient jdbc, ProjectLookup projects, KnowledgeSearch search,
 			KnowledgeAiClient ai, CurrentUserProvider currentUser, AuditLog auditLog, JsonMapper json,
-			SpendGuard spend) {
+			SpendGuard spend, OrganizationAccess orgAccess) {
+		this.orgAccess = orgAccess;
 		this.spend = spend;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
@@ -159,6 +163,7 @@ class KnowledgeAskService {
 			List<Citation> citations, Usage usage, String errorCode) {
 		UUID id = UUID.randomUUID();
 		orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
 			jdbc.sql("""
 					INSERT INTO brain.knowledge_answers
 					    (id, organization_id, project_id, asked_by, question, answer, found, citations, provider, model,

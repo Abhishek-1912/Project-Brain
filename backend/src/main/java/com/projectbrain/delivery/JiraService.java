@@ -23,6 +23,8 @@ import com.projectbrain.shared.web.ServiceUnavailableException;
 import com.projectbrain.shared.web.UnprocessableException;
 import com.projectbrain.task.api.TaskJira;
 import com.projectbrain.task.api.TaskRunAccess;
+import com.projectbrain.plans.api.PlanLimits;
+import com.projectbrain.plans.api.PlanLimits.Limit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -61,9 +63,12 @@ class JiraService {
 
 	private final AuditLog auditLog;
 
+	private final PlanLimits limits;
+
 	JiraService(OrgTx orgTx, JiraStore store, JiraClient jira, ProjectLookup projects, TaskJira tasks,
 			TaskRunAccess taskAccess, PullRequestStore pullRequests, CurrentUserProvider currentUser, AuditLog auditLog,
-			@Value("${projectbrain.jira.token-key:}") String tokenKey) {
+			@Value("${projectbrain.jira.token-key:}") String tokenKey, PlanLimits limits) {
+		this.limits = limits;
 		this.orgTx = orgTx;
 		this.store = store;
 		this.jira = jira;
@@ -98,6 +103,9 @@ class JiraService {
 		}
 		TokenCipher.Sealed sealed = cipher.seal(orgId, request.apiToken());
 		return orgTx.inOrg(orgId, Permission.EDIT_ORGANIZATION, () -> {
+			if (store.connection(orgId).isEmpty()) {
+				limits.require(orgId, Limit.INTEGRATIONS);
+			}
 			store.saveConnection(orgId, request.siteUrl(), request.accountEmail(), sealed, actor);
 			auditLog.record(orgId, "JIRA_CONNECTED", "ORGANIZATION", orgId, Map.of("siteUrl", request.siteUrl()));
 			return view(store.connection(orgId));

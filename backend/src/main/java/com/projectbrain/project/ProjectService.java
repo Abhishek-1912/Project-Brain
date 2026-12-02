@@ -18,6 +18,8 @@ import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.PageResponse;
+import com.projectbrain.plans.api.PlanLimits;
+import com.projectbrain.plans.api.PlanLimits.Limit;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -39,7 +41,11 @@ class ProjectService implements ProjectLookup {
 
 	private final AuditLog auditLog;
 
-	ProjectService(ProjectRepository projects, OrgTx orgTx, CurrentUserProvider currentUser, AuditLog auditLog) {
+	private final PlanLimits limits;
+
+	ProjectService(ProjectRepository projects, OrgTx orgTx, CurrentUserProvider currentUser, AuditLog auditLog,
+			PlanLimits limits) {
+		this.limits = limits;
 		this.projects = projects;
 		this.orgTx = orgTx;
 		this.currentUser = currentUser;
@@ -80,6 +86,7 @@ class ProjectService implements ProjectLookup {
 	ProjectView create(UUID orgId, String name, String description) {
 		UUID userId = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.MANAGE_PROJECTS, () -> {
+			limits.require(orgId, Limit.PROJECTS);
 			String trimmedName = name.trim();
 			Project project = new Project(UUID.randomUUID(), orgId, trimmedName, description, userId);
 			saveAndFlush(project);
@@ -97,6 +104,9 @@ class ProjectService implements ProjectLookup {
 			Project project = require(orgId, projectId);
 			if (project.getVersion() != changes.version()) {
 				throw new ConflictException("The project was changed by someone else. Reload and try again.");
+			}
+			if (changes.status() == ProjectStatus.ACTIVE && project.getStatus() == ProjectStatus.ARCHIVED) {
+				limits.require(orgId, Limit.PROJECTS);
 			}
 			List<String> changed = new ArrayList<>();
 			if (changes.name() != null && !changes.name().trim().equals(project.getName())) {

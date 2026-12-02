@@ -18,6 +18,7 @@ import com.projectbrain.quality.api.Releases.ReleaseCopy;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.UnprocessableException;
+import com.projectbrain.plans.api.OrganizationAccess;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -45,8 +46,10 @@ class ReleaseAcceptanceService {
 
 	private final JdbcClient jdbc;
 
+	private final OrganizationAccess orgAccess;
+
 	ReleaseAcceptanceService(Releases releases, ClientDirectory clients, OrgTx orgTx, PortalTx portalTx,
-			CurrentUserProvider currentUser, AuditLog auditLog, JdbcClient jdbc) {
+			CurrentUserProvider currentUser, AuditLog auditLog, JdbcClient jdbc, OrganizationAccess orgAccess) {
 		this.releases = releases;
 		this.clients = clients;
 		this.orgTx = orgTx;
@@ -54,6 +57,7 @@ class ReleaseAcceptanceService {
 		this.currentUser = currentUser;
 		this.auditLog = auditLog;
 		this.jdbc = jdbc;
+		this.orgAccess = orgAccess;
 	}
 
 	Optional<ReleaseAcceptanceView> get(UUID orgId, UUID releaseId) {
@@ -105,6 +109,7 @@ class ReleaseAcceptanceService {
 			throw new UnprocessableException("Describe the problem.");
 		}
 		return portalTx.inClient(clientId, () -> {
+			orgAccess.requirePortalWritable();
 			String result = jdbc.sql("SELECT brain.portal_decide_release(:id, :accept, :comment)")
 				.param("id", acceptanceId)
 				.param("accept", accept)

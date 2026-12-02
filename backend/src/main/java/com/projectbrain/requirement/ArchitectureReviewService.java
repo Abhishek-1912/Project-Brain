@@ -20,6 +20,7 @@ import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.PageResponse;
 import com.projectbrain.shared.web.UnprocessableException;
 import com.projectbrain.team.api.Approvers;
+import com.projectbrain.plans.api.OrganizationAccess;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -40,11 +41,14 @@ class ArchitectureReviewService {
 
 	private final AuditLog auditLog;
 
+	private final OrganizationAccess orgAccess;
+
 	private final ApplicationEventPublisher events;
 
 	ArchitectureReviewService(OrgTx orgTx, JdbcClient jdbc, ArchitectureService architecture,
 			CurrentUserProvider currentUser, AuditLog auditLog,
-			ApplicationEventPublisher events) {
+			ApplicationEventPublisher events, OrganizationAccess orgAccess) {
+		this.orgAccess = orgAccess;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.architecture = architecture;
@@ -56,6 +60,7 @@ class ArchitectureReviewService {
 	ArchitectureVersion approve(UUID orgId, UUID versionId, Long expected) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
 			VersionRow row = architecture.lockAndLoad(orgId, versionId);
 			Approvers approvers = requireApprover(orgId, row, actor);
 			architecture.requireChangeable(orgId, row, expected);
@@ -81,6 +86,7 @@ class ArchitectureReviewService {
 	ArchitectureVersion reject(UUID orgId, UUID versionId, Long expected, String comment) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
 			VersionRow row = architecture.lockAndLoad(orgId, versionId);
 			Approvers approvers = requireApprover(orgId, row, actor);
 			architecture.requireChangeable(orgId, row, expected);

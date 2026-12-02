@@ -281,36 +281,54 @@ Use the Owner, an Admin and a Member in the same organization. You need a projec
 | 161 | Open the **Months** tab. | Twelve months, newest first, with revenue invoiced, cost, result and received (tax included). A month with AI cost and no rate, or with invoices in another currency left out, shows "—" and the reason instead of a result. Invoices in another currency, if any, are counted under the table. |
 | 162 | In the portal profile try to open `/orgs/<id>/reports`. | No report opens. |
 
-## Part 13: Records
+## Part 13: Plans, limits and the platform console (Phase 10)
+
+Use two people with separate browser profiles: yourself (the future operator) and a second user. The database change `V14` must be applied first (the backend does this when it starts from the main folder after the branch is merged). Use made-up data only.
 
 | Step | Do this | Expect |
 |---|---|---|
-| 163 | As the Owner, open the **Audit log**. | Entries for the organization, invites, job roles, projects, tasks and reviews, the upload, AI runs, story decisions, task conversion, architecture edit, rejection and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, the MCP task marked as coming from MCP, agent versions, contracts saved, agent runs started and ended, tasks submitted, budget changes, the repository linked, the pull request opened, the run stopped, the approval and merge (marked as coming from GitHub), the Jira connection, the Jira project linked and the import, testing started, passed and failed, testing settings changed, defects reported, releases created, changed, signed off and published to GitHub, and leads, clients, contacts, opportunities, follow-ups, project links, portal invites and access, scope versions, releases sent to and decided by the client (client decisions marked as coming from the portal), and billing settings, quotations, proposals, contracts (sent, withdrawn, accepted or changes asked for), invoices (created, sent, cancelled), payments recorded and voided, and payment orders (online payments marked as coming from the gateway), and cost entries created, changed and deleted, project estimate changes, and exchange rate changes (with the old and new rate). No email address, phone number, decision comment, scope summary, billing address, tax id, payment reference, payment instructions, terms, cost entry note, test case, release note, document, story, note, question, answer, prompt, contract, submission, token, ticket or GitHub key appears in them. |
+| 163 | Add yourself as an operator with the SQL line in `docs/deployment/private-deployment.md` (section 4), using your own user id. Reload the app and look for **Platform** in the header, then open it. | A **Platform** link appears. The console opens with **Organizations**, **Plans**, **Settings** and **Audit** tabs. |
+| 164 | Sign in as the second user (not an operator). Look for **Platform** and open `/platform` by typing the address. | No **Platform** link. The page shows "Not found." |
+| 165 | As the second user, create a new organization. Open its **Plan** page. | It starts on the Starter plan as a trial that ends in 14 days, and the Plan page shows each limit as "used of max". |
+| 166 | As the second user, try to create another organization. | It is refused with a message that you already have a trial organization. |
+| 167 | As the operator, open **Organizations**, find the second user's organization and change its **projects** limit to 2 (a limit override). Open the Plan page as the second user. | The Plan page shows "of 2" for projects. |
+| 168 | As the second user, create projects until the limit. | The third project is refused with "Your plan allows 2 projects. Ask the platform owner to change your plan." The same kind of message appears for members, with the invite dialog. |
+| 169 | As the operator, set that organization's status to **Suspended**. As the second user, reload. | A banner says the organization is read-only. Lists and pages still open. Creating a project, a task or an invite is refused with the read-only message. |
+| 170 | As the operator, set the status back to **Active**. As the second user, reload and create a project. | The banner is gone and the change works. |
+| 171 | As the operator, open **Settings** and turn **Organizations open** off. As a third user (or the second user with a fresh account), try to create an organization. Then, as the operator, create one. | The normal user is refused with "New organizations are not being opened right now." The operator can still create one. Turn the setting back on afterwards. |
+| 172 | As the operator, open **Plans** and lower the monthly AI budget of the plan the organization is on. As the organization's Owner, open **Usage**. | The usage page shows the lower budget at once. Raising the plan's ceiling again brings the Owner's saved budget back, with no change on the Owner's side. |
+| 173 | Open the platform **Audit** tab, then the second user's organization **Audit log**. | The platform audit lists your console actions, including opening the organization list. The organization's own audit log shows each plan change as coming from the platform. Neither shows the note you typed. |
 
-## Part 14: Smoke test after going live
+## Part 14: Records
 
-Run this on the **real** site after a deploy, following `docs/deployment/go-live.md`. Do not run Parts 1 to 13 there. It needs the code fixes in section 0 of that guide. Do it all after the first deploy; after later deploys, steps 139, 140, 144 and 148 are a quick check.
+| Step | Do this | Expect |
+|---|---|---|
+| 174 | As the Owner, open the **Audit log**. | Entries for the organization, invites, job roles, projects, tasks and reviews, the upload, AI runs, story decisions, task conversion, architecture edit, rejection and approval, knowledge rebuild, questions asked, note changes, token creation and revocation, the MCP task marked as coming from MCP, agent versions, contracts saved, agent runs started and ended, tasks submitted, budget changes, the repository linked, the pull request opened, the run stopped, the approval and merge (marked as coming from GitHub), the Jira connection, the Jira project linked and the import, testing started, passed and failed, testing settings changed, defects reported, releases created, changed, signed off and published to GitHub, and leads, clients, contacts, opportunities, follow-ups, project links, portal invites and access, scope versions, releases sent to and decided by the client (client decisions marked as coming from the portal), and billing settings, quotations, proposals, contracts (sent, withdrawn, accepted or changes asked for), invoices (created, sent, cancelled), payments recorded and voided, and payment orders (online payments marked as coming from the gateway), and cost entries created, changed and deleted, project estimate changes, and exchange rate changes (with the old and new rate), and plan changes (marked as coming from the platform, with the old and new plan and status). No email address, phone number, decision comment, scope summary, billing address, tax id, payment reference, payment instructions, terms, cost entry note, subscription note, test case, release note, document, story, note, question, answer, prompt, contract, submission, token, ticket or GitHub key appears in them. |
+
+## Part 15: Smoke test after going live
+
+Run this on the **real** site after a deploy, following `docs/deployment/go-live.md`. Do not run Parts 1 to 14 there. It needs the code fixes in section 0 of that guide. Do it all after the first deploy; after later deploys, steps 139, 140, 144 and 148 are a quick check.
 
 Use a separate organization called "Smoke test" and made-up data only, because there is no screen to delete an organization or a document. Create the Owner and a second person as in section 4.3 of the guide. For the coding steps, use a made-up private repository.
 
 | Step | Do this | Expect |
 |---|---|---|
-| 164 | Open `https://api.yourdomain.com/actuator/health`, then `https://api.yourdomain.com/api/v1/me`. | The first shows status `UP`. The second says a valid access token is required. |
-| 165 | Open `https://app.yourdomain.com/reset-password` directly, then refresh. | The page loads over HTTPS both times, with no "404". |
-| 166 | While signed out, open **Create account** and try a new address. | Sign-up is refused, and no new user appears in Supabase. |
-| 167 | Click **Forgot password?** for the Owner and for the second person, open each email and set a password. Sign in. | The email arrives from your domain, its link opens your domain, and sign-in works. |
-| 168 | As the Owner, create the organization "Smoke test" and a project. Edit the project and untick **Code tasks need testing**. | Both save, with no error. |
-| 169 | Invite the second person with access role **Member** and let them accept. On the project, open **Project team**, tick **Backend** for them, then reload. | The invite link starts with your app address. The tick is still there. |
-| 170 | Open **Requirements**, upload `docs/test-data/dummy-prd.md` and click **Analyze document**. | The banner and tick box have the new wording. The analysis appears, and usage shows a Gemini model and **Paid tier**. |
-| 171 | Click **Generate stories** and approve one. Open **Knowledge**, click **Rebuild index**, then ask a question about the document. | Sources become **Ready**, and the answer cites them. |
-| 172 | Open **Usage**. Change the monthly limit, save and reload. | The cost is above $0, and the new limit stays. |
-| 173 | Create a Backend task, save its contract with a written output, and click **Run agent**. | Steps appear without a reload, and the task reaches **In review**. |
-| 174 | Open **Code and Jira** and link the made-up repository. | The repository and its default branch show. |
-| 175 | Give another Backend task a small **Code change (pull request)** contract and run the agent. Open the `pb-workers` repository's **Actions** tab. | A run named `worker <run id>` starts, a draft pull request appears, and the task shows steps. The run ends with the task **In review**. |
-| 176 | As the second person, approve it. Merge the pull request on GitHub and wait two minutes. | The task is **Done**. |
-| 177 | Create a made-up client and contact, link the project, and invite the contact. Create that user as in section 4.3, then open the invite link in a private window. | The link starts with your app address. The contact sees only that client's project in the portal. |
-| 178 | Only if you use Jira: connect it, link a made-up Jira project and press **Import from Jira**. | The tickets are imported. |
-| 179 | Open **Audit log**, then both Railway logs and the AI Studio spend page. | The steps are recorded. No repeated errors, no keys in any log, and the spend is small. |
+| 175 | Open `https://api.yourdomain.com/actuator/health`, then `https://api.yourdomain.com/api/v1/me`. | The first shows status `UP`. The second says a valid access token is required. |
+| 176 | Open `https://app.yourdomain.com/reset-password` directly, then refresh. | The page loads over HTTPS both times, with no "404". |
+| 177 | While signed out, open **Create account** and try a new address. | Sign-up is refused, and no new user appears in Supabase. |
+| 178 | Click **Forgot password?** for the Owner and for the second person, open each email and set a password. Sign in. | The email arrives from your domain, its link opens your domain, and sign-in works. |
+| 179 | As the Owner, create the organization "Smoke test" and a project. Edit the project and untick **Code tasks need testing**. | Both save, with no error. |
+| 180 | Invite the second person with access role **Member** and let them accept. On the project, open **Project team**, tick **Backend** for them, then reload. | The invite link starts with your app address. The tick is still there. |
+| 181 | Open **Requirements**, upload `docs/test-data/dummy-prd.md` and click **Analyze document**. | The banner and tick box have the new wording. The analysis appears, and usage shows a Gemini model and **Paid tier**. |
+| 182 | Click **Generate stories** and approve one. Open **Knowledge**, click **Rebuild index**, then ask a question about the document. | Sources become **Ready**, and the answer cites them. |
+| 183 | Open **Usage**. Change the monthly limit, save and reload. | The cost is above $0, and the new limit stays. |
+| 184 | Create a Backend task, save its contract with a written output, and click **Run agent**. | Steps appear without a reload, and the task reaches **In review**. |
+| 185 | Open **Code and Jira** and link the made-up repository. | The repository and its default branch show. |
+| 186 | Give another Backend task a small **Code change (pull request)** contract and run the agent. Open the `pb-workers` repository's **Actions** tab. | A run named `worker <run id>` starts, a draft pull request appears, and the task shows steps. The run ends with the task **In review**. |
+| 187 | As the second person, approve it. Merge the pull request on GitHub and wait two minutes. | The task is **Done**. |
+| 188 | Create a made-up client and contact, link the project, and invite the contact. Create that user as in section 4.3, then open the invite link in a private window. | The link starts with your app address. The contact sees only that client's project in the portal. |
+| 189 | Only if you use Jira: connect it, link a made-up Jira project and press **Import from Jira**. | The tickets are imported. |
+| 190 | Open **Audit log**, then both Railway logs and the AI Studio spend page. | The steps are recorded. No repeated errors, no keys in any log, and the spend is small. |
 
 ## If something goes wrong
 

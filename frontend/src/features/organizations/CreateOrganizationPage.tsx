@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { useAuth } from '../../auth/AuthProvider'
+import { problemCode } from '../plans/usePlans'
 import { useCreateOrganization, useOrganizations } from './useOrganizations'
 
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -38,6 +39,10 @@ function validate(name: string, slug: string): FieldErrors {
 
 function toFieldErrors(error: unknown): FieldErrors {
   if (error instanceof ApiError) {
+    const code = problemCode(error)
+    if ((code === 'TRIAL_LIMIT' || code === 'ORGANIZATIONS_CLOSED') && error.problem.detail) {
+      return { form: error.problem.detail }
+    }
     if (error.status === 409) {
       return { slug: 'That short name is already in use. Try another.' }
     }

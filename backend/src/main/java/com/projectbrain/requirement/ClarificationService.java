@@ -14,6 +14,7 @@ import com.projectbrain.requirement.AnalysisService.QuestionView;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.UnprocessableException;
+import com.projectbrain.plans.api.OrganizationAccess;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -33,11 +34,14 @@ class ClarificationService {
 
 	private final AuditLog auditLog;
 
+	private final OrganizationAccess orgAccess;
+
 	private final ApplicationEventPublisher events;
 
 	ClarificationService(OrgTx orgTx, JdbcClient jdbc, RequirementAccess access, CurrentUserProvider currentUser,
 			AuditLog auditLog,
-			ApplicationEventPublisher events) {
+			ApplicationEventPublisher events, OrganizationAccess orgAccess) {
+		this.orgAccess = orgAccess;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.access = access;
@@ -49,6 +53,7 @@ class ClarificationService {
 	QuestionView update(UUID orgId, UUID questionId, ClarificationUpdate update) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
 			Target target = lockTarget(orgId, questionId);
 			access.requireEditor(orgId, target.projectId(), target.approverRole(), actor);
 			access.requireWritable(orgId, target.projectId());

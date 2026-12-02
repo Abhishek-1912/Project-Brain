@@ -2,6 +2,8 @@ import { Link, Outlet, useLocation, useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { OrganizationSwitcher } from '../features/organizations/OrganizationSwitcher'
+import { PlanBanner } from '../features/plans/PlanBanner'
+import { usePlatformMe } from '../features/platform/usePlatform'
 import { useTestingQueue } from '../features/quality/useTesting'
 import { useMyReviews } from '../features/reviews/useReviews'
 import {
@@ -38,6 +40,7 @@ function OrganizationNav() {
   const crmPath = `/orgs/${org.id}/crm/leads`
   const billingPath = `/orgs/${org.id}/billing/invoices`
   const reportsPath = `/orgs/${org.id}/reports`
+  const planPath = `/orgs/${org.id}/plan`
   const section =
     pathname === auditPath
       ? 'audit'
@@ -51,6 +54,8 @@ function OrganizationNav() {
         ? 'usage'
       : pathname === integrationsPath
         ? 'integrations'
+      : pathname === planPath
+        ? 'plan'
       : pathname.startsWith(`/orgs/${org.id}/crm/`)
         ? 'crm'
       : pathname.startsWith(`/orgs/${org.id}/billing/`)
@@ -116,6 +121,11 @@ function OrganizationNav() {
           Agents
         </Link>
       )}
+      {can('MANAGE_PROJECTS') && (
+        <Link to={planPath} {...itemProps('plan')}>
+          Plan
+        </Link>
+      )}
       {can('VIEW_AUDIT') && (
         <Link to={usagePath} {...itemProps('usage')}>
           Usage
@@ -142,6 +152,7 @@ export function AppLayout() {
   const { orgId = '' } = useParams()
   const { user, signOut } = useAuth()
   const portalClients = usePortalClients()
+  const platformMe = usePlatformMe()
   const { data: org, error, isPending, isFetching, refetch } = useOrganization(orgId)
 
   if (isPending) return <LoadingState label="Loading organization" />
@@ -185,6 +196,11 @@ export function AppLayout() {
           <Link to="/orgs/new" className="text-sm">
             Create organization
           </Link>
+          {platformMe.data === true && (
+            <Link to="/platform" className="text-sm">
+              Platform
+            </Link>
+          )}
           {(portalClients.data ?? []).length > 0 && (
             <Link to="/portal" className="text-sm">
               Client portal
@@ -213,6 +229,7 @@ export function AppLayout() {
               Your role: {ROLE_LABELS[org.role]}
             </span>
           </header>
+          <PlanBanner orgId={org.id} />
           <Outlet />
         </main>
       </div>

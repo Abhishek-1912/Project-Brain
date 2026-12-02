@@ -369,4 +369,4 @@ Before the first client, also:
 
 Last step:
 
-- [ ] Run **Part 14, Smoke test after going live**, in [browser-acceptance.md](../testing/browser-acceptance.md), on the real site.
+- [ ] Run **Part 15, Smoke test after going live**, in [browser-acceptance.md](../testing/browser-acceptance.md), on the real site.

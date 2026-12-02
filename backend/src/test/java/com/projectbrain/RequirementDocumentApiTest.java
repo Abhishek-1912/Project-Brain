@@ -152,6 +152,23 @@ class RequirementDocumentApiTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void anUploadThatWouldPassTheStorageLimitIsRefused() throws Exception {
+		UUID owner = seedProfile();
+		UUID org = seedOrg(owner);
+		UUID project = seedProject(org, owner, "ACTIVE");
+		execute("INSERT INTO brain.organization_subscriptions (organization_id, plan_key, status, limit_overrides) "
+				+ "VALUES (?, 'STARTER', 'ACTIVE', CAST('{\"storageMb\": 1}' AS jsonb))", org);
+		MockMultipartFile fits = new MockMultipartFile("file", "a.txt", "text/plain", TEXT.getBytes(StandardCharsets.UTF_8));
+		mvc.perform(multipart(listUrl(org, project)).file(fits).param("dummyDataConfirmed", "true").with(as(owner)))
+			.andExpect(status().isCreated());
+		MockMultipartFile big = new MockMultipartFile("file", "b.txt", "text/plain", "x".repeat(1_048_576).getBytes(StandardCharsets.UTF_8));
+		mvc.perform(multipart(listUrl(org, project)).file(big).param("dummyDataConfirmed", "true").with(as(owner)))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("PLAN_LIMIT_REACHED"))
+			.andExpect(jsonPath("$.detail").value("Your plan allows 1 MB of documents. Ask the platform owner to change your plan."));
+	}
+
+	@Test
 	void fileOverTenMegabytesIsRejectedBeforeExtraction() throws Exception {
 		UUID owner = seedProfile();
 		UUID org = seedOrg(owner);

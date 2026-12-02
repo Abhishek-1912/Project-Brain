@@ -81,6 +81,30 @@ class AgentRunApiTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void aRunIsRefusedAtThePlanLimitAndAllowedWhenUnlimited() throws Exception {
+		Fixture f = fixture();
+		execute("UPDATE brain.organization_subscriptions SET limit_overrides = CAST(? AS jsonb) WHERE organization_id = ?",
+				"{\"agentRunsPerMonth\": 0}", f.org);
+		start(f, f.member, f.task, f.agent).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("PLAN_LIMIT_REACHED"))
+			.andExpect(jsonPath("$.limit").value("agentRunsPerMonth"))
+			.andExpect(jsonPath("$.used").value(0));
+		assertThat(taskStatus(f.task)).isEqualTo("TODO");
+		execute("UPDATE brain.organization_subscriptions SET limit_overrides = CAST(? AS jsonb) WHERE organization_id = ?",
+				"{\"agentRunsPerMonth\": null}", f.org);
+		ai.pause();
+		start(f, f.member, f.task, f.agent).andExpect(status().isAccepted());
+	}
+
+	@Test
+	void startingARunWhenTheOrganizationIsReadOnlyIsRefused() throws Exception {
+		Fixture f = fixture();
+		execute("UPDATE brain.organization_subscriptions SET status = 'SUSPENDED' WHERE organization_id = ?", f.org);
+		start(f, f.member, f.task, f.agent).andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("ORGANIZATION_READ_ONLY"));
+	}
+
+	@Test
 	void startingARunAcceptsItAndMovesTheTask() throws Exception {
 		Fixture f = fixture();
 		ai.pause();

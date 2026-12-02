@@ -12,6 +12,7 @@ import com.projectbrain.billing.api.PortalBilling.CreatedPaymentOrder;
 import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.ServiceUnavailableException;
 import com.projectbrain.shared.web.UnprocessableException;
+import com.projectbrain.plans.api.OrganizationAccess;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -36,11 +37,15 @@ class GatewayPaymentService {
 
 	private final JdbcClient jdbc;
 
-	GatewayPaymentService(ActivePaymentGateway active, InvoiceStore invoices, GatewayTx gatewayTx, JdbcClient jdbc) {
+	private final OrganizationAccess orgAccess;
+
+	GatewayPaymentService(ActivePaymentGateway active, InvoiceStore invoices, GatewayTx gatewayTx, JdbcClient jdbc,
+			OrganizationAccess orgAccess) {
 		this.active = active;
 		this.invoices = invoices;
 		this.gatewayTx = gatewayTx;
 		this.jdbc = jdbc;
+		this.orgAccess = orgAccess;
 	}
 
 	PaymentGateway gateway() {
@@ -49,6 +54,7 @@ class GatewayPaymentService {
 
 	/** Must run inside a portal transaction. Creates an order for the amount still due. */
 	CreatedPaymentOrder createOrder(UUID invoiceId) {
+		orgAccess.requirePortalWritable();
 		PaymentGateway gateway = requireConfigured();
 		Invoice invoice = invoices.find(invoiceId).orElseThrow(() -> new NotFoundException("Not found."));
 		if (!"SENT".equals(invoice.status()) && !"PARTLY_PAID".equals(invoice.status())) {

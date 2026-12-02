@@ -14,7 +14,9 @@ import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.organization.api.Permission;
+import com.projectbrain.plans.api.PlanLimits;
 import com.projectbrain.shared.web.ConflictException;
+import com.projectbrain.shared.web.UnprocessableException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -39,8 +41,11 @@ class BudgetService implements SpendGuard {
 
 	private final AuditLog auditLog;
 
+	private final PlanLimits planLimits;
+
 	BudgetService(OrgTx orgTx, JdbcClient jdbc, UsageQueries usage, CurrentUserProvider currentUser,
-			AuditLog auditLog) {
+			AuditLog auditLog, PlanLimits planLimits) {
+		this.planLimits = planLimits;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.usage = usage;
@@ -75,6 +80,7 @@ class BudgetService implements SpendGuard {
 		UUID actor = currentUser.get().id();
 		// Only the Owner may edit the organization.
 		return orgTx.inOrg(orgId, Permission.EDIT_ORGANIZATION, () -> {
+			requireWithinCeiling(orgId, budget);
 			// Creating the row first lets the lock below cover two first-time changes at once.
 			jdbc.sql("INSERT INTO brain.organization_budgets (organization_id) VALUES (:orgId) ON CONFLICT DO NOTHING")
 				.param("orgId", orgId)
@@ -83,7 +89,7 @@ class BudgetService implements SpendGuard {
 				.param("orgId", orgId)
 				.query(Integer.class)
 				.single();
-			Budget old = budget(orgId);
+			Budget old = saved(orgId);
 			jdbc.sql("""
 					UPDATE brain.organization_budgets
 					SET monthly_limit_usd = :usd, monthly_token_limit = :tokens, warn_percent = :warn,
@@ -96,14 +102,38 @@ class BudgetService implements SpendGuard {
 				.param("actor", actor)
 				.param("orgId", orgId)
 				.update();
-			Budget saved = budget(orgId);
+			Budget saved = saved(orgId);
 			auditLog.record(orgId, "BUDGET_UPDATED", "BUDGET", orgId,
 					Map.of("old", old.metadata(), "new", saved.metadata()));
-			return saved;
+			return budget(orgId);
 		});
 	}
 
+	/** What counts: the saved setting, held down to the plan's ceiling. The saved setting itself is never rewritten. */
 	private Budget budget(UUID orgId) {
+		Budget saved = saved(orgId);
+		BigDecimal usd = planLimits.aiCeilingUsd(orgId).map(c -> c.min(saved.monthlyLimitUsd())).orElse(saved.monthlyLimitUsd());
+		long tokens = planLimits.aiCeilingTokens(orgId).map(c -> Math.min(c, saved.monthlyTokenLimit()))
+			.orElse(saved.monthlyTokenLimit());
+		return new Budget(usd, tokens, saved.warnPercent());
+	}
+
+	private void requireWithinCeiling(UUID orgId, Budget wanted) {
+		planLimits.aiCeilingUsd(orgId).ifPresent(ceiling -> {
+			if (wanted.monthlyLimitUsd().compareTo(ceiling) > 0) {
+				throw new UnprocessableException("Your plan allows an AI budget of up to $"
+						+ ceiling.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + ".");
+			}
+		});
+		planLimits.aiCeilingTokens(orgId).ifPresent(ceiling -> {
+			if (wanted.monthlyTokenLimit() > ceiling) {
+				throw new UnprocessableException("Your plan allows an AI budget of up to "
+						+ String.format(java.util.Locale.ROOT, "%,d", ceiling) + " tokens.");
+			}
+		});
+	}
+
+	private Budget saved(UUID orgId) {
 		return jdbc.sql("""
 				SELECT monthly_limit_usd, monthly_token_limit, warn_percent FROM brain.organization_budgets
 				WHERE organization_id = :orgId
