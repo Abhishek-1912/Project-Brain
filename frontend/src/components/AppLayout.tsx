@@ -37,6 +37,7 @@ function OrganizationNav() {
   const integrationsPath = `/orgs/${org.id}/integrations`
   const crmPath = `/orgs/${org.id}/crm/leads`
   const billingPath = `/orgs/${org.id}/billing/invoices`
+  const reportsPath = `/orgs/${org.id}/reports`
   const section =
     pathname === auditPath
       ? 'audit'
@@ -54,6 +55,8 @@ function OrganizationNav() {
         ? 'crm'
       : pathname.startsWith(`/orgs/${org.id}/billing/`)
         ? 'billing'
+      : pathname.startsWith(reportsPath)
+        ? 'reports'
       : pathname === teamPath
         ? 'team'
         : pathname === reviewsPath
@@ -95,6 +98,11 @@ function OrganizationNav() {
       {can('MANAGE_COMMERCIAL') && (
         <Link to={billingPath} {...itemProps('billing')}>
           Billing
+        </Link>
+      )}
+      {can('MANAGE_COMMERCIAL') && (
+        <Link to={reportsPath} {...itemProps('reports')}>
+          Reports
         </Link>
       )}
       <Link to={teamPath} {...itemProps('team')}>

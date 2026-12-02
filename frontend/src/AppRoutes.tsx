@@ -40,6 +40,7 @@ import { ClientsPage } from './features/crm/ClientsPage'
 import { LeadDetailPage } from './features/crm/LeadDetail'
 import { LeadsPage } from './features/crm/LeadsPage'
 import { CommercialPage } from './features/commercial/CommercialPage'
+import { ReportsPage } from './features/reports/ReportsPage'
 import { ProposalPrint, QuotationPrint } from './features/commercial/CommercialPrint'
 import { BillingSettingsPage } from './features/billing/BillingSettingsPage'
 import { InvoiceDetailPage } from './features/billing/InvoiceDetail'
@@ -171,6 +172,7 @@ export function AppRoutes() {
           <Route path="billing/invoices" element={<InvoicesPage />} />
           <Route path="billing/invoices/:invoiceId" element={<InvoiceDetailPage />} />
           <Route path="billing/settings" element={<BillingSettingsPage />} />
+          <Route path="reports" element={<ReportsPage />} />
           <Route path="reviews" element={<MyReviewsPage />} />
           <Route path="team" element={<TeamPage />} />
           <Route path="audit" element={<AuditLogPage />} />

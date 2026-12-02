@@ -3447,6 +3447,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/projects/{projectId}/cost-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        /** Cost entries of a project, newest first (up to 500). Owner and Admin. */
+        get: operations["listCostEntries"];
+        put?: never;
+        /** Add a cost entry. For developer time give hours and an hourly rate and the amount is worked out, or give an amount. */
+        post: operations["createCostEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/cost-entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a cost entry (version check) */
+        put: operations["updateCostEntry"];
+        post?: never;
+        /** Delete a cost entry */
+        delete: operations["deleteCostEntry"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/projects/{projectId}/estimates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        /** A project's estimates in rupees (all empty and version 0 until saved). Owner and Admin. */
+        get: operations["getProjectEstimates"];
+        /** Save a project's estimates (version check). Any of the three may be left empty. */
+        put: operations["saveProjectEstimates"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/exchange-rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** The US dollar to rupee rate used for AI cost (empty and version 0 until set). Owner and Admin. */
+        get: operations["getExchangeRate"];
+        /** Owner only. Set the rate, above 0 and up to 10,000. Changes every AI cost and margin at once. */
+        put: operations["setExchangeRate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/reports/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** Every project with revenue, cost or estimates, ranked by invoiced margin; projects whose margin cannot be shown come last with the reason. Owner and Admin. */
+        get: operations["getProjectsReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/reports/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        /** One project with its revenue, each cost kind estimated against actual, AI cost, and both margins */
+        get: operations["getProjectReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/reports/months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** The current month and the 11 before it (India time), newest first, with revenue invoiced, actual cost and result */
+        get: operations["getMonthsReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5574,6 +5722,143 @@ export interface components {
         PaymentConfirm: {
             gatewayPaymentId: string;
             signature: string;
+        };
+        CostEntryInput: {
+            /** Format: date */
+            incurredOn: string;
+            /** @enum {string} */
+            kind: "DEVELOPER" | "INFRASTRUCTURE" | "OTHER";
+            note: string;
+            /** @description Rupees, more than 0. Not allowed together with hours and rate. */
+            amount?: string | null;
+            /** @description Developer kind only, more than 0 and up to 9999.99. Needs an hourly rate. */
+            hours?: string | null;
+            /** @description Developer kind only, 0 or more. Needs hours. */
+            hourlyRate?: string | null;
+        };
+        CostEntryEdit: components["schemas"]["CostEntryInput"] & {
+            /** Format: int64 */
+            version: number;
+        };
+        CostEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: date */
+            incurredOn: string;
+            /** @enum {string} */
+            kind: "DEVELOPER" | "INFRASTRUCTURE" | "OTHER";
+            note: string;
+            hours?: string | null;
+            hourlyRate?: string | null;
+            amount: components["schemas"]["Money"];
+            /** Format: int64 */
+            version: number;
+        };
+        Estimates: {
+            /** @description Rupees */
+            developer?: string | null;
+            /** @description Rupees */
+            infrastructure?: string | null;
+            /** @description Rupees */
+            ai?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        EstimatesSave: {
+            /** @description 0 or more */
+            developer?: string | null;
+            /** @description 0 or more */
+            infrastructure?: string | null;
+            /** @description 0 or more */
+            ai?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        ExchangeRate: {
+            /** @description Rupees per US dollar with 4 decimals; empty until set */
+            usdToInr?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        ExchangeRateSave: {
+            /** @description Above 0 and up to 10000 */
+            usdToInr: string;
+            /** Format: int64 */
+            version: number;
+        };
+        /**
+         * @description Why margin is not shown: NO_RATE (AI cost but no exchange rate), NOT_INR (revenue not in rupees), MIXED_CURRENCY (invoices in more than one currency)
+         * @enum {string|null}
+         */
+        MarginUnavailable: "NO_RATE" | "NOT_INR" | "MIXED_CURRENCY" | null;
+        ProjectsReport: {
+            /** @description Rupees per US dollar, empty when not set */
+            rate?: string | null;
+            rows: components["schemas"]["ProjectReportRow"][];
+        };
+        ProjectReportRow: {
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "ARCHIVED";
+            clientName?: string | null;
+            currency: string;
+            revenueInvoiced: components["schemas"]["Money"];
+            revenueReceived: components["schemas"]["Money"];
+            actualCost: components["schemas"]["Money"];
+            marginInvoiced?: string | null;
+            marginInvoicedPercent?: string | null;
+            marginReceived?: string | null;
+            marginReceivedPercent?: string | null;
+            marginUnavailable?: components["schemas"]["MarginUnavailable"];
+        };
+        ReportRevenue: {
+            currency: string;
+            invoiced: components["schemas"]["Money"];
+            received: components["schemas"]["Money"];
+            receivedExTax: components["schemas"]["Money"];
+        };
+        ReportCostLine: {
+            /** @enum {string} */
+            kind: "DEVELOPER" | "INFRASTRUCTURE" | "AI" | "OTHER";
+            estimated?: string | null;
+            actual?: string | null;
+            difference?: string | null;
+            overEstimate: boolean;
+        };
+        ProjectReport: {
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "ARCHIVED";
+            clientName?: string | null;
+            revenue: components["schemas"]["ReportRevenue"];
+            costs: components["schemas"]["ReportCostLine"][];
+            /** @description US dollars with 6 decimals */
+            aiCostUsd: string;
+            rate?: string | null;
+            actualCostTotal: components["schemas"]["Money"];
+            marginInvoiced?: string | null;
+            marginInvoicedPercent?: string | null;
+            marginReceived?: string | null;
+            marginReceivedPercent?: string | null;
+            marginUnavailable?: components["schemas"]["MarginUnavailable"];
+        };
+        MonthRow: {
+            /** @description YYYY-MM, India time */
+            month: string;
+            revenueInvoiced: components["schemas"]["Money"];
+            actualCost: components["schemas"]["Money"];
+            result?: string | null;
+            /** @enum {string|null} */
+            resultUnavailable?: "NO_RATE" | null;
+            receivedInclTax: components["schemas"]["Money"];
+            /** @description Invoices in another currency left out of this month */
+            otherCurrencyInvoices: number;
         };
     };
     responses: {
@@ -12108,6 +12393,318 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    listCostEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostEntry"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createCostEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostEntryInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostEntry"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    updateCostEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostEntryEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostEntry"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    deleteCostEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getProjectEstimates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Estimates"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveProjectEstimates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EstimatesSave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Estimates"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getExchangeRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeRate"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    setExchangeRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeRateSave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeRate"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getProjectsReport: {
+        parameters: {
+            query?: {
+                activeOnly?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectsReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getProjectReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMonthsReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthRow"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
 }
