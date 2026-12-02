@@ -89,7 +89,8 @@ class RequirementInventoryService {
 	InventoryView get(UUID orgId, UUID documentId) {
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
 			analyses.requireDocument(orgId, documentId);
-			List<ItemView> items = items(orgId, documentId);
+			Set<String> settled = Pipeline.settled(jdbc, orgId, documentId);
+			List<ItemView> items = items(orgId, documentId).stream().map(item -> item.settledBy(settled)).toList();
 			Set<Integer> claimed = new HashSet<>();
 			items.forEach(item -> item.lineRefs().forEach(ref -> claimed.add(ref.asInt())));
 			List<LineView> unclaimed = new ArrayList<>();
@@ -430,6 +431,11 @@ class RequirementInventoryService {
 	record ItemView(UUID id, UUID documentId, String code, String title, String description, String category,
 			String module, String priority, String section, String sourceText, JsonNode lineRefs, String status,
 			String question, boolean edited, OffsetDateTime updatedAt, long version, boolean sourceChanged) {
+
+		ItemView settledBy(Set<String> settled) {
+			return new ItemView(id, documentId, code, title, description, category, module, priority, section, sourceText, lineRefs, Pipeline.status(status, code, settled), question, edited, updatedAt, version, sourceChanged);
+		}
+
 	}
 
 	record LineView(int number, String text, String section) {

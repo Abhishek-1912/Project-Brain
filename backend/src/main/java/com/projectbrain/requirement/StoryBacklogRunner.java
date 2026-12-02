@@ -19,7 +19,6 @@ import com.projectbrain.requirement.AiServiceClient.ModuleStoriesRequest;
 import com.projectbrain.requirement.AiServiceClient.RequirementDetail;
 import com.projectbrain.requirement.AiServiceClient.ReviewedStory;
 import com.projectbrain.requirement.AiServiceClient.StoryCheckRequest;
-import com.projectbrain.requirement.AiServiceClient.StoriesRequest;
 import com.projectbrain.requirement.BacklogService.Module;
 import com.projectbrain.requirement.StoryService.StoryInput;
 import com.projectbrain.shared.web.ConflictException;
@@ -62,9 +61,12 @@ class StoryBacklogRunner {
 
 	private final JsonMapper json;
 
+	private final RunInputs inputs;
+
 	StoryBacklogRunner(OrgTx orgTx, AiRunStore runs, StoryService stories, BacklogService backlog,
 			RequirementInventoryService inventory, AiServiceClient ai, ProjectLookup projects, AuditLog auditLog,
-			JsonMapper json) {
+			JsonMapper json, RunInputs inputs) {
+		this.inputs = inputs;
 		this.orgTx = orgTx;
 		this.runs = runs;
 		this.stories = stories;
@@ -76,12 +78,8 @@ class StoryBacklogRunner {
 		this.json = json;
 	}
 
-	/** True when the document has requirements to write stories from. */
-	boolean applies(AiRunWorker.Job job) {
-		return write(job, () -> !backlog.modules(job.orgId(), job.documentId()).isEmpty());
-	}
-
-	private record Start(StoryInput input, List<Module> modules, List<String> constraints, Set<String> delivered) {
+	private record Start(StoryInput input, List<Module> modules, List<String> constraints, Set<String> delivered,
+			String inputs) {
 	}
 
 	void run(AiRunWorker.Job job) {
@@ -107,13 +105,15 @@ class StoryBacklogRunner {
 					}
 				}
 			}
+			// Only a full run can later stand in for the same request.
+			String inputsHash = selection.isEmpty() ? inputs.stories(job.orgId(), job.documentId()) : null;
 			return new Start(stories.loadInput(job.orgId(), job.documentId()), modules,
-					backlog.constraints(job.orgId(), job.documentId()), delivered);
+					backlog.constraints(job.orgId(), job.documentId()), delivered, inputsHash);
 		});
 		// The key covers everything the calls are made from, so a retry reuses only results that still apply.
 		String fingerprint = RunInputs.sha256("stories" + json.writeValueAsString(start));
 		Map<Integer, JsonNode> done = write(job, () -> inventory.partResults(job.orgId(), job.documentId(), fingerprint));
-		StoriesRequest request = start.input().request();
+		StoryInput request = start.input();
 		List<ObjectNode> written = new ArrayList<>();
 		Set<String> delivered = new LinkedHashSet<>(start.delivered());
 		int part = 0;
@@ -134,7 +134,7 @@ class StoryBacklogRunner {
 					List<String> titles = new ArrayList<>(request.keptStoryTitles());
 					written.forEach(story -> titles.add(story.path("title").asString("")));
 					GeneratedResult generated = ai.generateModuleStories(new ModuleStoriesRequest(
-							request.analysis().path("summary").asString(""), call.name(), call.requirements(),
+							request.summary(), call.name(), call.requirements(),
 							start.constraints().stream().limit(80).toList(), request.answers(), request.activeJobRoles(),
 							request.rejectionComments(), titles.stream().limit(MAX_KEPT_TITLES).toList()));
 					try {
@@ -171,21 +171,37 @@ class StoryBacklogRunner {
 		}
 		review(job, start.modules(), written);
 		int parts = part;
-		write(job, () -> {
-			if (!written.isEmpty()) {
-				ObjectNode all = json.createObjectNode();
-				all.putArray("stories").addAll(written);
-				stories.save(job.orgId(), job.projectId(), job.documentId(), job.runId(), start.input().analysisId(),
-						job.actor(), all);
-			}
-			inventory.clearParts(job.orgId(), job.documentId(), fingerprint);
-			if (!runs.succeedKeepingUsage(job.orgId(), job.runId())) {
-				throw new IllegalStateException("Run is no longer running");
-			}
-			auditLog.recordAs(job.actor(), job.orgId(), "AI_RUN_SUCCEEDED", "AI_RUN", job.runId(),
-					Map.of("runType", "STORIES", "stories", written.size(), "parts", parts));
-			return null;
-		});
+		try {
+			write(job, () -> {
+				if (!written.isEmpty()) {
+					ObjectNode all = json.createObjectNode();
+					all.putArray("stories").addAll(written);
+					stories.save(job.orgId(), job.projectId(), job.documentId(), job.runId(), start.input().analysisId(),
+							job.actor(), all);
+				}
+				else if (parts > 0) {
+					throw new InvalidAiOutputException();
+				}
+				inventory.clearParts(job.orgId(), job.documentId(), fingerprint);
+				if (start.inputs() != null) {
+					runs.setFingerprint(job.orgId(), job.runId(), start.inputs());
+				}
+				if (!runs.succeedKeepingUsage(job.orgId(), job.runId())) {
+					throw new IllegalStateException("Run is no longer running");
+				}
+				auditLog.recordAs(job.actor(), job.orgId(), "AI_RUN_SUCCEEDED", "AI_RUN", job.runId(),
+						Map.of("runType", "STORIES", "stories", written.size(), "parts", parts));
+				return null;
+			});
+		}
+		catch (InvalidAiOutputException ex) {
+			// The stored parts produced nothing usable, so the next try must ask the model again.
+			write(job, () -> {
+				inventory.clearParts(job.orgId(), job.documentId(), fingerprint);
+				return null;
+			});
+			throw ex;
+		}
 	}
 
 	/**

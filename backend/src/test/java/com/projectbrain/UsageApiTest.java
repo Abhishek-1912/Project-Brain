@@ -201,7 +201,8 @@ class UsageApiTest extends TeamApiTestBase {
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.detail").value(BLOCKED));
 
-		assertThat(countRows("SELECT count(*) FROM brain.ai_runs WHERE organization_id = ?", f.org)).isZero();
+		assertThat(countRows("SELECT count(*) FROM brain.ai_runs WHERE organization_id = ? AND run_type <> 'REQUIREMENTS'",
+				f.org)).isZero();
 	}
 
 	@Test
@@ -324,6 +325,7 @@ class UsageApiTest extends TeamApiTestBase {
 				     dummy_data_confirmed, uploaded_by)
 				VALUES (?, ?, ?, 'dummy.md', 'text/markdown', 23, ?, 'Users can book a table.', true, ?)
 				""", document, f.org, f.project, "a".repeat(64), f.owner);
+		seedRequirements(f.org, f.project, document, f.owner);
 		return document;
 	}
 
@@ -388,11 +390,6 @@ class UsageApiTest extends TeamApiTestBase {
 		public GeneratedResult analyze(String text, List<ClarificationAnswer> answers) {
 			return new GeneratedResult(JsonMapper.builder().build().readTree(analysis),
 					new AiUsage("groq", "priced-model", "analysis-v1", 1000, 500));
-		}
-
-		@Override
-		public GeneratedResult generateStories(StoriesRequest request) {
-			throw new UnsupportedOperationException();
 		}
 
 	}

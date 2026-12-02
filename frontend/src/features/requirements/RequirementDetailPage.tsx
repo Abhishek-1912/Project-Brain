@@ -10,6 +10,7 @@ import { useProject } from '../projects/useProjects'
 import { useProjectTeam } from '../team/useProjectTeam'
 import { AnalysisView } from './AnalysisView'
 import { ClarificationList } from './ClarificationList'
+import { PipelineSteps } from './PipelineSteps'
 import { RequirementInventory } from './RequirementInventory'
 import { ReusedNotice } from './ReusedNotice'
 import { DocumentFile } from './DocumentFile'
@@ -25,7 +26,10 @@ import {
   useRequirement,
   useStartAnalysis,
   type AiRun,
+  useStories,
 } from './useRequirements'
+import { useInventory } from './useInventory'
+import { blockedReason, usePipeline } from './usePipeline'
 
 export function RequirementDetailPage() {
   const { org } = useCurrentOrg()
@@ -54,6 +58,13 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
   const analysis = useAnalysis(org.id, documentId)
   const start = useStartAnalysis(org.id, documentId)
   const canManage = can('MANAGE_PROJECTS')
+  const inventory = useInventory(org.id, documentId)
+  const stories = useStories(org.id, documentId)
+  const pipeline = usePipeline(
+    org.id,
+    documentId,
+    `${analysis.dataUpdatedAt}-${inventory.dataUpdatedAt}-${stories.dataUpdatedAt}`,
+  )
   const team = useProjectTeam(org.id, projectId, !canManage)
 
   const latestRun = analysis.data?.latestRun ?? null
@@ -105,6 +116,7 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
   const failed = !running && !reused && run?.status === 'FAILED'
   const completed = !running && !reused && run?.status === 'SUCCEEDED'
   const newQuestions = analysis.data?.newQuestions ?? 0
+  const analysisBlocked = blockedReason(pipeline.data, 'ANALYSIS')
   const startFailure = start.error
     ? start.error instanceof ApiError
       ? start.error.message
@@ -127,7 +139,13 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
       <div className="mt-3 mb-4 flex min-h-9 flex-wrap items-center justify-between gap-3">
         <h2 className="min-w-0 text-lg font-semibold break-words text-text-primary">{document.data.name}</h2>
         {canRun && !failed && (
-          <button type="button" className={primaryButton} disabled={running} onClick={() => startRun()}>
+          <button
+            type="button"
+            className={primaryButton}
+            disabled={running || Boolean(analysisBlocked)}
+            title={analysisBlocked ?? undefined}
+            onClick={() => startRun()}
+          >
             {analysis.data?.analysis ? 'Update analysis' : 'Analyze document'}
           </button>
         )}
@@ -140,6 +158,7 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
         </p>
       )}
       <TestModeBanner />
+      <PipelineSteps pipeline={pipeline.data} />
       <div aria-live="polite" className="mb-5">
         {running && (
           <p role="status" className="text-sm text-info">
@@ -203,6 +222,7 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
             canEdit={canAnswer}
             canGenerate={canRun}
             archived={archived}
+            blocked={blockedReason(pipeline.data, 'STORIES')}
           />
         </>
       ) : (

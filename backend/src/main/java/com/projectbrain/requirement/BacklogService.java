@@ -2,6 +2,7 @@ package com.projectbrain.requirement;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import com.projectbrain.organization.api.OrgTx;
@@ -41,6 +42,7 @@ class BacklogService {
 
 	/** Must run inside an organization transaction. */
 	Coverage check(UUID orgId, UUID documentId) {
+		Set<String> settled = Pipeline.settled(jdbc, orgId, documentId);
 		List<Requirement> requirements = jdbc.sql("""
 				SELECT code_number, title, category, status, source_changed FROM brain.requirement_items
 				WHERE organization_id = :orgId AND document_id = :documentId AND status <> 'DISMISSED'
@@ -48,9 +50,11 @@ class BacklogService {
 				""")
 			.param("orgId", orgId)
 			.param("documentId", documentId)
-			.query((row, rowNumber) -> new Requirement(RequirementInventoryService.code(row.getInt("code_number")),
-					row.getString("title"), row.getString("category"), row.getString("status"),
-					row.getBoolean("source_changed")))
+			.query((row, rowNumber) -> {
+				String code = RequirementInventoryService.code(row.getInt("code_number"));
+				return new Requirement(code, row.getString("title"), row.getString("category"),
+						Pipeline.status(row.getString("status"), code, settled), row.getBoolean("source_changed"));
+			})
 			.list();
 		List<Story> stories = jdbc.sql("""
 				SELECT id, title, status, job_role_id IS NOT NULL AS has_role, requirement_codes::text AS codes,
@@ -75,20 +79,27 @@ class BacklogService {
 
 	/** Must run inside an organization transaction. The requirements stories are written from, by module. */
 	List<Module> modules(UUID orgId, UUID documentId) {
-		record Row(String module, RequirementDetail detail) {
+		record Row(String module, String status, RequirementDetail detail) {
 		}
+		Set<String> settled = Pipeline.settled(jdbc, orgId, documentId);
 		List<Row> rows = jdbc.sql("""
-				SELECT module, code_number, title, description, priority FROM brain.requirement_items
+				SELECT module, code_number, title, description, priority, status FROM brain.requirement_items
 				WHERE organization_id = :orgId AND document_id = :documentId AND status <> 'DISMISSED'
 				  AND category <> 'CONSTRAINT'
 				ORDER BY module, code_number
 				""")
 			.param("orgId", orgId)
 			.param("documentId", documentId)
-			.query((row, rowNumber) -> new Row(row.getString("module"),
-					new RequirementDetail(RequirementInventoryService.code(row.getInt("code_number")),
-							row.getString("title"), row.getString("description"), row.getString("priority"))))
-			.list();
+			.query((row, rowNumber) -> {
+				String code = RequirementInventoryService.code(row.getInt("code_number"));
+				return new Row(row.getString("module"), Pipeline.status(row.getString("status"), code, settled),
+						new RequirementDetail(code, row.getString("title"), row.getString("description"),
+								row.getString("priority")));
+			})
+			.list()
+			.stream()
+			.filter(row -> !"NEEDS_CLARIFICATION".equals(row.status()))
+			.toList();
 		List<Module> modules = new ArrayList<>();
 		for (Row row : rows) {
 			modules.add(new Module(row.module(), List.of(row.detail())));

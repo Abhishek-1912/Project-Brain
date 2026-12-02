@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import com.projectbrain.requirement.AiServiceClient.ClarificationAnswer;
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.requirement.api.KnowledgeChanged;
 import com.projectbrain.requirement.api.KnowledgeSourceType;
@@ -22,7 +23,6 @@ import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.organization.api.Permission;
 import com.projectbrain.project.api.ProjectLookup;
 import com.projectbrain.project.api.ProjectStatus;
-import com.projectbrain.requirement.AiServiceClient.StoriesRequest;
 import com.projectbrain.requirement.AnalysisService.AnalysisInput;
 import com.projectbrain.requirement.AnalysisService.StoryBasis;
 import com.projectbrain.shared.web.ConflictException;
@@ -229,8 +229,8 @@ class StoryService {
 			.query(String.class)
 			.list();
 		List<String> kept = keptTitles(orgId, documentId).stream().limit(MAX_KEPT_TITLES).toList();
-		return new StoryInput(basis.analysisId(),
-				new StoriesRequest(input.text(), basis.analysis(), input.answers(), roles, comments, kept));
+		return new StoryInput(basis.analysisId(), basis.analysis().path("summary").asString(""), input.answers(), roles,
+				comments, kept);
 	}
 
 	/** Must run inside an organization transaction, so a bad result leaves the current stories untouched. */
@@ -730,7 +730,8 @@ class StoryService {
 	private record Removed(UUID id, String title, String iWant, JsonNode acceptanceCriteria) {
 	}
 
-	record StoryInput(UUID analysisId, StoriesRequest request) {
+	record StoryInput(UUID analysisId, String summary, List<ClarificationAnswer> answers, List<String> activeJobRoles,
+			List<String> rejectionComments, List<String> keptStoryTitles) {
 	}
 
 	record StoryUpdate(String title, String asA, String iWant, String soThat, List<String> acceptanceCriteria,

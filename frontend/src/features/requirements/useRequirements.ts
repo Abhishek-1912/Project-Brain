@@ -325,11 +325,11 @@ export function useRefreshStories(orgId: string, documentId: string) {
 
 export function useGenerateStories(orgId: string, documentId: string) {
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (fresh: boolean) => {
       const { data } = await api.POST('/organizations/{orgId}/requirements/{documentId}/stories/generate', {
-        params: { path: { orgId, documentId } },
+        params: { path: { orgId, documentId }, query: { fresh } },
       })
-      return data!.runId
+      return data!
     },
   })
 }

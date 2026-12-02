@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.jayway.jsonpath.JsonPath;
 import com.projectbrain.requirement.AiServiceClient;
+import com.projectbrain.requirement.AiServiceClient.ModuleStoriesRequest;
 import com.projectbrain.support.TeamApiTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -379,6 +380,7 @@ class RequirementApprovalApiTest extends TeamApiTestBase {
 				VALUES (?, ?, ?, 1, ?, CAST(? AS jsonb), ?)
 				""", analysis, org, document, run,
 				"{\"summary\":\"S\",\"features\":[],\"users\":[],\"gaps\":[],\"risks\":[]}", owner);
+		seedRequirements(org, project, document, owner);
 		return new Fixture(owner, org, viewer, approver, project, document, analysis, role);
 	}
 
@@ -462,13 +464,13 @@ class RequirementApprovalApiTest extends TeamApiTestBase {
 		}
 
 		@Override
-		public GeneratedResult generateStories(StoriesRequest request) {
+		public GeneratedResult generateModuleStories(ModuleStoriesRequest request) {
 			String stories = """
 					{"stories":[{"title":"Sneaky","asA":"diner","iWant":"to book","soThat":"I get a seat",
 					 "acceptanceCriteria":["Saved"],"priority":"HIGH","jobRole":null,"sourceQuotes":[],
 					 "status":"APPROVED"}]}
 					""";
-			return new GeneratedResult(JsonMapper.builder().build().readTree(stories),
+			return new GeneratedResult(JsonMapper.builder().build().readTree(moduleReply(stories, java.util.List.of("REQ-001"))),
 					new AiUsage("gemini", "gemini-test", "stories-v1", 10, 5));
 		}
 

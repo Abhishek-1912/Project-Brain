@@ -1073,6 +1073,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/requirements/{documentId}/pipeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** The state of each stage of work on a requirement document */
+        get: operations["getRequirementPipeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{orgId}/requirements/{documentId}/coverage": {
         parameters: {
             query?: never;
@@ -1453,7 +1475,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start an AI story generation run (owner or admin) */
+        /**
+         * Start an AI story generation run (owner or admin)
+         * @description Refused with 409 until requirements are extracted, the analysis is current, and essential questions are settled.
+         */
         post: operations["generateStories"];
         delete?: never;
         options?: never;
@@ -5227,6 +5252,16 @@ export interface components {
             status: "EXTRACTED" | "DISMISSED";
             version: number;
         };
+        RequirementPipeline: {
+            stages: {
+                /** @enum {string} */
+                stage: "REQUIREMENTS" | "ANALYSIS" | "DECISIONS" | "STORIES";
+                /** @enum {string} */
+                state: "DONE" | "READY" | "BLOCKED" | "RUNNING" | "FAILED";
+                reason: string | null;
+            }[];
+            unresolvedRequirements: string[];
+        };
         RequirementInventory: {
             documentChanged?: boolean;
             items: components["schemas"]["RequirementItem"][];
@@ -8660,6 +8695,34 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
         };
     };
+    getRequirementPipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stage states */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementPipeline"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getRequirementCoverage: {
         parameters: {
             query?: never;
@@ -9210,7 +9273,10 @@ export interface operations {
     };
     generateStories: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Call the model again even though nothing changed. */
+                fresh?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Organization ID */

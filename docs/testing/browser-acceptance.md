@@ -408,3 +408,17 @@ Needs migrations up to V20, a restarted backend and a restarted AI service. Extr
 | 203 | Edit one draft, then **Regenerate stories**. | The edited and hand-written stories stay. **Generation history** lists what was replaced. |
 | 204 | Approve two dependent stories, create tasks, and give the second task to an agent first. | Refused until the first task is Done. |
 | 205 | Generate the architecture for a document that names its technology. | The named technology is used. |
+
+## Part 21: Order of work (orchestration plan, Part 1)
+
+Needs a restarted backend and AI service. No new migration. Use a newly uploaded document.
+
+| # | Do | Expect |
+|---|---|---|
+| 206 | Open the new document. | Four steps are shown. Requirements is ready; the others are waiting with a reason. **Analyze document** cannot be clicked. |
+| 207 | Extract requirements, then analyze. | Each step turns **Done** in turn. |
+| 208 | Look at the stories section while an essential question is open. | **Generate stories** cannot be clicked and says how many questions are open. |
+| 209 | Answer or mark **Not needed** every essential question, including one about an unclear requirement. | That requirement shows **Extracted**. Stories can be generated. |
+| 210 | Generate stories, then **Regenerate stories** with nothing changed. | "Existing stories reused." No new AI run appears in usage. |
+| 211 | Click **Generate again**, **Run again**. | The AI runs. Edited, hand-written and approved stories stay. |
+| 212 | Upload a changed version of the document. | Analysis and stories wait until requirements are extracted again. |

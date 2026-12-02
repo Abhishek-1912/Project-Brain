@@ -485,11 +485,6 @@ class ArchitectureGenerationApiTest extends TeamApiTestBase {
 		}
 
 		@Override
-		public GeneratedResult generateStories(StoriesRequest request) {
-			throw new UnsupportedOperationException();
-		}
-
-		@Override
 		public GeneratedResult architectureStep(String step, ArchitectureStepRequest request) {
 			calls.add(new String[] { step });
 			requestLog.add(request);

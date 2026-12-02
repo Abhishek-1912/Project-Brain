@@ -118,7 +118,7 @@ class AiRunStore {
 		return jdbc.sql("""
 				SELECT id, input_fingerprint FROM brain.ai_runs
 				WHERE organization_id = :orgId AND document_id = :documentId AND run_type = :runType
-				  AND status = 'SUCCEEDED'
+				  AND status = 'SUCCEEDED' AND story_selection IS NULL
 				ORDER BY created_at DESC, id
 				LIMIT 1
 				""")

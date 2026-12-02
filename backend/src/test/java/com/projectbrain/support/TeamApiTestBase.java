@@ -55,6 +55,41 @@ public abstract class TeamApiTestBase extends PostgresTestBase {
 		return project;
 	}
 
+	/** A finished requirement inventory with one requirement, which analysis and stories need. */
+	protected static void seedRequirements(UUID org, UUID project, UUID document, UUID user) throws SQLException {
+		UUID run = UUID.randomUUID();
+		execute("""
+				INSERT INTO brain.ai_runs (id, organization_id, project_id, document_id, run_type, status, requested_by,
+				     created_at)
+				VALUES (?, ?, ?, ?, 'REQUIREMENTS', 'SUCCEEDED', ?, now() - interval '1 hour')
+				""", run, org, project, document, user);
+		execute("""
+				INSERT INTO brain.requirement_checklists (organization_id, document_id, ai_run_id, lines)
+				VALUES (?, ?, ?, '[]'::jsonb)
+				""", org, document, run);
+		execute("""
+				INSERT INTO brain.requirement_items
+				    (id, organization_id, project_id, document_id, code_number, title, description, category, module,
+				     priority, status, ai_run_id)
+				VALUES (?, ?, ?, ?, 1, 'Booking', 'Users can book a table', 'FUNCTIONAL', 'Bookings', 'HIGH',
+				        'EXTRACTED', ?)
+				""", UUID.randomUUID(), org, project, document, run);
+	}
+
+	/** Answers a module request with the stories in a plain {"stories":[...]} reply, serving every requirement. */
+	protected static String moduleReply(String stories, java.util.List<String> codes) {
+		var json = tools.jackson.databind.json.JsonMapper.builder().build();
+		var reply = (tools.jackson.databind.node.ObjectNode) json.readTree(stories);
+		reply.put("epic", "Bookings");
+		for (var story : reply.get("stories")) {
+			var item = (tools.jackson.databind.node.ObjectNode) story;
+			item.put("feature", "Booking");
+			var ids = item.putArray("requirementIds");
+			codes.forEach(ids::add);
+		}
+		return json.writeValueAsString(reply);
+	}
+
 	protected static UUID seedJobRole(UUID org, String name, boolean active) throws SQLException {
 		UUID role = UUID.randomUUID();
 		execute("INSERT INTO brain.job_roles (id, organization_id, name, active) VALUES (?, ?, ?, ?)", role, org, name,

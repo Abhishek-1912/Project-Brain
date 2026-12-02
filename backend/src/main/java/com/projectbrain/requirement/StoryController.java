@@ -83,8 +83,9 @@ class StoryController {
 
 	@PostMapping("/requirements/{documentId}/stories/generate")
 	@ResponseStatus(HttpStatus.ACCEPTED)
-	AiRunService.RunAccepted generate(@PathVariable UUID orgId, @PathVariable UUID documentId) {
-		return runs.startStories(orgId, documentId);
+	AiRunService.RunAccepted generate(@PathVariable UUID orgId, @PathVariable UUID documentId,
+			@RequestParam(defaultValue = "false") boolean fresh) {
+		return runs.startStories(orgId, documentId, fresh);
 	}
 
 	@GetMapping("/requirements/{documentId}/stories")

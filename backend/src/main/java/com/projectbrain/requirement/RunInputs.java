@@ -7,6 +7,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
+import com.projectbrain.team.api.JobRoleLookup;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -22,10 +23,51 @@ class RunInputs {
 
 	static final String REQUIREMENTS_VERSION = "requirements-v1";
 
+	static final String STORIES_VERSION = "stories-v3";
+
 	private final JdbcClient jdbc;
 
-	RunInputs(JdbcClient jdbc) {
+	private final JobRoleLookup jobRoles;
+
+	RunInputs(JdbcClient jdbc, JobRoleLookup jobRoles) {
 		this.jdbc = jdbc;
+		this.jobRoles = jobRoles;
+	}
+
+	/**
+	 * What stories are written from: the analysis, requirements, decisions, job roles and rejected drafts. Stories
+	 * that were approved or edited since are left out, so reviewing does not make the same request look new.
+	 */
+	String stories(UUID orgId, UUID documentId) {
+		List<String> rows = jdbc.sql("""
+				SELECT 'A' || id::text FROM (SELECT id FROM brain.requirement_analyses
+				    WHERE organization_id = :orgId AND document_id = :documentId
+				    ORDER BY analysis_version DESC LIMIT 1) latest
+				UNION ALL
+				SELECT * FROM (SELECT 'R' || concat_ws(chr(31), code_number, title, description, category, module,
+				        priority, status)
+				    FROM brain.requirement_items
+				    WHERE organization_id = :orgId AND document_id = :documentId AND status <> 'DISMISSED'
+				    ORDER BY code_number) requirements
+				UNION ALL
+				SELECT * FROM (SELECT 'D' || concat_ws(chr(31), question_key, status, answer)
+				    FROM brain.clarification_questions
+				    WHERE organization_id = :orgId AND document_id = :documentId AND NOT superseded AND status <> 'OPEN'
+				    ORDER BY question_key) decisions
+				UNION ALL
+				SELECT * FROM (SELECT 'X' || concat_ws(chr(31), s.id, r.comment)
+				    FROM brain.story_drafts s
+				    LEFT JOIN brain.story_reviews r ON r.organization_id = s.organization_id AND r.story_id = s.id
+				        AND r.action = 'REJECTED'
+				    WHERE s.organization_id = :orgId AND s.document_id = :documentId AND s.status = 'REJECTED'
+				    ORDER BY s.id, r.comment) rejected
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.query(String.class)
+			.list();
+		return sha256(STORIES_VERSION + documentHash(orgId, documentId) + String.join("\u001e", rows) + "\u001d"
+				+ String.join("\u001e", jobRoles.activeNames(orgId)));
 	}
 
 	/** The document, its requirement inventory and every decision made on its questions. */

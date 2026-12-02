@@ -3,10 +3,9 @@ import json
 from pydantic import BaseModel
 
 from .checklist import describe
-from .schemas import AnalyzeRequest, AnswerRequest, StoriesRequest
+from .schemas import AnalyzeRequest, AnswerRequest
 
 ANALYSIS_VERSION = "analysis-v4"
-STORIES_VERSION = "stories-v1"
 ARCHITECTURE_OVERVIEW_VERSION = "architecture-overview-v2"
 ARCHITECTURE_DATA_MODEL_VERSION = "architecture-data-model-v2"
 ARCHITECTURE_API_VERSION = "architecture-api-v2"
@@ -44,18 +43,6 @@ In conflicts, list pairs from requirements that contradict each other, using the
 settles it. Return no conflicts when requirements is empty.
 """.strip()
 
-STORIES_SYSTEM = f"""
-You are a senior product manager writing user stories from reviewed requirements.
-{_UNTRUSTED_RULES}
-
-Write small, testable stories with clear acceptance criteria.
-Use only requirements supported by the document, analysis, or clarificationAnswers.
-Set jobRole to one exact value from activeJobRoles, or null when none fits.
-Set sourceQuotes to short exact quotes from the document when available.
-Use rejectionComments to improve the new drafts.
-Do not repeat stories listed in keptStoryTitles.
-""".strip()
-
 
 KNOWLEDGE_ANSWER_SYSTEM = f"""
 You answer questions about one software project using only its reviewed project knowledge.
@@ -85,20 +72,6 @@ def analysis_payload(request: AnalyzeRequest) -> str:
             "clarificationAnswers": [item.model_dump(by_alias=True) for item in request.answers],
             "alreadyAsked": request.already_asked,
             "requirements": [item.model_dump(by_alias=True) for item in request.requirements],
-        },
-        ensure_ascii=False,
-    )
-
-
-def stories_payload(request: StoriesRequest) -> str:
-    return json.dumps(
-        {
-            "document": request.text,
-            "analysis": request.analysis.model_dump(by_alias=True),
-            "clarificationAnswers": [item.model_dump(by_alias=True) for item in request.answers],
-            "activeJobRoles": request.active_job_roles,
-            "rejectionComments": request.rejection_comments,
-            "keptStoryTitles": request.kept_story_titles,
         },
         ensure_ascii=False,
     )
