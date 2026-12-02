@@ -1,6 +1,6 @@
 # Phase 10: Plans, Limits, Tenant Onboarding and the Platform Console Design
 
-Status: Draft, waiting for the developer's approval
+Status: Approved by the developer on 2026-12-02
 Date: 2026-12-02
 Builds on: ADR 0001 to ADR 0011, `docs/deployment/go-live.md`
 Roadmap line: "SaaS and private deployment: Subscriptions, tenant onboarding, deployment". PRD addendum sections 3.4, 4, 7 and the Phase 10 notes in `docs/product/roadmap-notes.md`.
