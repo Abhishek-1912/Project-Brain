@@ -152,6 +152,34 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 			.andExpect(status().isNotFound());
 	}
 
+	@Test
+	void storiesAreWrittenFromTheInventoryUntilEveryRequirementIsCovered() throws Exception {
+		Fixture f = fixture();
+		seedJobRole(f.org, "Developer", true);
+		extract(f);
+		String document = "/api/v1/organizations/" + f.org + "/requirements/" + f.document;
+		run(f, document + "/analyze");
+		mvc.perform(get(document + "/coverage").with(as(f.viewer)))
+			.andExpect(jsonPath("$.uncovered").value(2));
+		ai.storyCalls.clear();
+
+		run(f, document + "/stories/generate");
+
+		assertThat(ai.storyCalls).hasSize(2);
+		assertThat(ai.storyCalls.get(1).requirements()).extracting(item -> item.code()).containsExactly("REQ-002");
+		mvc.perform(get(document + "/stories").with(as(f.viewer)))
+			.andExpect(jsonPath("$.items.length()").value(2))
+			.andExpect(jsonPath("$.items[0].epic").value("Access"))
+			.andExpect(jsonPath("$.items[0].requirementCodes[0]").value("REQ-001"))
+			.andExpect(jsonPath("$.items[0].requirementCodes.length()").value(1));
+		mvc.perform(get(document + "/coverage").with(as(f.viewer)))
+			.andExpect(jsonPath("$.total").value(2))
+			.andExpect(jsonPath("$.full").value(2))
+			.andExpect(jsonPath("$.issues.length()").value(0));
+		assertThat(countRows("SELECT count(*) FROM brain.requirement_part_results WHERE organization_id = ?", f.org))
+			.isZero();
+	}
+
 	private static String item(String title, String refs) {
 		return "{\"title\":\"" + title + "\",\"description\":\"Sign in\",\"category\":\"AUTH\",\"module\":\"Auth\","
 				+ "\"priority\":\"HIGH\",\"lineRefs\":[" + refs + "],\"ambiguous\":false,\"question\":null}";
@@ -242,9 +270,25 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 			throw new UnsupportedOperationException();
 		}
 
+		final List<ModuleStoriesRequest> storyCalls = new CopyOnWriteArrayList<>();
+
 		@Override
 		public GeneratedResult analyze(String text, List<ClarificationAnswer> given) {
-			throw new UnsupportedOperationException();
+			return new GeneratedResult(json.readTree("""
+					{"summary":"Dummy","features":[],"users":[],"gaps":[],"risks":[],"questions":[]}
+					"""), new AiUsage("groq", "openai/gpt-oss-120b", "analysis-v3", 1, 1));
+		}
+
+		/** Writes a story for the first requirement it is given only, so the rest have to be asked for again. */
+		@Override
+		public GeneratedResult generateModuleStories(ModuleStoriesRequest request) {
+			storyCalls.add(request);
+			String code = request.requirements().get(0).code();
+			return new GeneratedResult(json.readTree("""
+					{"epic":"Access","stories":[{"title":"Story %s","asA":"admin","iWant":"it","soThat":"it works",
+					 "acceptanceCriteria":["It works"],"priority":"HIGH","jobRole":"Developer","feature":"Login",
+					 "requirementIds":["%s","REQ-999"]}]}
+					""".formatted(code, code)), new AiUsage("groq", "openai/gpt-oss-120b", "stories-v2", 7, 3));
 		}
 
 		@Override

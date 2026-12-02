@@ -80,6 +80,23 @@ class StoryDraft(ApiModel):
     source_quotes: list[str] = Field(default_factory=list, max_length=10)
 
 
+class RequirementDetail(ApiModel):
+    code: str = Field(min_length=1, max_length=20)
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=2000)
+    priority: Literal["LOW", "MEDIUM", "HIGH", "URGENT"]
+
+
+class ModuleStory(StoryDraft):
+    feature: str = Field(min_length=1, max_length=120)
+    requirement_ids: list[str] = Field(min_length=1, max_length=30)
+
+
+class ModuleStoriesResult(ApiModel):
+    epic: str = Field(min_length=1, max_length=120)
+    stories: list[ModuleStory] = Field(max_length=60)
+
+
 class StoriesResult(ApiModel):
     stories: list[StoryDraft] = Field(max_length=100)
 
@@ -145,6 +162,17 @@ class AnalyzeRequest(ApiModel):
 class StoriesRequest(ApiModel):
     text: str = Field(min_length=1, max_length=MAX_TEXT_CHARACTERS)
     analysis: AnalysisResult
+    answers: list[ClarificationAnswer] = Field(default_factory=list, max_length=30)
+    active_job_roles: list[str] = Field(default_factory=list, max_length=100)
+    rejection_comments: list[str] = Field(default_factory=list, max_length=100)
+    kept_story_titles: list[str] = Field(default_factory=list, max_length=200)
+
+
+class ModuleStoriesRequest(ApiModel):
+    summary: str = Field(default="", max_length=5000)
+    module: str = Field(min_length=1, max_length=80)
+    requirements: list[RequirementDetail] = Field(min_length=1, max_length=20)
+    constraints: list[Annotated[str, Field(max_length=2500)]] = Field(default_factory=list, max_length=80)
     answers: list[ClarificationAnswer] = Field(default_factory=list, max_length=30)
     active_job_roles: list[str] = Field(default_factory=list, max_length=100)
     rejection_comments: list[str] = Field(default_factory=list, max_length=100)
@@ -311,6 +339,8 @@ class ArchitectureStartingPoint(ApiModel):
 class ArchitectureOverviewRequest(ApiModel):
     stories: list[ArchitectureStoryInput] = Field(min_length=1, max_length=200)
     starting_point: ArchitectureStartingPoint | None = None
+    # Technology and other decisions the project has already made.
+    constraints: list[Annotated[str, Field(max_length=2500)]] = Field(default_factory=list, max_length=80)
 
 
 class ArchitectureDataModelRequest(ArchitectureOverviewRequest):

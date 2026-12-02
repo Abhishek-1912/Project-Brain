@@ -205,6 +205,17 @@ class RequirementInventoryService {
 		return results;
 	}
 
+	void clearParts(UUID orgId, UUID documentId, String fingerprint) {
+		jdbc.sql("""
+				DELETE FROM brain.requirement_part_results
+				WHERE organization_id = :orgId AND document_id = :documentId AND fingerprint = :fingerprint
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.param("fingerprint", fingerprint)
+			.update();
+	}
+
 	void savePart(UUID orgId, UUID documentId, String fingerprint, int part, JsonNode output) {
 		jdbc.sql("""
 				INSERT INTO brain.requirement_part_results (organization_id, document_id, fingerprint, part, output)

@@ -7,9 +7,9 @@ from .schemas import AnalyzeRequest, AnswerRequest, StoriesRequest
 
 ANALYSIS_VERSION = "analysis-v3"
 STORIES_VERSION = "stories-v1"
-ARCHITECTURE_OVERVIEW_VERSION = "architecture-overview-v1"
-ARCHITECTURE_DATA_MODEL_VERSION = "architecture-data-model-v1"
-ARCHITECTURE_API_VERSION = "architecture-api-v1"
+ARCHITECTURE_OVERVIEW_VERSION = "architecture-overview-v2"
+ARCHITECTURE_DATA_MODEL_VERSION = "architecture-data-model-v2"
+ARCHITECTURE_API_VERSION = "architecture-api-v2"
 KNOWLEDGE_ANSWER_VERSION = "knowledge-answer-v1"
 
 _UNTRUSTED_RULES = """
@@ -112,6 +112,7 @@ Each story has a key such as S1. Refer to stories only by these keys.
 If startingPoint is present, build on it. Keep its decisions unless the stories require a change.
 When startingPoint.status is REJECTED, fix every point in its rejectionComments.
 Design only what the stories need.
+constraints are decisions the project has already made, such as its technology. Follow every one of them.
 """.strip()
 
 ARCHITECTURE_OVERVIEW_SYSTEM = f"""

@@ -114,8 +114,38 @@ class ArchitectureInputService {
 		String fingerprint = fingerprint(rows.stream().map(row -> new StoryVersion(row.id(), row.version())).toList(),
 				start.map(StartingVersion::id).orElse(null), start.map(StartingVersion::version).orElse(0L), comments,
 				ArchitecturePrompts.VERSIONS);
+		List<String> constraints = constraints(orgId, projectId);
 		return new ArchitectureInput(stories, idsByKey, start.map(StartingVersion::id).orElse(null), startingPoint,
-				fingerprint);
+				constraints, constraints.isEmpty() ? fingerprint : RunInputs.sha256(fingerprint + constraints));
+	}
+
+	/** The technology the documents require, and the decisions the team has made on their questions. */
+	private List<String> constraints(UUID orgId, UUID projectId) {
+		List<String> result = new ArrayList<>(jdbc.sql("""
+				SELECT left(title || ': ' || description, 2500) FROM brain.requirement_items
+				WHERE organization_id = :orgId AND project_id = :projectId AND category = 'CONSTRAINT'
+				  AND status <> 'DISMISSED'
+				ORDER BY document_id, code_number
+				LIMIT 40
+				""")
+			.param("orgId", orgId)
+			.param("projectId", projectId)
+			.query(String.class)
+			.list());
+		result.addAll(jdbc.sql("""
+				SELECT left(q.question || ' Decided: ' || q.answer, 2500)
+				FROM brain.clarification_questions q
+				JOIN brain.requirement_documents d ON d.organization_id = q.organization_id AND d.id = q.document_id
+				WHERE q.organization_id = :orgId AND d.project_id = :projectId AND q.status = 'ANSWERED'
+				  AND NOT q.superseded
+				ORDER BY q.essential DESC, q.answered_at, q.id
+				LIMIT 40
+				""")
+			.param("orgId", orgId)
+			.param("projectId", projectId)
+			.query(String.class)
+			.list());
+		return result;
 	}
 
 	/** The same stories, starting point, and prompts always give the same value, so finished steps can be reused. */
@@ -142,7 +172,7 @@ class ArchitectureInputService {
 
 	private int size(List<ArchitectureStoryInput> stories, JsonNode startingPoint) {
 		return json.writeValueAsString(
-				ArchitectureRequestBody.of(json, new ArchitectureStepRequest(stories, startingPoint, null, null)))
+				ArchitectureRequestBody.of(json, new ArchitectureStepRequest(stories, startingPoint, null, null, null)))
 			.length();
 	}
 

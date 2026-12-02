@@ -23,9 +23,11 @@ from .model_call import call_model
 from .provider import AiProvider, ProviderError
 from .prompts import architecture_payload
 from .requirement_extractor import REQUIREMENTS_VERSION, extract_requirements
+from .story_generator import generate_module_stories
 from .schemas import (
     AgentRunRequest,
     AnalyzeRequest,
+    ModuleStoriesRequest,
     AnswerRequest,
     ArchitectureApiDesignRequest,
     ArchitectureDataModelRequest,
@@ -94,6 +96,14 @@ def stories(
     request: StoriesRequest, provider: AiProvider = Depends(get_provider)
 ) -> dict[str, Any]:
     result, usage = generate_stories(provider, request)
+    return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
+
+
+@app.post("/v1/stories/module")
+def module_stories(
+    request: ModuleStoriesRequest, provider: AiProvider = Depends(get_provider)
+) -> dict[str, Any]:
+    result, usage = generate_module_stories(provider, request)
     return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
 
 

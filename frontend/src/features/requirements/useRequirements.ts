@@ -236,6 +236,19 @@ export function useStories(orgId: string, documentId: string) {
   })
 }
 
+export function useCoverage(orgId: string, documentId: string) {
+  return useQuery({
+    // Under the stories key, so anything that changes a story also re-checks coverage.
+    queryKey: [...storiesKey(orgId, documentId), 'coverage'],
+    queryFn: async () => {
+      const { data } = await api.GET('/organizations/{orgId}/requirements/{documentId}/coverage', {
+        params: { path: { orgId, documentId } },
+      })
+      return data!
+    },
+  })
+}
+
 export function useStoryReviews(orgId: string, storyId: string) {
   return useQuery({
     queryKey: storyReviewsKey(orgId, storyId),

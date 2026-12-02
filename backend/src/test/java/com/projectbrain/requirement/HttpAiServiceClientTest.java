@@ -197,7 +197,7 @@ class HttpAiServiceClientTest {
 
 		AiServiceClient.GeneratedResult result = client("service-token").architectureStep("DATA_MODEL",
 				new AiServiceClient.ArchitectureStepRequest(java.util.List.of(story), null, mapper.readTree("{\"summary\":\"S\"}"),
-						null));
+						null, null));
 
 		assertThat(result.usage().promptVersion()).isEqualTo("architecture-data-model-v1");
 		assertThat(authorization.get()).isEqualTo("Bearer service-token");

@@ -9,5 +9,5 @@ import tools.jackson.databind.JsonNode;
 
 /** Everything an architecture run sends to the AI, plus what Spring needs to map its answer back. */
 record ArchitectureInput(List<ArchitectureStoryInput> stories, Map<String, UUID> storyIdsByKey, UUID startingVersionId,
-		JsonNode startingPoint, String fingerprint) {
+		JsonNode startingPoint, List<String> constraints, String fingerprint) {
 }

@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -57,7 +58,7 @@ class StoryService {
 	private static final String COLUMNS = """
 			id, document_id, analysis_id, title, as_a, i_want, so_that, acceptance_criteria::text AS acceptance_criteria,
 			priority, job_role_id, source_quotes::text AS source_quotes, status, task_id, generated_by, created_at,
-			updated_at, version
+			updated_at, version, epic, feature, requirement_codes::text AS requirement_codes
 			""";
 
 	private final OrgTx orgTx;
@@ -111,7 +112,8 @@ class StoryService {
 				row.getObject("job_role_id", UUID.class), json.readTree(row.getString("source_quotes")),
 				row.getString("status"), row.getObject("task_id", UUID.class),
 				row.getObject("generated_by", UUID.class), row.getObject("created_at", OffsetDateTime.class),
-				row.getObject("updated_at", OffsetDateTime.class), row.getLong("version"), false);
+				row.getObject("updated_at", OffsetDateTime.class), row.getLong("version"), false, row.getString("epic"),
+				row.getString("feature"), json.readTree(row.getString("requirement_codes")));
 	}
 
 	PageResponse<StoryView> list(UUID orgId, UUID documentId, PageParams paging) {
@@ -291,9 +293,11 @@ class StoryService {
 		jdbc.sql("""
 				INSERT INTO brain.story_drafts
 				    (id, organization_id, project_id, document_id, analysis_id, title, as_a, i_want, so_that,
-				     acceptance_criteria, priority, job_role_id, source_quotes, generated_by, created_at)
+				     acceptance_criteria, priority, job_role_id, source_quotes, generated_by, created_at, epic, feature,
+				     requirement_codes)
 				VALUES (:id, :orgId, :projectId, :documentId, :analysisId, :title, :asA, :iWant, :soThat,
-				        CAST(:criteria AS jsonb), :priority, :jobRoleId, CAST(:quotes AS jsonb), :actor, clock_timestamp())
+				        CAST(:criteria AS jsonb), :priority, :jobRoleId, CAST(:quotes AS jsonb), :actor, clock_timestamp(),
+				        :epic, :feature, CAST(:codes AS jsonb))
 				""")
 			.param("id", UUID.randomUUID())
 			.param("orgId", orgId)
@@ -309,7 +313,38 @@ class StoryService {
 			.param("jobRoleId", jobRoleId, Types.OTHER)
 			.param("quotes", json.writeValueAsString(quotes))
 			.param("actor", actor)
+			.param("epic", story.path("epic").asString(null), Types.VARCHAR)
+			.param("feature", story.path("feature").asString(null), Types.VARCHAR)
+			.param("codes", story.has("requirementIds") ? json.writeValueAsString(story.get("requirementIds")) : "[]")
 			.update();
+	}
+
+	/** Must run inside an organization transaction. The requirements approved stories already deliver. */
+	Set<String> deliveredByKeptStories(UUID orgId, UUID documentId) {
+		return new LinkedHashSet<>(jdbc.sql("""
+				SELECT DISTINCT code
+				FROM brain.story_drafts s, jsonb_array_elements_text(s.requirement_codes) AS code
+				WHERE s.organization_id = :orgId AND s.document_id = :documentId
+				  AND s.status IN ('APPROVED', 'CONVERTED')
+				ORDER BY code
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.query(String.class)
+			.list());
+	}
+
+	/** One module's stories, before they are stored for a possible retry. */
+	void validateModule(JsonNode generated) {
+		validateGenerated(generated);
+		if (!fitsNode(generated.get("epic"), 120)) {
+			throw new InvalidAiOutputException();
+		}
+		for (JsonNode story : generated.get("stories")) {
+			if (!fitsNode(story.get("feature"), 120) || !validStrings(story.get("requirementIds"), 1, 30)) {
+				throw new InvalidAiOutputException();
+			}
+		}
 	}
 
 	private List<String> keptTitles(UUID orgId, UUID documentId) {
@@ -467,11 +502,12 @@ class StoryService {
 	record StoryView(UUID id, UUID documentId, UUID analysisId, String title, String asA, String iWant, String soThat,
 			JsonNode acceptanceCriteria, String priority, UUID jobRoleId, JsonNode sourceQuotes, String status,
 			UUID taskId, UUID generatedBy, OffsetDateTime createdAt, OffsetDateTime updatedAt, long version,
-			boolean canReview) {
+			boolean canReview, String epic, String feature, JsonNode requirementCodes) {
 
 		StoryView withCanReview(boolean value) {
 			return new StoryView(id, documentId, analysisId, title, asA, iWant, soThat, acceptanceCriteria, priority,
-					jobRoleId, sourceQuotes, status, taskId, generatedBy, createdAt, updatedAt, version, value);
+					jobRoleId, sourceQuotes, status, taskId, generatedBy, createdAt, updatedAt, version, value, epic,
+					feature, requirementCodes);
 		}
 
 	}

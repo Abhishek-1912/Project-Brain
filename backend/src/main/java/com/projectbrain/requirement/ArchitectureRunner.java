@@ -121,7 +121,8 @@ class ArchitectureRunner {
 	private static ArchitectureStepRequest request(String step, ArchitectureInput input, Map<String, JsonNode> done) {
 		JsonNode overview = "OVERVIEW".equals(step) ? null : done.get("OVERVIEW");
 		JsonNode dataModel = "API_DESIGN".equals(step) ? done.get("DATA_MODEL") : null;
-		return new ArchitectureStepRequest(input.stories(), input.startingPoint(), overview, dataModel);
+		return new ArchitectureStepRequest(input.stories(), input.startingPoint(), overview, dataModel,
+				input.constraints());
 	}
 
 	private void check(String step, JsonNode result, Map<String, UUID> storyIdsByKey) {

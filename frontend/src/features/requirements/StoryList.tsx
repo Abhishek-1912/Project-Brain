@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { ApiError } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
 import { InlineAlert } from '../../components/InlineAlert'
 import { LoadingState } from '../../components/LoadingState'
 import { PRIORITY_LABELS } from '../tasks/useTasks'
 import { useJobRoles } from '../team/useProjectTeam'
+import { CoveragePanel } from './CoveragePanel'
 import { StoryPanel } from './StoryPanel'
 import { primaryButton, quietButton } from './TestModeBanner'
 import {
@@ -27,6 +28,12 @@ const STATUS: Record<Story['status'], { label: string; className: string }> = {
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+/** Stories of one epic together, in the order the epics first appear. Stories without one come first. */
+function byEpic(stories: Story[]) {
+  const order = [...new Set(stories.map((story) => story.epic ?? ''))].sort((a, b) => Number(Boolean(a)) - Number(Boolean(b)))
+  return order.flatMap((epic) => stories.filter((story) => (story.epic ?? '') === epic))
+}
 
 interface StoryListProps {
   orgId: string
@@ -171,6 +178,8 @@ export function StoryList({
         )}
       </div>
 
+      <CoveragePanel orgId={orgId} documentId={documentId} />
+
       {stories.isPending ? (
         <LoadingState label="Loading stories" />
       ) : !stories.data ? (
@@ -199,8 +208,16 @@ export function StoryList({
               </tr>
             </thead>
             <tbody>
-              {items.map((story) => (
-                <tr key={story.id} className="border-b border-hairline last:border-b-0">
+              {byEpic(items).map((story, index, ordered) => (
+                <Fragment key={story.id}>
+                  {story.epic && story.epic !== ordered[index - 1]?.epic && (
+                    <tr className="border-b border-hairline bg-surface-dim">
+                      <th scope="colgroup" colSpan={4} className="px-4 py-2 text-xs font-medium text-text-secondary">
+                        {story.epic}
+                      </th>
+                    </tr>
+                  )}
+                <tr className="border-b border-hairline last:border-b-0">
                   <td className="max-w-md px-4 py-3">
                     <button
                       type="button"
@@ -209,6 +226,11 @@ export function StoryList({
                     >
                       {story.title}
                     </button>
+                    {(story.feature || (story.requirementCodes?.length ?? 0) > 0) && (
+                      <p className="mt-0.5 text-xs break-words text-text-meta">
+                        {[story.feature, story.requirementCodes?.join(', ')].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className={`rounded px-1.5 py-0.5 text-xs ${STATUS[story.status].className}`}>
@@ -222,6 +244,7 @@ export function StoryList({
                     {story.jobRoleId ? (roleName.get(story.jobRoleId) ?? '…') : 'No role'}
                   </td>
                 </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>

@@ -96,6 +96,11 @@ class HttpAiServiceClient implements AiServiceClient {
 	}
 
 	@Override
+	public GeneratedResult generateModuleStories(ModuleStoriesRequest request) {
+		return generate("/v1/stories/module", request);
+	}
+
+	@Override
 	public RequirementChunks requirementChunks(String text) {
 		try {
 			JsonNode body = rest.post()

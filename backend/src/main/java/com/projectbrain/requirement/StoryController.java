@@ -31,8 +31,11 @@ class StoryController {
 
 	private final StoryReviewService reviews;
 
+	private final BacklogService backlog;
+
 	StoryController(ClarificationService clarifications, StoryService stories, AiRunService runs,
-			StoryReviewService reviews) {
+			StoryReviewService reviews, BacklogService backlog) {
+		this.backlog = backlog;
 		this.clarifications = clarifications;
 		this.stories = stories;
 		this.runs = runs;
@@ -43,6 +46,11 @@ class StoryController {
 	QuestionView updateClarification(@PathVariable UUID orgId, @PathVariable UUID questionId,
 			@RequestBody ClarificationUpdate update) {
 		return clarifications.update(orgId, questionId, update);
+	}
+
+	@GetMapping("/requirements/{documentId}/coverage")
+	Backlog.Coverage coverage(@PathVariable UUID orgId, @PathVariable UUID documentId) {
+		return backlog.coverage(orgId, documentId);
 	}
 
 	@PostMapping("/requirements/{documentId}/stories/generate")

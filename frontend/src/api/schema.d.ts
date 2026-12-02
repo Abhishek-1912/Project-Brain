@@ -1073,6 +1073,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/requirements/{documentId}/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** Which inventory requirements the stories deliver, and problems found in the stories */
+        get: operations["getRequirementCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{orgId}/requirements/{documentId}/analyze": {
         parameters: {
             query?: never;
@@ -4895,6 +4917,9 @@ export interface components {
             verified: boolean;
         };
         StoryDraft: {
+            epic?: string | null;
+            feature?: string | null;
+            requirementCodes?: string[];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -5148,6 +5173,27 @@ export interface components {
             removed: string[];
             affectedRequirements: string[];
             decisionsToConfirm: number;
+        };
+        RequirementCoverageReport: {
+            total: number;
+            full: number;
+            partial: number;
+            uncovered: number;
+            unresolved: number;
+            constraints: number;
+            requirements: {
+                code: string;
+                title: string;
+                /** @enum {string} */
+                status: "FULL" | "PARTIAL" | "UNCOVERED" | "UNRESOLVED" | "CONSTRAINT";
+                storyIds: string[];
+            }[];
+            issues: {
+                /** Format: uuid */
+                storyId: string;
+                title: string;
+                problem: string;
+            }[];
         };
         RequirementDocument: {
             versionNumber?: number;
@@ -8524,6 +8570,33 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    getRequirementCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Coverage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementCoverageReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     analyzeRequirementDocument: {

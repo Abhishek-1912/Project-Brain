@@ -25,8 +25,13 @@ final class QuestionKeys {
 	}
 
 	static boolean alreadyAsked(String key, Collection<String> existing) {
+		return similar(key, existing, SAME);
+	}
+
+	/** True when one of the existing keys is the same, or shares at least this part of its meaningful words. */
+	static boolean similar(String key, Collection<String> existing, double threshold) {
 		Set<String> words = words(key);
-		return existing.stream().anyMatch(other -> other.equals(key) || overlap(words, words(other)) >= SAME);
+		return existing.stream().anyMatch(other -> other.equals(key) || overlap(words, words(other)) >= threshold);
 	}
 
 	private static Set<String> words(String key) {

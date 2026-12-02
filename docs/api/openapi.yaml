@@ -1505,6 +1505,23 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /organizations/{orgId}/requirements/{documentId}/coverage:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      tags: [Requirements]
+      operationId: getRequirementCoverage
+      summary: Which inventory requirements the stories deliver, and problems found in the stories
+      responses:
+        '200':
+          description: Coverage
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequirementCoverageReport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /organizations/{orgId}/requirements/{documentId}/analyze:
     parameters:
       - $ref: '#/components/parameters/OrgId'
@@ -6105,6 +6122,9 @@ components:
       type: object
       required: [id, documentId, analysisId, title, asA, iWant, soThat, acceptanceCriteria, priority, jobRoleId, sourceQuotes, status, taskId, generatedBy, createdAt, updatedAt, version, canReview]
       properties:
+        epic: { type: ['string', 'null'] }
+        feature: { type: ['string', 'null'] }
+        requirementCodes: { type: array, items: { type: string } }
         id: { type: string, format: uuid }
         documentId: { type: string, format: uuid }
         analysisId: { type: string, format: uuid }
@@ -6396,6 +6416,36 @@ components:
         removed: { type: array, items: { type: string } }
         affectedRequirements: { type: array, items: { type: string } }
         decisionsToConfirm: { type: integer }
+
+    RequirementCoverageReport:
+      type: object
+      required: [total, full, partial, uncovered, unresolved, constraints, requirements, issues]
+      properties:
+        total: { type: integer }
+        full: { type: integer }
+        partial: { type: integer }
+        uncovered: { type: integer }
+        unresolved: { type: integer }
+        constraints: { type: integer }
+        requirements:
+          type: array
+          items:
+            type: object
+            required: [code, title, status, storyIds]
+            properties:
+              code: { type: string }
+              title: { type: string }
+              status: { type: string, enum: [FULL, PARTIAL, UNCOVERED, UNRESOLVED, CONSTRAINT] }
+              storyIds: { type: array, items: { type: string, format: uuid } }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [storyId, title, problem]
+            properties:
+              storyId: { type: string, format: uuid }
+              title: { type: string }
+              problem: { type: string }
 
     RequirementDocument:
       type: object

@@ -16,6 +16,19 @@ public interface AiServiceClient {
 		return analyze(text, answers);
 	}
 
+	/** Writes the stories for one module of the requirement inventory. */
+	default GeneratedResult generateModuleStories(ModuleStoriesRequest request) {
+		throw new UnsupportedOperationException();
+	}
+
+	record RequirementDetail(String code, String title, String description, String priority) {
+	}
+
+	record ModuleStoriesRequest(String summary, String module, List<RequirementDetail> requirements,
+			List<String> constraints, List<ClarificationAnswer> answers, List<String> activeJobRoles,
+			List<String> rejectionComments, List<String> keptStoryTitles) {
+	}
+
 	/** Analysis that also looks for requirements contradicting each other. */
 	default GeneratedResult analyze(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked,
 			List<RequirementSummary> requirements) {
@@ -49,7 +62,7 @@ public interface AiServiceClient {
 	}
 
 	record ArchitectureStepRequest(List<ArchitectureStoryInput> stories, JsonNode startingPoint, JsonNode overview,
-			JsonNode dataModel) {
+			JsonNode dataModel, List<String> constraints) {
 	}
 
 	record ExtractedText(String text, int characters) {

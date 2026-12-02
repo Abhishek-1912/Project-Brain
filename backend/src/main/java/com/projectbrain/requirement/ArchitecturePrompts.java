@@ -8,8 +8,8 @@ final class ArchitecturePrompts {
 
 	static final List<String> STEPS = List.of("OVERVIEW", "DATA_MODEL", "API_DESIGN");
 
-	static final Map<String, String> VERSIONS = Map.of("OVERVIEW", "architecture-overview-v1", "DATA_MODEL",
-			"architecture-data-model-v1", "API_DESIGN", "architecture-api-v1");
+	static final Map<String, String> VERSIONS = Map.of("OVERVIEW", "architecture-overview-v2", "DATA_MODEL",
+			"architecture-data-model-v2", "API_DESIGN", "architecture-api-v2");
 
 	private ArchitecturePrompts() {
 	}

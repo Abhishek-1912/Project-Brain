@@ -53,11 +53,14 @@ class AiRunWorker {
 
 	private final AuditLog auditLog;
 
+	private final StoryBacklogRunner backlog;
+
 	private final ThreadPoolTaskExecutor executor;
 
 	AiRunWorker(OrgTx orgTx, AiRunStore store, AnalysisService analyses, StoryService stories, AiServiceClient ai,
 			ProjectLookup projects, AuditLog auditLog, ArchitectureRunner architecture,
-			RequirementExtractionRunner requirements) {
+			RequirementExtractionRunner requirements, StoryBacklogRunner backlog) {
+		this.backlog = backlog;
 		this.requirements = requirements;
 		this.orgTx = orgTx;
 		this.store = store;
@@ -99,6 +102,9 @@ class AiRunWorker {
 			}
 			else if ("REQUIREMENTS".equals(job.runType())) {
 				requirements.run(job);
+			}
+			else if ("STORIES".equals(job.runType()) && backlog.applies(job)) {
+				backlog.run(job);
 			}
 			else if ("STORIES".equals(job.runType())) {
 				execute(job, () -> stories.loadInput(job.orgId(), job.documentId()),
