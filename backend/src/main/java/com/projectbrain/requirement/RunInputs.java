@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 class RunInputs {
 
-	static final String ANALYSIS_VERSION = "analysis-v2";
+	static final String ANALYSIS_VERSION = "analysis-v3";
 
 	static final String REQUIREMENTS_VERSION = "requirements-v1";
 
@@ -28,7 +28,7 @@ class RunInputs {
 		this.jdbc = jdbc;
 	}
 
-	/** The document and every decision made on its questions. */
+	/** The document, its requirement inventory and every decision made on its questions. */
 	String analysis(UUID orgId, UUID documentId) {
 		List<String> decisions = jdbc.sql("""
 				SELECT question_key || chr(31) || status || chr(31) || COALESCE(answer, '') AS decision
@@ -40,7 +40,18 @@ class RunInputs {
 			.param("documentId", documentId)
 			.query(String.class)
 			.list();
-		return sha256(ANALYSIS_VERSION + documentHash(orgId, documentId) + String.join("\u001e", decisions));
+		List<String> requirements = jdbc.sql("""
+				SELECT code_number || chr(31) || title || chr(31) || status || chr(31) || COALESCE(question, '')
+				FROM brain.requirement_items
+				WHERE organization_id = :orgId AND document_id = :documentId AND status <> 'DISMISSED'
+				ORDER BY code_number
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.query(String.class)
+			.list();
+		return sha256(ANALYSIS_VERSION + documentHash(orgId, documentId) + String.join("\u001e", decisions)
+				+ "\u001d" + String.join("\u001e", requirements));
 	}
 
 	String requirements(UUID orgId, UUID documentId) {

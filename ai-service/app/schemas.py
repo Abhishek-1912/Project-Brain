@@ -1,9 +1,10 @@
 import re
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 
+from .checklist import BY_ID
 from .config import MAX_TEXT_CHARACTERS
 
 
@@ -28,6 +29,44 @@ class AnalysisResult(ApiModel):
     gaps: list[AnalysisItem] = Field(max_length=50)
     risks: list[AnalysisItem] = Field(max_length=50)
     questions: list[ClarificationItem] = Field(max_length=30)
+
+
+class DecisionVerdict(ApiModel):
+    item: str = Field(min_length=1, max_length=40)
+    verdict: Literal["STATED", "GAP", "NOT_APPLICABLE"]
+    reason: str = Field(min_length=1, max_length=1000)
+    source_quote: str | None = Field(default=None, max_length=1000)
+    question: str | None = Field(default=None, max_length=1000)
+    # Filled in from the checklist after the model answers.
+    category: str | None = Field(default=None, max_length=60)
+    essential: bool = False
+
+    @model_validator(mode="after")
+    def has_evidence(self):
+        if self.verdict == "GAP" and not (self.question or "").strip():
+            raise ValueError("a gap needs a question")
+        if self.verdict == "STATED" and not (self.source_quote or "").strip():
+            raise ValueError("a stated decision needs a quote")
+        return self
+
+
+class RequirementConflict(ApiModel):
+    first: str = Field(min_length=1, max_length=20)
+    second: str = Field(min_length=1, max_length=20)
+    question: str = Field(min_length=1, max_length=1000)
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class GapAnalysisResult(AnalysisResult):
+    decisions: list[DecisionVerdict] = Field(max_length=40)
+    conflicts: list[RequirementConflict] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def covers_the_checklist(self):
+        given = [decision.item for decision in self.decisions]
+        if len(given) != len(set(given)) or set(given) != set(BY_ID):
+            raise ValueError("every checklist item needs exactly one verdict")
+        return self
 
 
 class StoryDraft(ApiModel):
@@ -88,11 +127,19 @@ class ClarificationAnswer(ApiModel):
     answer: str = Field(min_length=1, max_length=5000)
 
 
+class RequirementSummary(ApiModel):
+    code: str = Field(min_length=1, max_length=20)
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=2000)
+
+
 class AnalyzeRequest(ApiModel):
     text: str = Field(min_length=1, max_length=MAX_TEXT_CHARACTERS)
     answers: list[ClarificationAnswer] = Field(default_factory=list, max_length=30)
     # Questions the document already has, whether answered, marked not needed or still open.
     already_asked: list[Annotated[str, Field(max_length=1000)]] = Field(default_factory=list, max_length=200)
+    # The requirement inventory, when the document has one. Used to find requirements that contradict each other.
+    requirements: list[RequirementSummary] = Field(default_factory=list, max_length=200)
 
 
 class StoriesRequest(ApiModel):

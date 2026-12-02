@@ -80,7 +80,14 @@ class HttpAiServiceClient implements AiServiceClient {
 
 	@Override
 	public GeneratedResult analyze(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked) {
-		return generate("/v1/analyze", Map.of("text", text, "answers", answers, "alreadyAsked", alreadyAsked));
+		return analyze(text, answers, alreadyAsked, List.of());
+	}
+
+	@Override
+	public GeneratedResult analyze(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked,
+			List<RequirementSummary> requirements) {
+		return generate("/v1/analyze", Map.of("text", text, "answers", answers, "alreadyAsked", alreadyAsked,
+				"requirements", requirements));
 	}
 
 	@Override

@@ -4843,6 +4843,10 @@ export interface components {
             createdAt: string;
         };
         ClarificationQuestion: {
+            /** @description Kind of decision */
+            category?: string | null;
+            essential?: boolean;
+            requirementCode?: string | null;
             /** Format: uuid */
             id: string;
             position: number;

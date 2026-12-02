@@ -1,5 +1,6 @@
 package com.projectbrain.requirement;
 
+import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -12,6 +13,9 @@ import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.organization.api.Permission;
 import com.projectbrain.requirement.AiRunStore.RunView;
 import com.projectbrain.requirement.AiServiceClient.ClarificationAnswer;
+import com.projectbrain.requirement.AiServiceClient.RequirementSummary;
+import com.projectbrain.requirement.GapQuestions.Gap;
+import com.projectbrain.requirement.GapQuestions.Unclear;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.NotFoundException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -98,13 +102,35 @@ class AnalysisService {
 			.map(entry -> new ClarificationAnswer(entry.getKey(), entry.getValue()))
 			.toList();
 		List<String> asked = questions(orgId, documentId).stream().map(QuestionView::question).limit(MAX_ASKED).toList();
-		return new AnalysisInput(text, limited, asked, inputs.analysis(orgId, documentId));
+		List<RequirementSummary> requirements = jdbc.sql("""
+				SELECT code_number, title, left(description, 200) AS description FROM brain.requirement_items
+				WHERE organization_id = :orgId AND document_id = :documentId AND status <> 'DISMISSED'
+				ORDER BY code_number
+				LIMIT 200
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.query((row, rowNumber) -> new RequirementSummary(RequirementInventoryService.code(row.getInt("code_number")),
+					row.getString("title"), row.getString("description")))
+			.list();
+		return new AnalysisInput(text, limited, asked, requirements, inputs.analysis(orgId, documentId));
 	}
 
 	/** Must run inside an organization transaction, so a bad result saves nothing. */
 	void save(UUID orgId, UUID documentId, UUID runId, UUID actor, JsonNode generated) {
-		List<JsonNode> questions = validate(generated);
-		ObjectNode result = withVerifiedQuotes(generated, documentText(orgId, documentId));
+		validate(generated);
+		String text = documentText(orgId, documentId);
+		ObjectNode result = withVerifiedQuotes(generated, text);
+		// An answer the team gave settles a decision as well as the document does.
+		String evidence = text + "\n" + String.join("\n", jdbc.sql("""
+				SELECT answer FROM brain.clarification_questions
+				WHERE organization_id = :orgId AND document_id = :documentId AND status = 'ANSWERED' AND NOT superseded
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.query(String.class)
+			.list());
+		List<Gap> gaps = GapQuestions.from(generated, evidence, unclear(orgId, documentId));
 		int version = jdbc.sql("""
 				SELECT COALESCE(MAX(analysis_version), 0) + 1 FROM brain.requirement_analyses
 				WHERE organization_id = :orgId AND document_id = :documentId
@@ -128,7 +154,12 @@ class AnalysisService {
 			.param("actor", actor)
 			.update();
 		// Questions already on the document keep their row, answer and status. Only new ones are added.
-		List<String> keys = new ArrayList<>(jdbc.sql("""
+		List<String> keys = new ArrayList<>();
+		List<String> wordings = new ArrayList<>();
+		for (QuestionView existing : questions(orgId, documentId)) {
+			wordings.add(QuestionKeys.key(existing.question()));
+		}
+		keys.addAll(jdbc.sql("""
 				SELECT question_key FROM brain.clarification_questions
 				WHERE organization_id = :orgId AND document_id = :documentId AND NOT superseded
 				""")
@@ -137,28 +168,47 @@ class AnalysisService {
 			.query(String.class)
 			.list());
 		int position = 0;
-		for (JsonNode question : questions) {
-			String text = question.get("question").asString().strip();
-			String key = QuestionKeys.key(text);
-			if (QuestionKeys.alreadyAsked(key, keys)) {
+		for (Gap gap : gaps) {
+			String wording = QuestionKeys.key(gap.question());
+			if (keys.contains(gap.key()) || QuestionKeys.alreadyAsked(wording, wordings)) {
 				continue;
 			}
-			keys.add(key);
+			keys.add(gap.key());
+			wordings.add(wording);
 			jdbc.sql("""
 					INSERT INTO brain.clarification_questions
-					    (id, organization_id, analysis_id, document_id, question_key, position, question, reason)
-					VALUES (:id, :orgId, :analysisId, :documentId, :key, :position, :question, :reason)
+					    (id, organization_id, analysis_id, document_id, question_key, position, question, reason,
+					     category, essential, requirement_code)
+					VALUES (:id, :orgId, :analysisId, :documentId, :key, :position, :question, :reason,
+					     :category, :essential, :requirementCode)
 					""")
 				.param("id", UUID.randomUUID())
 				.param("orgId", orgId)
 				.param("analysisId", analysisId)
 				.param("documentId", documentId)
-				.param("key", key)
+				.param("key", gap.key())
 				.param("position", position++)
-				.param("question", text)
-				.param("reason", question.get("reason").asString().strip())
+				.param("question", gap.question())
+				.param("reason", gap.reason())
+				.param("category", gap.category(), Types.VARCHAR)
+				.param("essential", gap.essential())
+				.param("requirementCode", gap.requirementCode(), Types.VARCHAR)
 				.update();
 		}
+	}
+
+	private List<Unclear> unclear(UUID orgId, UUID documentId) {
+		return jdbc.sql("""
+				SELECT code_number, title, question FROM brain.requirement_items
+				WHERE organization_id = :orgId AND document_id = :documentId AND status = 'NEEDS_CLARIFICATION'
+				  AND btrim(COALESCE(question, '')) <> ''
+				ORDER BY code_number
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.query((row, rowNumber) -> new Unclear(RequirementInventoryService.code(row.getInt("code_number")),
+					row.getString("title"), row.getString("question")))
+			.list();
 	}
 
 	private int addedBy(UUID orgId, UUID analysisId) {
@@ -174,17 +224,19 @@ class AnalysisService {
 
 	private List<QuestionView> questions(UUID orgId, UUID documentId) {
 		return jdbc.sql("""
-				SELECT q.id, q.position, q.question, q.reason, q.status, q.answer, q.version
+				SELECT q.id, q.position, q.question, q.reason, q.status, q.answer, q.version, q.category, q.essential,
+				       q.requirement_code
 				FROM brain.clarification_questions q
 				JOIN brain.requirement_analyses a ON a.organization_id = q.organization_id AND a.id = q.analysis_id
 				WHERE q.organization_id = :orgId AND q.document_id = :documentId AND NOT q.superseded
-				ORDER BY a.analysis_version, q.position
+				ORDER BY q.essential DESC, a.analysis_version, q.position
 				""")
 			.param("orgId", orgId)
 			.param("documentId", documentId)
 			.query((row, rowNumber) -> new QuestionView(row.getObject("id", UUID.class), row.getInt("position"),
 					row.getString("question"), row.getString("reason"), row.getString("status"),
-					row.getString("answer"), row.getLong("version")))
+					row.getString("answer"), row.getLong("version"), row.getString("category"),
+					row.getBoolean("essential"), row.getString("requirement_code")))
 			.list();
 	}
 
@@ -213,6 +265,7 @@ class AnalysisService {
 				((ObjectNode) item).remove("sourceVerified");
 			}
 		}
+		payload.remove(List.of("decisions", "conflicts"));
 		var questions = payload.putArray("questions");
 		for (QuestionView question : questions(orgId, documentId).stream().limit(MAX_ANSWERS).toList()) {
 			questions.addObject().put("question", question.question()).put("reason", question.reason());
@@ -247,7 +300,7 @@ class AnalysisService {
 			.orElseThrow(() -> new NotFoundException("Requirement document not found."));
 	}
 
-	private static List<JsonNode> validate(JsonNode generated) {
+	private static void validate(JsonNode generated) {
 		if (generated == null || !generated.isObject() || !isText(generated.get("summary"))) {
 			throw new InvalidAiOutputException();
 		}
@@ -268,15 +321,12 @@ class AnalysisService {
 		if (questions == null || !questions.isArray()) {
 			throw new InvalidAiOutputException();
 		}
-		List<JsonNode> result = new ArrayList<>();
 		for (JsonNode question : questions) {
 			if (!question.isObject() || !isQuestionText(question.get("question"))
 					|| !isQuestionText(question.get("reason"))) {
 				throw new InvalidAiOutputException();
 			}
-			result.add(question);
 		}
-		return result;
 	}
 
 	private static boolean isText(JsonNode node) {
@@ -315,7 +365,8 @@ class AnalysisService {
 		return quote != null && quote.isString() ? quote.asString() : null;
 	}
 
-	record AnalysisInput(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked, String fingerprint) {
+	record AnalysisInput(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked,
+			List<RequirementSummary> requirements, String fingerprint) {
 	}
 
 	record StoryBasis(UUID analysisId, JsonNode analysis) {
@@ -325,7 +376,7 @@ class AnalysisService {
 	}
 
 	record QuestionView(UUID id, int position, String question, String reason, String status, String answer,
-			long version) {
+			long version, String category, boolean essential, String requirementCode) {
 	}
 
 	record AnalysisResponse(AnalysisView analysis, List<QuestionView> questions, int newQuestions, RunView latestRun,

@@ -6027,6 +6027,9 @@ components:
       type: object
       required: [id, position, question, reason, status, answer, version]
       properties:
+        category: { type: ['string', 'null'], description: Kind of decision, when the question is a known gap }
+        essential: { type: boolean }
+        requirementCode: { type: ['string', 'null'] }
         id: { type: string, format: uuid }
         position: { type: integer }
         question: { type: string }

@@ -16,6 +16,15 @@ public interface AiServiceClient {
 		return analyze(text, answers);
 	}
 
+	/** Analysis that also looks for requirements contradicting each other. */
+	default GeneratedResult analyze(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked,
+			List<RequirementSummary> requirements) {
+		return analyze(text, answers, alreadyAsked);
+	}
+
+	record RequirementSummary(String code, String title, String description) {
+	}
+
 	GeneratedResult generateStories(StoriesRequest request);
 
 	/** Runs one architecture step. Null fields are left out of the request, because the service rejects extras. */

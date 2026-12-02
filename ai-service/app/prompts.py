@@ -2,9 +2,10 @@ import json
 
 from pydantic import BaseModel
 
+from .checklist import describe
 from .schemas import AnalyzeRequest, AnswerRequest, StoriesRequest
 
-ANALYSIS_VERSION = "analysis-v2"
+ANALYSIS_VERSION = "analysis-v3"
 STORIES_VERSION = "stories-v1"
 ARCHITECTURE_OVERVIEW_VERSION = "architecture-overview-v1"
 ARCHITECTURE_DATA_MODEL_VERSION = "architecture-data-model-v1"
@@ -31,6 +32,16 @@ Use clarificationAnswers as decisions from the project team.
 alreadyAsked lists questions the team already has. Never ask any of them again, even in other words.
 Never ask about something the document already states. Return no questions when nothing else is missing.
 Ask only questions that would change what gets built.
+
+In decisions, give exactly one verdict for every checklist item below, using its id:
+{describe()}
+STATED: the document or clarificationAnswers settles it; put a short exact quote in sourceQuote.
+GAP: it matters to this project and is not settled, including when the text offers several options; put one question
+in question.
+NOT_APPLICABLE: this project does not need it.
+Put in questions only gaps that no checklist item covers.
+In conflicts, list pairs from requirements that contradict each other, using their codes, with a question that
+settles it. Return no conflicts when requirements is empty.
 """.strip()
 
 STORIES_SYSTEM = f"""
@@ -73,6 +84,7 @@ def analysis_payload(request: AnalyzeRequest) -> str:
             "document": request.text,
             "clarificationAnswers": [item.model_dump(by_alias=True) for item in request.answers],
             "alreadyAsked": request.already_asked,
+            "requirements": [item.model_dump(by_alias=True) for item in request.requirements],
         },
         ensure_ascii=False,
     )

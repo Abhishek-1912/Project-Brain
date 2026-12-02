@@ -339,6 +339,33 @@ class RequirementAnalysisApiTest extends TeamApiTestBase {
 			.andExpect(jsonPath("$.newQuestions").value(0));
 	}
 
+	@Test
+	void checklistGapsKeepOneQuestionHoweverTheyAreWordedAndEssentialOnesComeFirst() throws Exception {
+		Fixture f = fixture();
+		ai.result = gaps("Which database should be used?");
+		awaitRun(f, analyze(f, f.owner), "SUCCEEDED");
+		mvc.perform(get(analysisUrl(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.questions[0].essential").value(true))
+			.andExpect(jsonPath("$.questions[0].category").value("Data"))
+			.andExpect(jsonPath("$.questions[1].question").value("Is dark mode wanted?"));
+		ai.result = gaps("PostgreSQL or MongoDB: where do records live?");
+
+		mvc.perform(post(analyzeUrl(f) + "?fresh=true").with(as(f.owner))).andExpect(status().isAccepted());
+		awaitLatest(f, 2);
+
+		mvc.perform(get(analysisUrl(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.questions.length()").value(2))
+			.andExpect(jsonPath("$.newQuestions").value(0));
+	}
+
+	private static String gaps(String databaseQuestion) {
+		return "{\"summary\":\"Dummy\",\"features\":[],\"users\":[],\"gaps\":[],\"risks\":[],"
+				+ "\"questions\":[{\"question\":\"Is dark mode wanted?\",\"reason\":\"Not stated.\"}],"
+				+ "\"decisions\":[{\"item\":\"DATABASE\",\"verdict\":\"GAP\",\"reason\":\"Several are offered.\","
+				+ "\"question\":\"" + databaseQuestion + "\",\"category\":\"Data\",\"essential\":true},"
+				+ "{\"item\":\"SEO\",\"verdict\":\"NOT_APPLICABLE\",\"reason\":\"Private tool.\"}]}";
+	}
+
 	private static String questions(String... texts) {
 		StringBuilder list = new StringBuilder();
 		for (String text : texts) {

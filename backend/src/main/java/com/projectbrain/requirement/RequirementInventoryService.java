@@ -352,7 +352,7 @@ class RequirementInventoryService {
 			.list();
 	}
 
-	private static String code(int number) {
+	static String code(int number) {
 		return String.format(Locale.ROOT, "REQ-%03d", number);
 	}
 

@@ -118,7 +118,7 @@ class ClarificationService {
 
 	private QuestionView load(UUID orgId, UUID questionId) {
 		return jdbc.sql("""
-				SELECT id, position, question, reason, status, answer, version
+				SELECT id, position, question, reason, status, answer, version, category, essential, requirement_code
 				FROM brain.clarification_questions
 				WHERE organization_id = :orgId AND id = :id
 				""")
@@ -126,7 +126,8 @@ class ClarificationService {
 			.param("id", questionId)
 			.query((row, rowNumber) -> new QuestionView(row.getObject("id", UUID.class), row.getInt("position"),
 					row.getString("question"), row.getString("reason"), row.getString("status"),
-					row.getString("answer"), row.getLong("version")))
+					row.getString("answer"), row.getLong("version"), row.getString("category"),
+					row.getBoolean("essential"), row.getString("requirement_code")))
 			.single();
 	}
 

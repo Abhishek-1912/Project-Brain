@@ -108,7 +108,7 @@ class AiRunWorker {
 			}
 			else {
 				execute(job, () -> analyses.loadInput(job.orgId(), job.documentId()),
-						input -> ai.analyze(input.text(), input.answers(), input.alreadyAsked()),
+						input -> ai.analyze(input.text(), input.answers(), input.alreadyAsked(), input.requirements()),
 						(input, generated) -> {
 							analyses.save(job.orgId(), job.documentId(), job.runId(), job.actor(), generated.result());
 							store.setFingerprint(job.orgId(), job.runId(), input.fingerprint());
