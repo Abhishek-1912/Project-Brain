@@ -447,8 +447,8 @@ class ArchitectureGenerationApiTest extends TeamApiTestBase {
 			results.putAll(Map.of("OVERVIEW", OVERVIEW, "DATA_MODEL", DATA_MODEL, "API_DESIGN", API_DESIGN));
 			failures.clear();
 			promptVersions.clear();
-			promptVersions.putAll(Map.of("OVERVIEW", "architecture-overview-v1", "DATA_MODEL",
-					"architecture-data-model-v1", "API_DESIGN", "architecture-api-v1"));
+			promptVersions.putAll(Map.of("OVERVIEW", "architecture-overview-v2", "DATA_MODEL",
+					"architecture-data-model-v2", "API_DESIGN", "architecture-api-v2"));
 			calls.clear();
 			requestLog.clear();
 			heldStep = null;

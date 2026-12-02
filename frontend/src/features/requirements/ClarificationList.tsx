@@ -12,6 +12,7 @@ interface ClarificationListProps {
 
 export function ClarificationList({ orgId, documentId, questions, canAnswer }: ClarificationListProps) {
   if (questions.length === 0) return null
+  const essentialOpen = questions.filter((question) => question.essential && question.status === 'OPEN').length
   return (
     <section aria-labelledby="questions-heading" className="mt-8">
       <h3 id="questions-heading" className="text-base font-semibold text-text-primary">
@@ -19,6 +20,7 @@ export function ClarificationList({ orgId, documentId, questions, canAnswer }: C
       </h3>
       <p className="mt-1 max-w-prose text-sm leading-6">
         Saved answers are used the next time you update the analysis.
+        {essentialOpen > 0 && ` ${essentialOpen} essential question${essentialOpen === 1 ? ' is' : 's are'} still open.`}
       </p>
       <ol className="mt-3 space-y-3">
         {questions.map((question) => (
@@ -85,6 +87,16 @@ function Question({
           <span className="rounded bg-surface-high px-1.5 py-0.5 text-xs text-text-secondary">Not needed</span>
         )}
       </div>
+      {question.needsConfirmation && (
+        <p className="mt-1 text-sm text-info">The document changed. Please confirm this decision still holds.</p>
+      )}
+      {(question.essential || question.category) && (
+        <p className="mt-1 text-xs text-text-meta">
+          {[question.essential ? 'Essential' : null, question.category, question.requirementCode]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
       <p className="mt-1 text-sm leading-6 text-text-meta">{question.reason}</p>
       {question.answer && !editing && (
         <p className="mt-2 border-l-2 border-border-active pl-3 text-sm leading-6 whitespace-pre-wrap text-text-primary">
@@ -93,6 +105,15 @@ function Question({
       )}
       {showForm && (
         <div className="mt-3">
+          {(question.choices?.length ?? 0) > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2" aria-label="Suggested answers">
+              {question.choices!.map((choice) => (
+                <button key={choice} type="button" className={quietButton} onClick={() => setDraft(choice)}>
+                  {choice}
+                </button>
+              ))}
+            </div>
+          )}
           <label htmlFor={answerId} className="text-sm font-medium text-text-primary">
             Your answer
           </label>
@@ -132,6 +153,16 @@ function Question({
               }}
             >
               {question.status === 'ANSWERED' ? 'Edit answer' : 'Answer this'}
+            </button>
+          )}
+          {question.needsConfirmation && !showForm && (
+            <button
+              type="button"
+              className={primaryButton}
+              disabled={update.isPending}
+              onClick={() => (question.status === 'ANSWERED' ? save() : dismiss())}
+            >
+              Still correct
             </button>
           )}
           {question.status !== 'DISMISSED' && (

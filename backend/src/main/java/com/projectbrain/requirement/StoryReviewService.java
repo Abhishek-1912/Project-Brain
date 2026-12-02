@@ -207,8 +207,29 @@ class StoryReviewService {
 				auditLog.record(orgId, "STORY_CONVERTED", "STORY", story.id(), Map.of("taskId", taskId.toString()));
 				created.add(new CreatedTask(story.id(), taskId));
 			}
+			linkPrerequisites(orgId, documentId);
 			return new CreateTasksResult(created);
 		});
+	}
+
+	/** Tasks made from stories wait for each other the way the stories did. */
+	private void linkPrerequisites(UUID orgId, UUID documentId) {
+		record Link(UUID task, UUID prerequisite) {
+		}
+		jdbc.sql("""
+				SELECT s.task_id, p.task_id AS prerequisite
+				FROM brain.story_dependencies w
+				JOIN brain.story_drafts s ON s.organization_id = w.organization_id AND s.id = w.story_id
+				JOIN brain.story_drafts p ON p.organization_id = w.organization_id AND p.id = w.depends_on_story_id
+				WHERE w.organization_id = :orgId AND s.document_id = :documentId
+				  AND s.task_id IS NOT NULL AND p.task_id IS NOT NULL
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.query((row, rowNumber) -> new Link(row.getObject("task_id", UUID.class),
+					row.getObject("prerequisite", UUID.class)))
+			.list()
+			.forEach(link -> taskCreator.dependsOn(orgId, link.task(), link.prerequisite()));
 	}
 
 	/** Null when the project has no approved architecture. */

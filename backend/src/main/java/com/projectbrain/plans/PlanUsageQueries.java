@@ -80,8 +80,11 @@ class PlanUsageQueries {
 	}
 
 	long storageBytes(UUID orgId) {
-		return count("SELECT COALESCE(sum(size_bytes), 0) FROM brain.requirement_documents WHERE organization_id = :orgId",
-				orgId);
+		return count("""
+				SELECT COALESCE((SELECT sum(size_bytes) FROM brain.requirement_documents WHERE organization_id = :orgId), 0)
+				     + COALESCE((SELECT sum(size_bytes) FROM brain.requirement_document_versions
+				                 WHERE organization_id = :orgId), 0)
+				""", orgId);
 	}
 
 	private long count(String sql, UUID orgId) {

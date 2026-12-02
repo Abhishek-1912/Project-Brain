@@ -72,6 +72,32 @@ export function useRequirement(orgId: string, documentId: string) {
   })
 }
 
+export function useRequirementText(orgId: string, documentId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['requirement-text', orgId, documentId],
+    enabled,
+    queryFn: async () => {
+      const { data } = await api.GET('/organizations/{orgId}/requirements/{documentId}/text', {
+        params: { path: { orgId, documentId } },
+      })
+      return data!
+    },
+  })
+}
+
+export async function downloadRequirementFile(orgId: string, documentId: string, name: string) {
+  const { data } = await api.GET('/organizations/{orgId}/requirements/{documentId}/file', {
+    params: { path: { orgId, documentId } },
+    parseAs: 'blob',
+  })
+  const url = URL.createObjectURL(data as unknown as Blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 export function useAnalysis(orgId: string, documentId: string) {
   return useQuery({
     queryKey: analysisKey(orgId, documentId),
@@ -112,13 +138,46 @@ export function useUploadRequirement(orgId: string, projectId: string) {
   })
 }
 
-export function useStartAnalysis(orgId: string, documentId: string) {
-  return useMutation({
-    mutationFn: async () => {
-      const { data } = await api.POST('/organizations/{orgId}/requirements/{documentId}/analyze', {
+export function useDocumentVersions(orgId: string, documentId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['requirement-versions', orgId, documentId],
+    enabled,
+    queryFn: async () => {
+      const { data } = await api.GET('/organizations/{orgId}/requirements/{documentId}/versions', {
         params: { path: { orgId, documentId } },
       })
-      return data!.runId
+      return data!
+    },
+  })
+}
+
+export function useUploadVersion(orgId: string, documentId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      form.append('dummyDataConfirmed', 'true')
+      const { data } = await api.POST('/organizations/{orgId}/requirements/{documentId}/versions', {
+        params: { path: { orgId, documentId } },
+        // The generated body type describes the form's fields, but the request sends real FormData.
+        body: form as never,
+        bodySerializer: (body) => body as unknown as FormData,
+      })
+      return data!
+    },
+    // Everything shown for the document may now be out of date.
+    onSuccess: () => queryClient.invalidateQueries(),
+  })
+}
+
+export function useStartAnalysis(orgId: string, documentId: string) {
+  return useMutation({
+    mutationFn: async (fresh: boolean) => {
+      const { data } = await api.POST('/organizations/{orgId}/requirements/{documentId}/analyze', {
+        params: { path: { orgId, documentId }, query: { fresh } },
+      })
+      return { runId: data!.runId, reused: Boolean(data!.reused) }
     },
   })
 }
@@ -174,6 +233,72 @@ export function useStories(orgId: string, documentId: string) {
         if (data!.items.length === 0 || items.length >= data!.totalItems) return { items }
       }
     },
+  })
+}
+
+export function useCoverage(orgId: string, documentId: string) {
+  return useQuery({
+    // Under the stories key, so anything that changes a story also re-checks coverage.
+    queryKey: [...storiesKey(orgId, documentId), 'coverage'],
+    queryFn: async () => {
+      const { data } = await api.GET('/organizations/{orgId}/requirements/{documentId}/coverage', {
+        params: { path: { orgId, documentId } },
+      })
+      return data!
+    },
+  })
+}
+
+export function useStoryHistory(orgId: string, documentId: string) {
+  return useQuery({
+    queryKey: [...storiesKey(orgId, documentId), 'history'],
+    queryFn: async () => {
+      const { data } = await api.GET('/organizations/{orgId}/requirements/{documentId}/story-history', {
+        params: { path: { orgId, documentId } },
+      })
+      return data!
+    },
+  })
+}
+
+export function useAddStory(orgId: string, documentId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: components['schemas']['ManualStory']) => {
+      const { data } = await api.POST('/organizations/{orgId}/requirements/{documentId}/stories', {
+        params: { path: { orgId, documentId } },
+        body,
+      })
+      return data!
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: storiesKey(orgId, documentId) }),
+  })
+}
+
+export function useSetDependencies(orgId: string, documentId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ storyId, storyIds }: { storyId: string; storyIds: string[] }) => {
+      await api.PUT('/organizations/{orgId}/stories/{storyId}/dependencies', {
+        params: { path: { orgId, storyId } },
+        body: { storyIds },
+      })
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: storiesKey(orgId, documentId) }),
+  })
+}
+
+export function useRegenerateStory(orgId: string, documentId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (storyId: string) => {
+      await api.POST('/organizations/{orgId}/requirements/{documentId}/stories/regenerate', {
+        params: { path: { orgId, documentId } },
+        body: { storyIds: [storyId] },
+      })
+    },
+    // The list follows the run it finds on the analysis.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: analysisKey(orgId, documentId) }),
   })
 }
 

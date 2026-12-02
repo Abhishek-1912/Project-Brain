@@ -27,7 +27,7 @@ class GeminiProvider:
             system_instruction=system,
             response_mime_type="application/json",
             response_json_schema=schema.model_json_schema(by_alias=True),
-            temperature=0.2,
+            temperature=0,
             max_output_tokens=MAX_OUTPUT_TOKENS,
         )
         response, input_tokens, output_tokens = self._send(document, config)

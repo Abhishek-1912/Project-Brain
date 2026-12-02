@@ -84,6 +84,9 @@ def _extract_pdf(content: bytes) -> str:
             if total > MAX_TEXT_CHARACTERS * 2:
                 raise _too_long()
             parts.append(part)
+        # Page markers let a requirement point back at its page. Only pages with text get one, so a scan stays empty.
+        if len(parts) > 1:
+            parts = [f"[Page {number}]\n{part}" if part.strip() else part for number, part in enumerate(parts, start=1)]
     except ExtractionError:
         raise
     except Exception as error:
@@ -120,11 +123,28 @@ def _collect_blocks(blocks, parts: list[str]) -> None:
         if isinstance(block, Table):
             seen = set()
             for row in block.rows:
+                cells: list[str] = []
                 for cell in row.cells:
                     # Merged cells appear once per covered grid position.
                     if cell._tc in seen:
                         continue
                     seen.add(cell._tc)
-                    _collect_blocks(cell.iter_inner_content(), parts)
+                    inner: list[str] = []
+                    _collect_blocks(cell.iter_inner_content(), inner)
+                    if inner:
+                        cells.append(" ".join(inner))
+                if cells:
+                    parts.append("| " + " | ".join(cells) + " |")
         elif block.text:
-            parts.append(block.text)
+            parts.append(_marked(block))
+
+
+def _marked(paragraph) -> str:
+    """Keeps headings and list items visible in plain text, so requirements can be traced to them."""
+    style = (paragraph.style.name if paragraph.style is not None else "") or ""
+    if style.startswith("Heading ") and style[8:].isdigit():
+        return "#" * min(int(style[8:]), 6) + " " + paragraph.text
+    properties = paragraph._p.pPr
+    if style.startswith("List") or (properties is not None and properties.numPr is not None):
+        return "- " + paragraph.text
+    return paragraph.text

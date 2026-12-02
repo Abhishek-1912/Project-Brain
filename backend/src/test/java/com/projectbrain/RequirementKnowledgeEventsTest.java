@@ -253,8 +253,10 @@ class RequirementKnowledgeEventsTest extends TeamApiTestBase {
 		execute("""
 				INSERT INTO brain.clarification_questions
 				    (id, organization_id, analysis_id, position, question, reason, status, answer, answered_by, answered_at)
-				VALUES (?, ?, ?, ?, 'Can bookings be cancelled?', 'Not stated.', ?, ?, ?, CASE WHEN ? THEN now() END)
-				""", id, f.org, f.analysis, position, status, answer, decided ? f.owner : null, decided);
+				VALUES (?, ?, ?, ?, ?, 'Not stated.', ?, ?, ?, CASE WHEN ? THEN now() END)
+				""", id, f.org, f.analysis, position,
+				position == 0 ? "Can bookings be cancelled?" : "Is a deposit needed " + position + "?", status, answer,
+				decided ? f.owner : null, decided);
 		return id;
 	}
 

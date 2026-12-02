@@ -26,6 +26,7 @@ from .prompts import (
     release_notes_payload,
     stories_payload,
 )
+from .checklist import BY_ID
 from .provider import AiProvider, ProviderError
 from .schemas import (
     AnalysisResult,
@@ -36,6 +37,7 @@ from .schemas import (
     ArchitectureOverview,
     ContractDraft,
     ContractDraftRequest,
+    GapAnalysisResult,
     StoriesRequest,
     KnowledgeAnswer,
     ReleaseNotes,
@@ -48,10 +50,21 @@ T = TypeVar("T", bound=BaseModel)
 MAX_ATTEMPTS = 2
 
 
-def analyze(provider: AiProvider, request: AnalyzeRequest) -> tuple[AnalysisResult, Usage]:
-    return _generate(
-        provider, ANALYSIS_SYSTEM, analysis_payload(request), AnalysisResult, ANALYSIS_VERSION
+def analyze(provider: AiProvider, request: AnalyzeRequest) -> tuple[GapAnalysisResult, Usage]:
+    result, usage = _generate(
+        provider, ANALYSIS_SYSTEM, analysis_payload(request), GapAnalysisResult, ANALYSIS_VERSION
     )
+    for decision in result.decisions:
+        _, decision.category, decision.essential, _ = BY_ID[decision.item]
+    order = list(BY_ID)
+    result.decisions.sort(key=lambda decision: order.index(decision.item))
+    codes = {item.code for item in request.requirements}
+    result.conflicts = [
+        conflict
+        for conflict in result.conflicts
+        if conflict.first != conflict.second and {conflict.first, conflict.second} <= codes
+    ]
+    return result, usage
 
 
 def generate_stories(provider: AiProvider, request: StoriesRequest) -> tuple[StoriesResult, Usage]:

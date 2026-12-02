@@ -1,5 +1,6 @@
 package com.projectbrain.requirement;
 
+import java.util.List;
 import java.util.UUID;
 
 import com.projectbrain.requirement.AnalysisService.QuestionView;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -31,8 +33,11 @@ class StoryController {
 
 	private final StoryReviewService reviews;
 
+	private final BacklogService backlog;
+
 	StoryController(ClarificationService clarifications, StoryService stories, AiRunService runs,
-			StoryReviewService reviews) {
+			StoryReviewService reviews, BacklogService backlog) {
+		this.backlog = backlog;
 		this.clarifications = clarifications;
 		this.stories = stories;
 		this.runs = runs;
@@ -43,6 +48,37 @@ class StoryController {
 	QuestionView updateClarification(@PathVariable UUID orgId, @PathVariable UUID questionId,
 			@RequestBody ClarificationUpdate update) {
 		return clarifications.update(orgId, questionId, update);
+	}
+
+	@PostMapping("/requirements/{documentId}/stories")
+	@ResponseStatus(HttpStatus.CREATED)
+	StoryView add(@PathVariable UUID orgId, @PathVariable UUID documentId, @RequestBody StoryService.ManualStory story) {
+		return stories.create(orgId, documentId, story);
+	}
+
+	@PutMapping("/stories/{storyId}/dependencies")
+	StoryView dependencies(@PathVariable UUID orgId, @PathVariable UUID storyId, @RequestBody DependencyUpdate update) {
+		return stories.setDependencies(orgId, storyId, update.storyIds());
+	}
+
+	@PostMapping("/requirements/{documentId}/stories/regenerate")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	AiRunService.RunAccepted regenerate(@PathVariable UUID orgId, @PathVariable UUID documentId,
+			@RequestBody DependencyUpdate selection) {
+		return runs.regenerateStories(orgId, documentId, selection.storyIds());
+	}
+
+	@GetMapping("/requirements/{documentId}/story-history")
+	List<StoryService.HistoryEntry> history(@PathVariable UUID orgId, @PathVariable UUID documentId) {
+		return stories.history(orgId, documentId);
+	}
+
+	record DependencyUpdate(List<UUID> storyIds) {
+	}
+
+	@GetMapping("/requirements/{documentId}/coverage")
+	Backlog.Coverage coverage(@PathVariable UUID orgId, @PathVariable UUID documentId) {
+		return backlog.coverage(orgId, documentId);
 	}
 
 	@PostMapping("/requirements/{documentId}/stories/generate")

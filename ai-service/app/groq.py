@@ -37,6 +37,8 @@ class GroqProvider:
                     "schema": schema.model_json_schema(by_alias=True),
                 },
             },
+            # The same document should be read the same way each time.
+            "temperature": 0,
             "reasoning_effort": "low",
             "include_reasoning": False,
             "max_completion_tokens": self.max_output_tokens,

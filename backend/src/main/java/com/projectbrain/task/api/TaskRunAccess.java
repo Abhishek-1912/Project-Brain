@@ -18,6 +18,11 @@ public interface TaskRunAccess {
 	/** Every rejection comment on the task, oldest first. */
 	List<String> rejectionComments(UUID orgId, UUID taskId);
 
+	/** Titles of the tasks this one waits for that are not Done. */
+	default List<String> unfinishedPrerequisites(UUID orgId, UUID taskId) {
+		return List.of();
+	}
+
 	/** sourceStoryId and jobRoleId may be null. */
 	record RunnableTask(UUID id, UUID projectId, String title, String description, String status, UUID jobRoleId,
 			UUID sourceStoryId) {

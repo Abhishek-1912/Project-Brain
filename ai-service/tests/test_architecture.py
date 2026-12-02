@@ -82,13 +82,13 @@ def test_each_step_requires_service_token(client, use_provider, name):
 @pytest.mark.parametrize(
     "name, result, schema, version, extra",
     [
-        ("overview", OVERVIEW, ArchitectureOverview, "architecture-overview-v1", {}),
-        ("data-model", DATA_MODEL, ArchitectureDataModel, "architecture-data-model-v1", {"overview": OVERVIEW}),
+        ("overview", OVERVIEW, ArchitectureOverview, "architecture-overview-v2", {}),
+        ("data-model", DATA_MODEL, ArchitectureDataModel, "architecture-data-model-v2", {"overview": OVERVIEW}),
         (
             "api-design",
             API_DESIGN,
             ArchitectureApiDesign,
-            "architecture-api-v1",
+            "architecture-api-v2",
             {"overview": OVERVIEW, "dataModel": DATA_MODEL},
         ),
     ],
@@ -211,4 +211,4 @@ def test_step_error_includes_usage(client, auth_headers, use_provider):
 
     assert response.status_code == 429
     assert response.json()["code"] == "RATE_LIMITED"
-    assert response.json()["usage"]["promptVersion"] == "architecture-overview-v1"
+    assert response.json()["usage"]["promptVersion"] == "architecture-overview-v2"

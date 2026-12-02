@@ -51,6 +51,20 @@ class TaskRunAccessAdapter implements TaskRunAccess {
 			.list();
 	}
 
+	@Override
+	public List<String> unfinishedPrerequisites(UUID orgId, UUID taskId) {
+		return jdbc.sql("""
+				SELECT t.title FROM brain.task_dependencies d
+				JOIN brain.tasks t ON t.organization_id = d.organization_id AND t.id = d.depends_on_task_id
+				WHERE d.organization_id = :orgId AND d.task_id = :taskId AND t.status <> 'DONE'
+				ORDER BY t.title
+				""")
+			.param("orgId", orgId)
+			.param("taskId", taskId)
+			.query(String.class)
+			.list();
+	}
+
 	private RunnableTask view(UUID orgId, Task task) {
 		UUID story = jdbc.sql("SELECT source_story_id FROM brain.tasks WHERE organization_id = :orgId AND id = :id")
 			.param("orgId", orgId)

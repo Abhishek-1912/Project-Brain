@@ -3,6 +3,7 @@ import { ApiError } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
 import { memberName, PRIORITY_LABELS, TASK_PRIORITIES, useMembers } from '../tasks/useTasks'
 import { useJobRoles } from '../team/useProjectTeam'
+import { StoryExtras } from './StoryExtras'
 import { primaryButton, quietButton } from './TestModeBanner'
 import {
   useApproveStory,
@@ -316,6 +317,15 @@ export function StoryPanel({
           </button>
         )}
       </form>
+
+      <StoryExtras
+        key={`${baseline.id}:${baseline.version}`}
+        orgId={orgId}
+        documentId={documentId}
+        story={story}
+        readOnly={readOnly}
+        onRegenerating={onClose}
+      />
 
       {canDecide && (
         <section className="mt-6 border-t border-border pt-4">

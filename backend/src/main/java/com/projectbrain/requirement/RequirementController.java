@@ -1,12 +1,17 @@
 package com.projectbrain.requirement;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 
 import com.projectbrain.requirement.RequirementService.DocumentView;
 import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.PageResponse;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -52,10 +57,39 @@ class RequirementController {
 		return requirements.get(orgId, documentId);
 	}
 
+	@GetMapping("/requirements/{documentId}/text")
+	RequirementService.DocumentText text(@PathVariable UUID orgId, @PathVariable UUID documentId) {
+		return requirements.text(orgId, documentId);
+	}
+
+	@GetMapping("/requirements/{documentId}/file")
+	ResponseEntity<byte[]> file(@PathVariable UUID orgId, @PathVariable UUID documentId) {
+		RequirementService.OriginalFile original = requirements.file(orgId, documentId);
+		// Always a download, so an uploaded file is never rendered by the browser.
+		return ResponseEntity.ok()
+			.header(HttpHeaders.CONTENT_DISPOSITION,
+					ContentDisposition.attachment().filename(original.name(), StandardCharsets.UTF_8).build().toString())
+			.contentType(MediaType.parseMediaType(original.mediaType()))
+			.body(original.content());
+	}
+
+	@PostMapping(path = "/requirements/{documentId}/versions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	RequirementService.VersionResult uploadVersion(@PathVariable UUID orgId, @PathVariable UUID documentId,
+			@RequestPart("file") MultipartFile file,
+			@RequestParam(defaultValue = "false") boolean dummyDataConfirmed) {
+		return requirements.replace(orgId, documentId, file, dummyDataConfirmed);
+	}
+
+	@GetMapping("/requirements/{documentId}/versions")
+	List<RequirementService.VersionEntry> versions(@PathVariable UUID orgId, @PathVariable UUID documentId) {
+		return requirements.versions(orgId, documentId);
+	}
+
 	@PostMapping("/requirements/{documentId}/analyze")
 	@ResponseStatus(HttpStatus.ACCEPTED)
-	AiRunService.RunAccepted analyze(@PathVariable UUID orgId, @PathVariable UUID documentId) {
-		return runs.startAnalysis(orgId, documentId);
+	AiRunService.RunAccepted analyze(@PathVariable UUID orgId, @PathVariable UUID documentId,
+			@RequestParam(defaultValue = "false") boolean fresh) {
+		return runs.startAnalysis(orgId, documentId, fresh);
 	}
 
 	@GetMapping("/requirements/{documentId}/analysis")

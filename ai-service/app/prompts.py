@@ -2,13 +2,14 @@ import json
 
 from pydantic import BaseModel
 
+from .checklist import describe
 from .schemas import AnalyzeRequest, AnswerRequest, StoriesRequest
 
-ANALYSIS_VERSION = "analysis-v1"
+ANALYSIS_VERSION = "analysis-v4"
 STORIES_VERSION = "stories-v1"
-ARCHITECTURE_OVERVIEW_VERSION = "architecture-overview-v1"
-ARCHITECTURE_DATA_MODEL_VERSION = "architecture-data-model-v1"
-ARCHITECTURE_API_VERSION = "architecture-api-v1"
+ARCHITECTURE_OVERVIEW_VERSION = "architecture-overview-v2"
+ARCHITECTURE_DATA_MODEL_VERSION = "architecture-data-model-v2"
+ARCHITECTURE_API_VERSION = "architecture-api-v2"
 KNOWLEDGE_ANSWER_VERSION = "knowledge-answer-v1"
 
 _UNTRUSTED_RULES = """
@@ -27,8 +28,20 @@ Identify the summary, features, users, gaps, risks, and clarification questions.
 Do not invent requirements. A gap or risk may describe something the document does not state.
 For features and users, set sourceQuote to a short exact quote from the document when it supports the item.
 Use null for sourceQuote when no exact quote exists.
-Use clarificationAnswers as decisions from the project team, and do not ask those questions again.
+Use clarificationAnswers as decisions from the project team.
+alreadyAsked lists questions the team already has. Never ask any of them again, even in other words.
+Never ask about something the document already states. Return no questions when nothing else is missing.
 Ask only questions that would change what gets built.
+
+In decisions, give exactly one verdict for every checklist item below, using its id:
+{describe()}
+STATED: the document or clarificationAnswers settles it; put a short exact quote in sourceQuote.
+GAP: it matters to this project and is not settled, including when the text offers several options; put one question
+in question, and up to five likely answers in choices.
+NOT_APPLICABLE: this project does not need it.
+Put in questions only gaps that no checklist item covers.
+In conflicts, list pairs from requirements that contradict each other, using their codes, with a question that
+settles it. Return no conflicts when requirements is empty.
 """.strip()
 
 STORIES_SYSTEM = f"""
@@ -70,6 +83,8 @@ def analysis_payload(request: AnalyzeRequest) -> str:
         {
             "document": request.text,
             "clarificationAnswers": [item.model_dump(by_alias=True) for item in request.answers],
+            "alreadyAsked": request.already_asked,
+            "requirements": [item.model_dump(by_alias=True) for item in request.requirements],
         },
         ensure_ascii=False,
     )
@@ -97,6 +112,7 @@ Each story has a key such as S1. Refer to stories only by these keys.
 If startingPoint is present, build on it. Keep its decisions unless the stories require a change.
 When startingPoint.status is REJECTED, fix every point in its rejectionComments.
 Design only what the stories need.
+constraints are decisions the project has already made, such as its technology. Follow every one of them.
 """.strip()
 
 ARCHITECTURE_OVERVIEW_SYSTEM = f"""

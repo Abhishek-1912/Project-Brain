@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { ApiError } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
 import { InlineAlert } from '../../components/InlineAlert'
 import { LoadingState } from '../../components/LoadingState'
 import { PRIORITY_LABELS } from '../tasks/useTasks'
 import { useJobRoles } from '../team/useProjectTeam'
+import { AddStoryDialog } from './AddStoryDialog'
+import { CoveragePanel } from './CoveragePanel'
+import { StoryHistory } from './StoryHistory'
 import { StoryPanel } from './StoryPanel'
 import { primaryButton, quietButton } from './TestModeBanner'
 import {
@@ -27,6 +30,12 @@ const STATUS: Record<Story['status'], { label: string; className: string }> = {
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+/** Stories of one epic together, in the order the epics first appear. Stories without one come first. */
+function byEpic(stories: Story[]) {
+  const order = [...new Set(stories.map((story) => story.epic ?? ''))].sort((a, b) => Number(Boolean(a)) - Number(Boolean(b)))
+  return order.flatMap((epic) => stories.filter((story) => (story.epic ?? '') === epic))
+}
 
 interface StoryListProps {
   orgId: string
@@ -54,10 +63,12 @@ export function StoryList({
   const jobRoles = useJobRoles(orgId)
   const [startedRunId, setStartedRunId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [openStoryId, setOpenStoryId] = useState<string | null>(null)
   const [createdCount, setCreatedCount] = useState<number | null>(null)
 
-  const trackedRunId = startedRunId ?? (isActiveRun(latestRun) ? latestRun!.id : null)
+  // A run started elsewhere on the page (regenerating one story) is newer than the one started here.
+  const trackedRunId = isActiveRun(latestRun) ? latestRun!.id : startedRunId
   const trackedRun = useAiRun(orgId, trackedRunId)
   const finishedRunId = trackedRun.data && !isActiveRun(trackedRun.data) ? trackedRun.data.id : null
 
@@ -79,7 +90,10 @@ export function StoryList({
   const running =
     generate.isPending || Boolean(trackedRunId && (!trackedRun.data || isActiveRun(trackedRun.data)))
   const failed = !running && run?.status === 'FAILED'
-  const draftCount = items.filter((story) => story.status === 'DRAFT').length
+  // Only drafts nobody has touched are replaced.
+  const draftCount = items.filter(
+    (story) => story.status === 'DRAFT' && story.version === 0 && story.origin !== 'MANUAL',
+  ).length
   const approvedCount = items.filter((story) => story.status === 'APPROVED').length
   const openStory = items.find((story) => story.id === openStoryId)
   const roleName = new Map(jobRoles.data?.map((role) => [role.id, role.name]))
@@ -129,6 +143,11 @@ export function StoryList({
               Create {plural(approvedCount, 'task')}
             </button>
           )}
+          {canEdit && !archived && (
+            <button type="button" className={quietButton} onClick={() => setAdding(true)}>
+              Add story
+            </button>
+          )}
           {canGenerate && !failed && (
             <button
               type="button"
@@ -171,6 +190,8 @@ export function StoryList({
         )}
       </div>
 
+      <CoveragePanel orgId={orgId} documentId={documentId} />
+
       {stories.isPending ? (
         <LoadingState label="Loading stories" />
       ) : !stories.data ? (
@@ -199,8 +220,16 @@ export function StoryList({
               </tr>
             </thead>
             <tbody>
-              {items.map((story) => (
-                <tr key={story.id} className="border-b border-hairline last:border-b-0">
+              {byEpic(items).map((story, index, ordered) => (
+                <Fragment key={story.id}>
+                  {story.epic && story.epic !== ordered[index - 1]?.epic && (
+                    <tr className="border-b border-hairline bg-surface-dim">
+                      <th scope="colgroup" colSpan={4} className="px-4 py-2 text-xs font-medium text-text-secondary">
+                        {story.epic}
+                      </th>
+                    </tr>
+                  )}
+                <tr className="border-b border-hairline last:border-b-0">
                   <td className="max-w-md px-4 py-3">
                     <button
                       type="button"
@@ -209,6 +238,11 @@ export function StoryList({
                     >
                       {story.title}
                     </button>
+                    {(story.feature || (story.requirementCodes?.length ?? 0) > 0) && (
+                      <p className="mt-0.5 text-xs break-words text-text-meta">
+                        {[story.feature, story.requirementCodes?.join(', ')].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className={`rounded px-1.5 py-0.5 text-xs ${STATUS[story.status].className}`}>
@@ -222,17 +256,22 @@ export function StoryList({
                     {story.jobRoleId ? (roleName.get(story.jobRoleId) ?? '…') : 'No role'}
                   </td>
                 </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>
         </div>
       )}
 
+      <StoryHistory orgId={orgId} documentId={documentId} />
+
+      {adding && <AddStoryDialog orgId={orgId} documentId={documentId} onClose={() => setAdding(false)} />}
+
       {confirming && (
         <Dialog title={`Replace ${plural(draftCount, 'draft')}?`} onClose={() => setConfirming(false)}>
           <p className="mt-3 text-sm leading-6">
-            Regenerating replaces every draft, including any edits you made to them. Approved, rejected, and
-            converted stories are kept.
+            Regenerating replaces drafts nobody has edited. Edited, hand-written, approved, rejected, and converted
+            stories are kept.
           </p>
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" className={quietButton} onClick={() => setConfirming(false)}>

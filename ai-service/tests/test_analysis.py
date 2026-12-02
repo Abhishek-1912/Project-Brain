@@ -2,8 +2,9 @@ import json
 
 import pytest
 
+from app.checklist import BY_ID
 from app.provider import ProviderError
-from app.schemas import AnalysisResult
+from app.schemas import GapAnalysisResult
 
 VALID = {
     "summary": "A dummy booking app.",
@@ -12,6 +13,7 @@ VALID = {
     "gaps": [{"text": "Refund rules are missing", "sourceQuote": None}],
     "risks": [{"text": "Double booking", "sourceQuote": None}],
     "questions": [{"question": "Can bookings be cancelled?", "reason": "Not stated."}],
+    "decisions": [{"item": item, "verdict": "NOT_APPLICABLE", "reason": "Dummy"} for item in BY_ID],
 }
 
 
@@ -37,11 +39,14 @@ def test_analysis_returns_required_sections(client, auth_headers, use_provider):
 
     assert response.status_code == 200
     body = response.json()
-    assert body["result"] == VALID
+    result = body["result"]
+    assert {key: result[key] for key in VALID if key != "decisions"} == {k: v for k, v in VALID.items() if k != "decisions"}
+    assert [decision["item"] for decision in result["decisions"]] == list(BY_ID)
+    assert result["conflicts"] == []
     assert body["usage"] == {
         "provider": "fake",
         "model": "fake-model",
-        "promptVersion": "analysis-v1",
+        "promptVersion": "analysis-v4",
         "inputTokens": 10,
         "outputTokens": 5,
     }
@@ -99,7 +104,7 @@ def test_document_instructions_are_sent_only_as_untrusted_data(client, auth_head
     assert attack not in call["system"]
     assert "untrusted" in call["system"].lower()
     assert json.loads(call["document"])["document"] == attack
-    assert call["schema"] is AnalysisResult
+    assert call["schema"] is GapAnalysisResult
 
 
 @pytest.mark.parametrize(
@@ -144,7 +149,7 @@ def test_failed_run_reports_tokens_from_every_attempt(client, auth_headers, use_
 
     assert response.status_code == 502
     assert response.json()["code"] == "INVALID_OUTPUT"
-    assert response.json()["usage"]["promptVersion"] == "analysis-v1"
+    assert response.json()["usage"]["promptVersion"] == "analysis-v4"
     assert response.json()["usage"]["inputTokens"] == 20
     assert response.json()["usage"]["outputTokens"] == 10
 
@@ -157,3 +162,47 @@ def test_cut_off_attempt_tokens_count_when_retry_succeeds(client, auth_headers, 
     assert response.status_code == 200
     assert response.json()["usage"]["inputTokens"] == 110
     assert response.json()["usage"]["outputTokens"] == 32
+
+
+def test_questions_already_asked_are_sent_to_the_model(client, auth_headers, use_provider):
+    provider = use_provider(
+        {**VALID, "questions": []})
+
+    response = client.post(
+        "/v1/analyze",
+        json={"text": "Users can book", "answers": [], "alreadyAsked": ["Which database?"]},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert '"alreadyAsked": ["Which database?"]' in provider.calls[0]["document"]
+
+
+def test_a_missing_verdict_makes_the_analysis_invalid(client, auth_headers, use_provider):
+    incomplete = {**VALID, "decisions": VALID["decisions"][1:]}
+    use_provider(incomplete, incomplete)
+
+    response = analyze(client, auth_headers)
+
+    assert response.status_code == 502
+    assert response.json()["code"] == "INVALID_OUTPUT"
+
+
+def test_gaps_get_their_category_and_unknown_conflicts_are_dropped(client, auth_headers, use_provider):
+    decisions = [{**decision} for decision in VALID["decisions"]]
+    decisions[2] = {"item": "DATABASE", "verdict": "GAP", "reason": "Three are offered", "question": "Which one?"}
+    conflict = {"question": "Which wins?", "reason": "They disagree"}
+    use_provider({**VALID, "decisions": decisions, "conflicts": [
+        {**conflict, "first": "REQ-001", "second": "REQ-002"},
+        {**conflict, "first": "REQ-001", "second": "REQ-009"},
+    ]})
+
+    response = client.post("/v1/analyze", headers=auth_headers, json={
+        "text": "Dummy",
+        "requirements": [{"code": "REQ-001", "title": "A"}, {"code": "REQ-002", "title": "B"}],
+    })
+
+    result = response.json()["result"]
+    database = next(item for item in result["decisions"] if item["item"] == "DATABASE")
+    assert (database["category"], database["essential"]) == ("Data", True)
+    assert [item["second"] for item in result["conflicts"]] == ["REQ-002"]

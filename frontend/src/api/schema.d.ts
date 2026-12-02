@@ -941,6 +941,225 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/requirements/{documentId}/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** Requirements found in a document, and listed lines that no requirement claims */
+        get: operations["getRequirementInventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/requirements/{documentId}/inventory/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start reading every requirement from the document */
+        post: operations["extractRequirements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/requirement-items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit, dismiss or restore a requirement */
+        patch: operations["updateRequirementItem"];
+        trace?: never;
+    };
+    "/organizations/{orgId}/requirements/{documentId}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** Get the text read from a requirement document */
+        get: operations["getRequirementDocumentText"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/requirements/{documentId}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** Download the original uploaded file */
+        get: operations["downloadRequirementDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/requirements/{documentId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** Replaced versions of a document, newest first, with what changed */
+        get: operations["listRequirementVersions"];
+        put?: never;
+        /** Replace a document with a newer file, keeping the earlier one */
+        post: operations["uploadRequirementVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/requirements/{documentId}/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** Which inventory requirements the stories deliver, and problems found in the stories */
+        get: operations["getRequirementCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/requirements/{documentId}/stories/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write again only the picked draft or rejected stories */
+        post: operations["regenerateSelectedStories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/requirements/{documentId}/story-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** What each story generation added, removed and kept */
+        get: operations["listStoryHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/stories/{storyId}/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                storyId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose the stories this one waits for */
+        put: operations["setStoryDependencies"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{orgId}/requirements/{documentId}/analyze": {
         parameters: {
             query?: never;
@@ -1257,7 +1476,8 @@ export interface paths {
         /** List a document's stories in generated order */
         get: operations["listStories"];
         put?: never;
-        post?: never;
+        /** Add a story written by a person */
+        post: operations["addStory"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4337,7 +4557,7 @@ export interface components {
             /** Format: uuid */
             runId: string;
             /** @enum {string} */
-            runType: "ANALYSIS" | "STORIES" | "ARCHITECTURE" | "AGENT" | "CONTRACT_DRAFT" | "RELEASE_NOTES";
+            runType: "ANALYSIS" | "STORIES" | "ARCHITECTURE" | "AGENT" | "CONTRACT_DRAFT" | "RELEASE_NOTES" | "REQUIREMENTS";
             /** Format: uuid */
             projectId: string;
             /** Format: uuid */
@@ -4688,6 +4908,8 @@ export interface components {
             selfApproval: boolean;
         };
         AiRunAccepted: {
+            /** @description Nothing changed */
+            reused?: boolean;
             /** Format: uuid */
             runId: string;
         };
@@ -4700,7 +4922,7 @@ export interface components {
              */
             documentId: string | null;
             /** @enum {string} */
-            runType: "ANALYSIS" | "STORIES" | "ARCHITECTURE" | "AGENT" | "CONTRACT_DRAFT" | "RELEASE_NOTES";
+            runType: "ANALYSIS" | "STORIES" | "ARCHITECTURE" | "AGENT" | "CONTRACT_DRAFT" | "RELEASE_NOTES" | "REQUIREMENTS";
             /** @enum {string} */
             status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "NEEDS_INPUT" | "LIMIT_REACHED";
             provider: string | null;
@@ -4732,6 +4954,13 @@ export interface components {
             createdAt: string;
         };
         ClarificationQuestion: {
+            choices?: string[];
+            /** @description The document changed after this was decided */
+            needsConfirmation?: boolean;
+            /** @description Kind of decision */
+            category?: string | null;
+            essential?: boolean;
+            requirementCode?: string | null;
             /** Format: uuid */
             id: string;
             position: number;
@@ -4755,6 +4984,16 @@ export interface components {
             verified: boolean;
         };
         StoryDraft: {
+            /** @enum {string} */
+            origin?: "AI" | "MANUAL";
+            dependsOn?: string[];
+            reviewFindings?: {
+                kind?: string;
+                detail?: string;
+            }[];
+            epic?: string | null;
+            feature?: string | null;
+            requirementCodes?: string[];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -4944,12 +5183,108 @@ export interface components {
             }[];
         };
         RequirementAnalysisState: {
+            documentChanged?: boolean;
+            /** @description Questions first added by the latest analysis */
+            newQuestions?: number;
             analysis: components["schemas"]["RequirementAnalysis"] | null;
             questions: components["schemas"]["ClarificationQuestion"][];
             latestRun: components["schemas"]["AiRun"] | null;
             latestStoryRun: components["schemas"]["AiRun"] | null;
         };
+        /** @enum {string} */
+        RequirementCategory: "FUNCTIONAL" | "NON_FUNCTIONAL" | "FRONTEND" | "BACKEND" | "DATABASE" | "AUTH" | "API" | "INTEGRATION" | "MEDIA" | "DEPLOYMENT" | "TESTING" | "CONSTRAINT";
+        RequirementItem: {
+            sourceChanged?: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            documentId: string;
+            code: string;
+            title: string;
+            description: string;
+            category: components["schemas"]["RequirementCategory"];
+            module: string;
+            /** @enum {string} */
+            priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+            section: string;
+            sourceText: string;
+            lineRefs: number[];
+            /** @enum {string} */
+            status: "EXTRACTED" | "NEEDS_CLARIFICATION" | "DISMISSED";
+            question: string | null;
+            edited: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+        };
+        RequirementItemUpdate: {
+            title: string;
+            description: string;
+            category: components["schemas"]["RequirementCategory"];
+            /** @enum {string} */
+            priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+            /** @enum {string} */
+            status: "EXTRACTED" | "DISMISSED";
+            version: number;
+        };
+        RequirementInventory: {
+            documentChanged?: boolean;
+            items: components["schemas"]["RequirementItem"][];
+            unclaimed: {
+                number: number;
+                text: string;
+                section: string;
+            }[];
+            checkedLines: number;
+            /** Format: date-time */
+            extractedAt: string | null;
+            latestRun: components["schemas"]["AiRun"] | null;
+        };
+        RequirementVersionResult: {
+            changed: boolean;
+            versionNumber: number;
+            added: string[];
+            removed: string[];
+            affectedRequirements: string[];
+            decisionsToConfirm: number;
+        };
+        RequirementCoverageReport: {
+            total: number;
+            full: number;
+            partial: number;
+            uncovered: number;
+            unresolved: number;
+            constraints: number;
+            requirements: {
+                code: string;
+                title: string;
+                /** @enum {string} */
+                status: "FULL" | "PARTIAL" | "UNCOVERED" | "UNRESOLVED" | "CONSTRAINT";
+                storyIds: string[];
+            }[];
+            issues: {
+                /** Format: uuid */
+                storyId: string;
+                title: string;
+                problem: string;
+            }[];
+        };
+        ManualStory: {
+            title: string;
+            asA: string;
+            iWant: string;
+            soThat: string;
+            acceptanceCriteria: string[];
+            /** @enum {string} */
+            priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+            /** Format: uuid */
+            jobRoleId?: string | null;
+            epic?: string | null;
+            feature?: string | null;
+            requirementCodes?: string[];
+        };
         RequirementDocument: {
+            versionNumber?: number;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -8108,9 +8443,368 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    analyzeRequirementDocument: {
+    getRequirementInventory: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Inventory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementInventory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    extractRequirements: {
+        parameters: {
+            query?: {
+                /** @description Call the model again even though nothing changed. Decisions are kept either way. */
+                fresh?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        runId: string;
+                        reused?: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateRequirementItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequirementItemUpdate"];
+            };
+        };
+        responses: {
+            /** @description Requirement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementItem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getRequirementDocumentText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Document text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        text: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    downloadRequirementDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, sent as an attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listRequirementVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description History */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        versionNumber: number;
+                        name: string;
+                        /** Format: date-time */
+                        replacedAt: string;
+                        changes: components["schemas"]["RequirementVersionResult"];
+                    }[];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    uploadRequirementVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    dummyDataConfirmed: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description What changed, or that nothing did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementVersionResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getRequirementCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Coverage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementCoverageReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    regenerateSelectedStories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    storyIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Run accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiRunAccepted"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listStoryHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        runId: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        changes: {
+                            kept: number;
+                            added: string[];
+                            removed: {
+                                /** Format: uuid */
+                                id?: string;
+                                title?: string;
+                                iWant?: string;
+                                acceptanceCriteria?: string[];
+                            }[];
+                        };
+                    }[];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setStoryDependencies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                storyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    storyIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Story */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryDraft"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    analyzeRequirementDocument: {
+        parameters: {
+            query?: {
+                /** @description Call the model again even though nothing changed. Decisions are kept either way. */
+                fresh?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Organization ID */
@@ -8582,6 +9276,39 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    addStory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualStory"];
+            };
+        };
+        responses: {
+            /** @description Story */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryDraft"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
         };
     };

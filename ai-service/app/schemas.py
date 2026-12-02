@@ -1,9 +1,10 @@
 import re
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 
+from .checklist import BY_ID
 from .config import MAX_TEXT_CHARACTERS
 
 
@@ -30,6 +31,46 @@ class AnalysisResult(ApiModel):
     questions: list[ClarificationItem] = Field(max_length=30)
 
 
+class DecisionVerdict(ApiModel):
+    item: str = Field(min_length=1, max_length=40)
+    verdict: Literal["STATED", "GAP", "NOT_APPLICABLE"]
+    reason: str = Field(min_length=1, max_length=1000)
+    source_quote: str | None = Field(default=None, max_length=1000)
+    question: str | None = Field(default=None, max_length=1000)
+    # Likely answers a person can pick from.
+    choices: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=5)
+    # Filled in from the checklist after the model answers.
+    category: str | None = Field(default=None, max_length=60)
+    essential: bool = False
+
+    @model_validator(mode="after")
+    def has_evidence(self):
+        if self.verdict == "GAP" and not (self.question or "").strip():
+            raise ValueError("a gap needs a question")
+        if self.verdict == "STATED" and not (self.source_quote or "").strip():
+            raise ValueError("a stated decision needs a quote")
+        return self
+
+
+class RequirementConflict(ApiModel):
+    first: str = Field(min_length=1, max_length=20)
+    second: str = Field(min_length=1, max_length=20)
+    question: str = Field(min_length=1, max_length=1000)
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class GapAnalysisResult(AnalysisResult):
+    decisions: list[DecisionVerdict] = Field(max_length=40)
+    conflicts: list[RequirementConflict] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def covers_the_checklist(self):
+        given = [decision.item for decision in self.decisions]
+        if len(given) != len(set(given)) or set(given) != set(BY_ID):
+            raise ValueError("every checklist item needs exactly one verdict")
+        return self
+
+
 class StoryDraft(ApiModel):
     title: str = Field(min_length=1, max_length=200)
     as_a: str = Field(min_length=1, max_length=300)
@@ -41,8 +82,65 @@ class StoryDraft(ApiModel):
     source_quotes: list[str] = Field(default_factory=list, max_length=10)
 
 
+class RequirementDetail(ApiModel):
+    code: str = Field(min_length=1, max_length=20)
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=2000)
+    priority: Literal["LOW", "MEDIUM", "HIGH", "URGENT"]
+
+
+class ModuleStory(StoryDraft):
+    feature: str = Field(min_length=1, max_length=120)
+    requirement_ids: list[str] = Field(min_length=1, max_length=30)
+    # Titles of stories that must be finished before this one.
+    depends_on: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=10)
+
+
+class ModuleStoriesResult(ApiModel):
+    epic: str = Field(min_length=1, max_length=120)
+    stories: list[ModuleStory] = Field(max_length=60)
+
+
 class StoriesResult(ApiModel):
     stories: list[StoryDraft] = Field(max_length=100)
+
+
+class DocumentLine(ApiModel):
+    number: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=1000)
+    section: str = Field(default="", max_length=300)
+    claimable: bool = False
+
+
+class DocumentChunk(ApiModel):
+    index: int = Field(ge=0)
+    lines: list[DocumentLine]
+
+
+class ChunkRequest(ApiModel):
+    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARACTERS)
+
+
+class ExtractRequirementsRequest(ApiModel):
+    lines: list[DocumentLine] = Field(min_length=1, max_length=3000)
+
+
+class ExtractedRequirement(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=2000)
+    category: Literal[
+        "FUNCTIONAL", "NON_FUNCTIONAL", "FRONTEND", "BACKEND", "DATABASE", "AUTH", "API", "INTEGRATION", "MEDIA",
+        "DEPLOYMENT", "TESTING", "CONSTRAINT"
+    ]
+    module: str = Field(min_length=1, max_length=80)
+    priority: Literal["LOW", "MEDIUM", "HIGH", "URGENT"]
+    line_refs: list[int] = Field(max_length=100)
+    ambiguous: bool
+    question: str | None = Field(default=None, max_length=1000)
+
+
+class RequirementsResult(ApiModel):
+    requirements: list[ExtractedRequirement] = Field(max_length=120)
 
 
 class ClarificationAnswer(ApiModel):
@@ -50,9 +148,19 @@ class ClarificationAnswer(ApiModel):
     answer: str = Field(min_length=1, max_length=5000)
 
 
+class RequirementSummary(ApiModel):
+    code: str = Field(min_length=1, max_length=20)
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=2000)
+
+
 class AnalyzeRequest(ApiModel):
     text: str = Field(min_length=1, max_length=MAX_TEXT_CHARACTERS)
     answers: list[ClarificationAnswer] = Field(default_factory=list, max_length=30)
+    # Questions the document already has, whether answered, marked not needed or still open.
+    already_asked: list[Annotated[str, Field(max_length=1000)]] = Field(default_factory=list, max_length=200)
+    # The requirement inventory, when the document has one. Used to find requirements that contradict each other.
+    requirements: list[RequirementSummary] = Field(default_factory=list, max_length=200)
 
 
 class StoriesRequest(ApiModel):
@@ -62,6 +170,40 @@ class StoriesRequest(ApiModel):
     active_job_roles: list[str] = Field(default_factory=list, max_length=100)
     rejection_comments: list[str] = Field(default_factory=list, max_length=100)
     kept_story_titles: list[str] = Field(default_factory=list, max_length=200)
+
+
+class ModuleStoriesRequest(ApiModel):
+    summary: str = Field(default="", max_length=5000)
+    module: str = Field(min_length=1, max_length=80)
+    requirements: list[RequirementDetail] = Field(min_length=1, max_length=20)
+    constraints: list[Annotated[str, Field(max_length=2500)]] = Field(default_factory=list, max_length=80)
+    answers: list[ClarificationAnswer] = Field(default_factory=list, max_length=30)
+    active_job_roles: list[str] = Field(default_factory=list, max_length=100)
+    rejection_comments: list[str] = Field(default_factory=list, max_length=100)
+    kept_story_titles: list[str] = Field(default_factory=list, max_length=200)
+
+
+class ReviewedStory(ApiModel):
+    key: str = Field(min_length=1, max_length=20)
+    title: str = Field(min_length=1, max_length=200)
+    i_want: str = Field(min_length=1, max_length=1000)
+    acceptance_criteria: list[str] = Field(min_length=1, max_length=20)
+    requirement_codes: list[str] = Field(default_factory=list, max_length=30)
+
+
+class StoryCheckRequest(ApiModel):
+    stories: list[ReviewedStory] = Field(min_length=1, max_length=15)
+    requirements: list[RequirementDetail] = Field(default_factory=list, max_length=100)
+
+
+class StoryFinding(ApiModel):
+    key: str = Field(min_length=1, max_length=20)
+    kind: Literal["TOO_BROAD", "MIXED", "UNSUPPORTED", "PARTIAL"]
+    detail: str = Field(min_length=1, max_length=500)
+
+
+class StoryCheckResult(ApiModel):
+    findings: list[StoryFinding] = Field(max_length=60)
 
 
 EmbedText = Annotated[str, StringConstraints(min_length=1, max_length=2000)]
@@ -224,6 +366,8 @@ class ArchitectureStartingPoint(ApiModel):
 class ArchitectureOverviewRequest(ApiModel):
     stories: list[ArchitectureStoryInput] = Field(min_length=1, max_length=200)
     starting_point: ArchitectureStartingPoint | None = None
+    # Technology and other decisions the project has already made.
+    constraints: list[Annotated[str, Field(max_length=2500)]] = Field(default_factory=list, max_length=80)
 
 
 class ArchitectureDataModelRequest(ArchitectureOverviewRequest):

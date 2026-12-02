@@ -209,6 +209,35 @@ describe('requirement screens', () => {
     expect(screen.getByText(/Upload only documents you have permission to use/)).toBeInTheDocument()
   })
 
+  it('shows the file details, its text and a download of the original', async () => {
+    const user = userEvent.setup()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    URL.createObjectURL = vi.fn(() => 'blob:file')
+    URL.revokeObjectURL = vi.fn()
+    const calls = serve({
+      [`GET ${DOC}/analysis`]: () => json(200, emptyState),
+      [`GET ${BASE}/members`]: () =>
+        json(200, {
+          items: [{ userId: USER, email: 'user@example.com', displayName: 'Asha', role: 'OWNER' }],
+          page: 0,
+          size: 100,
+          totalItems: 1,
+        }),
+      [`GET ${DOC}/text`]: () => json(200, { text: 'The backend uses Java Spring Boot.' }),
+      [`GET ${DOC}/file`]: () => new Response('file bytes', { status: 200 }),
+    })
+    renderAt(detailPath, 'VIEWER')
+
+    expect(await screen.findByText(/by Asha · 2 KB · 1,800 characters read/)).toBeInTheDocument()
+    expect(calls).not.toContain(`GET ${DOC}/text`)
+    await user.click(screen.getByRole('button', { name: 'Show text' }))
+    expect(await screen.findByText('The backend uses Java Spring Boot.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Download original' }))
+    await waitFor(() => expect(click).toHaveBeenCalled())
+    expect(calls).toContain(`GET ${DOC}/file`)
+    click.mockRestore()
+  })
+
   it('requires the permission checkbox before upload', async () => {
     const user = userEvent.setup()
     const calls = serve({ [`POST ${LIST}`]: () => json(201, documentView) })
@@ -259,6 +288,57 @@ describe('requirement screens', () => {
     expect(await screen.findByText('A dummy booking app.', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(screen.getByText(/Free tier/)).toBeInTheDocument()
     expect(screen.getByText(/gemini-test/)).toBeInTheDocument()
+  })
+
+  it('says an unchanged analysis was reused and re-analyzes only after confirming', async () => {
+    const user = userEvent.setup()
+    const queries: string[] = []
+    serve({
+      [`GET ${DOC}/analysis`]: () => json(200, { ...analysisState(), newQuestions: 0 }),
+      [`POST ${DOC}/analyze`]: (request) => {
+        const fresh = new URL(request.url).searchParams.get('fresh')!
+        queries.push(fresh)
+        return json(202, { runId: RUN, reused: fresh !== 'true' })
+      },
+      [`GET ${BASE}/ai-runs/${RUN}`]: () => json(200, run('RUNNING')),
+    })
+    renderAt(detailPath)
+
+    expect(await screen.findByText('Analysis completed. No new questions.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Update analysis' }))
+    expect(await screen.findByText(/Existing analysis reused/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Re-analyze from scratch' }))
+    expect(queries).toEqual(['false'])
+    await user.click(screen.getByRole('button', { name: 'Run again' }))
+
+    expect(await screen.findByText('Analyzing the document')).toBeInTheDocument()
+    expect(queries).toEqual(['false', 'true'])
+  })
+
+  it('counts the questions a new analysis added', async () => {
+    serve({ [`GET ${DOC}/analysis`]: () => json(200, { ...analysisState(), newQuestions: 2 }) })
+
+    renderAt(detailPath)
+
+    expect(await screen.findByText('Analysis completed. 2 new questions.')).toBeInTheDocument()
+  })
+
+  it('says when the document changed after the analysis and asks to confirm a decision', async () => {
+    serve({
+      [`GET ${DOC}/analysis`]: () =>
+        json(200, {
+          ...analysisState(),
+          documentChanged: true,
+          questions: [{ ...question('ANSWERED', 'Yes', 1), needsConfirmation: true }],
+        }),
+    })
+
+    renderAt(detailPath)
+
+    expect(await screen.findByText(/Document changed, re-analysis required/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Still correct' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload new version' })).toBeInTheDocument()
   })
 
   it('offers try again after a failed run', async () => {

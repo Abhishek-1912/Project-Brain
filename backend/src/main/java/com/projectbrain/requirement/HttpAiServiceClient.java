@@ -75,12 +75,55 @@ class HttpAiServiceClient implements AiServiceClient {
 
 	@Override
 	public GeneratedResult analyze(String text, List<ClarificationAnswer> answers) {
-		return generate("/v1/analyze", Map.of("text", text, "answers", answers));
+		return analyze(text, answers, List.of());
+	}
+
+	@Override
+	public GeneratedResult analyze(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked) {
+		return analyze(text, answers, alreadyAsked, List.of());
+	}
+
+	@Override
+	public GeneratedResult analyze(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked,
+			List<RequirementSummary> requirements) {
+		return generate("/v1/analyze", Map.of("text", text, "answers", answers, "alreadyAsked", alreadyAsked,
+				"requirements", requirements));
 	}
 
 	@Override
 	public GeneratedResult generateStories(StoriesRequest request) {
 		return generate("/v1/stories", request);
+	}
+
+	@Override
+	public GeneratedResult generateModuleStories(ModuleStoriesRequest request) {
+		return generate("/v1/stories/module", request);
+	}
+
+	@Override
+	public GeneratedResult checkStories(StoryCheckRequest request) {
+		return generate("/v1/stories/check", request);
+	}
+
+	@Override
+	public RequirementChunks requirementChunks(String text) {
+		try {
+			JsonNode body = rest.post()
+				.uri("/v1/requirements/chunks")
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(json.writeValueAsBytes(Map.of("text", text)))
+				.exchange((request, response) -> read(response.getStatusCode().is2xxSuccessful(),
+						response.getBody().readAllBytes()), true);
+			return new RequirementChunks(body.required("chunks"), body.required("promptVersion").asString());
+		}
+		catch (RestClientException | JacksonException ex) {
+			throw new AiServiceException(UNAVAILABLE);
+		}
+	}
+
+	@Override
+	public GeneratedResult extractRequirements(JsonNode lines) {
+		return generate("/v1/requirements/extract", Map.of("lines", lines));
 	}
 
 	private static final Map<String, String> ARCHITECTURE_PATHS = Map.of("OVERVIEW", "/v1/architecture/overview",

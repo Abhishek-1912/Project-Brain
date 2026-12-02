@@ -22,6 +22,9 @@ final class ArchitectureRequestBody {
 		if (request.dataModel() != null) {
 			body.set("dataModel", request.dataModel());
 		}
+		if (request.constraints() != null && !request.constraints().isEmpty()) {
+			body.set("constraints", json.valueToTree(request.constraints()));
+		}
 		return body;
 	}
 

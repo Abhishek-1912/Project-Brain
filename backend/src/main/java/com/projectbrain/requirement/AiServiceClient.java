@@ -11,6 +11,45 @@ public interface AiServiceClient {
 
 	GeneratedResult analyze(String text, List<ClarificationAnswer> answers);
 
+	/** Analysis that is told which questions the document already has, so they are not asked again. */
+	default GeneratedResult analyze(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked) {
+		return analyze(text, answers);
+	}
+
+	/** Writes the stories for one module of the requirement inventory. */
+	default GeneratedResult generateModuleStories(ModuleStoriesRequest request) {
+		throw new UnsupportedOperationException();
+	}
+
+	/** An AI second look at new stories. Null when it is not available. */
+	default GeneratedResult checkStories(StoryCheckRequest request) {
+		return null;
+	}
+
+	record ReviewedStory(String key, String title, String iWant, List<String> acceptanceCriteria,
+			List<String> requirementCodes) {
+	}
+
+	record StoryCheckRequest(List<ReviewedStory> stories, List<RequirementDetail> requirements) {
+	}
+
+	record RequirementDetail(String code, String title, String description, String priority) {
+	}
+
+	record ModuleStoriesRequest(String summary, String module, List<RequirementDetail> requirements,
+			List<String> constraints, List<ClarificationAnswer> answers, List<String> activeJobRoles,
+			List<String> rejectionComments, List<String> keptStoryTitles) {
+	}
+
+	/** Analysis that also looks for requirements contradicting each other. */
+	default GeneratedResult analyze(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked,
+			List<RequirementSummary> requirements) {
+		return analyze(text, answers, alreadyAsked);
+	}
+
+	record RequirementSummary(String code, String title, String description) {
+	}
+
 	GeneratedResult generateStories(StoriesRequest request);
 
 	/** Runs one architecture step. Null fields are left out of the request, because the service rejects extras. */
@@ -18,12 +57,24 @@ public interface AiServiceClient {
 		throw new UnsupportedOperationException("Architecture steps are not available in this client");
 	}
 
+	/** Splits a document into ordered parts of numbered lines. No model is called. */
+	default RequirementChunks requirementChunks(String text) {
+		throw new UnsupportedOperationException("Requirement extraction is not available in this client");
+	}
+
+	default GeneratedResult extractRequirements(JsonNode lines) {
+		throw new UnsupportedOperationException("Requirement extraction is not available in this client");
+	}
+
+	record RequirementChunks(JsonNode chunks, String promptVersion) {
+	}
+
 	record ArchitectureStoryInput(String key, String title, String asA, String iWant, String soThat,
 			List<String> acceptanceCriteria, String priority) {
 	}
 
 	record ArchitectureStepRequest(List<ArchitectureStoryInput> stories, JsonNode startingPoint, JsonNode overview,
-			JsonNode dataModel) {
+			JsonNode dataModel, List<String> constraints) {
 	}
 
 	record ExtractedText(String text, int characters) {

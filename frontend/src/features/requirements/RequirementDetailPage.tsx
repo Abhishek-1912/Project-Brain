@@ -10,6 +10,10 @@ import { useProject } from '../projects/useProjects'
 import { useProjectTeam } from '../team/useProjectTeam'
 import { AnalysisView } from './AnalysisView'
 import { ClarificationList } from './ClarificationList'
+import { RequirementInventory } from './RequirementInventory'
+import { ReusedNotice } from './ReusedNotice'
+import { DocumentFile } from './DocumentFile'
+import { DocumentVersions } from './DocumentVersions'
 import { StoryList } from './StoryList'
 import { primaryButton, TestModeBanner } from './TestModeBanner'
 import {
@@ -97,15 +101,22 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
   const canRun = canManage && !archived
   const run = trackedRun.data ?? latestRun
   const running = start.isPending || Boolean(trackedRunId && (!trackedRun.data || isActiveRun(trackedRun.data)))
-  const failed = !running && run?.status === 'FAILED'
+  const reused = !running && Boolean(start.data?.reused)
+  const failed = !running && !reused && run?.status === 'FAILED'
+  const completed = !running && !reused && run?.status === 'SUCCEEDED'
+  const newQuestions = analysis.data?.newQuestions ?? 0
   const startFailure = start.error
     ? start.error instanceof ApiError
       ? start.error.message
       : 'The analysis didn’t start. Check your connection, then try again.'
     : null
 
-  function startRun() {
-    start.mutate(undefined, { onSuccess: (runId) => setStartedRunId(runId) })
+  function startRun(fresh = false) {
+    start.mutate(fresh, {
+      onSuccess: (accepted) => {
+        if (!accepted.reused) setStartedRunId(accepted.runId)
+      },
+    })
   }
 
   return (
@@ -116,11 +127,18 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
       <div className="mt-3 mb-4 flex min-h-9 flex-wrap items-center justify-between gap-3">
         <h2 className="min-w-0 text-lg font-semibold break-words text-text-primary">{document.data.name}</h2>
         {canRun && !failed && (
-          <button type="button" className={primaryButton} disabled={running} onClick={startRun}>
+          <button type="button" className={primaryButton} disabled={running} onClick={() => startRun()}>
             {analysis.data?.analysis ? 'Update analysis' : 'Analyze document'}
           </button>
         )}
       </div>
+      <DocumentFile document={document.data} />
+      <DocumentVersions document={document.data} canUpload={canRun} />
+      {analysis.data?.documentChanged && !running && (
+        <p role="status" className="mb-4 text-sm text-info">
+          Document changed, re-analysis required. The analysis below was made from an earlier version.
+        </p>
+      )}
       <TestModeBanner />
       <div aria-live="polite" className="mb-5">
         {running && (
@@ -131,19 +149,35 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
         {failed && (
           <InlineAlert title="Analysis failed" description={runErrorMessage(run.errorCode)}>
             {canRun && (
-              <button type="button" className={primaryButton} onClick={startRun}>
+              <button type="button" className={primaryButton} onClick={() => startRun()}>
                 Try again
               </button>
             )}
           </InlineAlert>
         )}
-        {!running && run?.status === 'SUCCEEDED' && <RunUsage run={run} />}
+        {reused && (
+          <ReusedNotice
+            message="Existing analysis reused. Nothing changed since the last run."
+            action="Re-analyze from scratch"
+            explanation="The AI reads the document again and uses tokens. Your answers and “not needed” choices are kept. Only questions you don’t already have are added."
+            canRun={canRun}
+            onConfirm={() => startRun(true)}
+          />
+        )}
+        {completed && analysis.data?.analysis && (
+          <p className="text-sm text-text-primary">
+            Analysis completed.{' '}
+            {newQuestions === 0 ? 'No new questions.' : `${newQuestions} new question${newQuestions === 1 ? '' : 's'}.`}
+          </p>
+        )}
+        {completed && <RunUsage run={run!} />}
         {startFailure && !running && (
           <p role="alert" className="mt-2 text-sm text-error-text">
             {startFailure}
           </p>
         )}
       </div>
+      <RequirementInventory orgId={org.id} documentId={documentId} canRun={canRun} canEdit={canAnswer} />
       {analysis.isPending ? (
         <LoadingState label="Loading analysis" />
       ) : !analysis.data ? (

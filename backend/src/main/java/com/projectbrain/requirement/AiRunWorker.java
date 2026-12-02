@@ -45,16 +45,23 @@ class AiRunWorker {
 
 	private final ArchitectureRunner architecture;
 
+	private final RequirementExtractionRunner requirements;
+
 	private final AiServiceClient ai;
 
 	private final ProjectLookup projects;
 
 	private final AuditLog auditLog;
 
+	private final StoryBacklogRunner backlog;
+
 	private final ThreadPoolTaskExecutor executor;
 
 	AiRunWorker(OrgTx orgTx, AiRunStore store, AnalysisService analyses, StoryService stories, AiServiceClient ai,
-			ProjectLookup projects, AuditLog auditLog, ArchitectureRunner architecture) {
+			ProjectLookup projects, AuditLog auditLog, ArchitectureRunner architecture,
+			RequirementExtractionRunner requirements, StoryBacklogRunner backlog) {
+		this.backlog = backlog;
+		this.requirements = requirements;
 		this.orgTx = orgTx;
 		this.store = store;
 		this.analyses = analyses;
@@ -93,6 +100,12 @@ class AiRunWorker {
 			if ("ARCHITECTURE".equals(job.runType())) {
 				architecture.run(job);
 			}
+			else if ("REQUIREMENTS".equals(job.runType())) {
+				requirements.run(job);
+			}
+			else if ("STORIES".equals(job.runType()) && backlog.applies(job)) {
+				backlog.run(job);
+			}
 			else if ("STORIES".equals(job.runType())) {
 				execute(job, () -> stories.loadInput(job.orgId(), job.documentId()),
 						input -> ai.generateStories(input.request()),
@@ -101,9 +114,11 @@ class AiRunWorker {
 			}
 			else {
 				execute(job, () -> analyses.loadInput(job.orgId(), job.documentId()),
-						input -> ai.analyze(input.text(), input.answers()),
-						(input, generated) -> analyses.save(job.orgId(), job.documentId(), job.runId(), job.actor(),
-								generated.result()));
+						input -> ai.analyze(input.text(), input.answers(), input.alreadyAsked(), input.requirements()),
+						(input, generated) -> {
+							analyses.save(job.orgId(), job.documentId(), job.runId(), job.actor(), generated.result());
+							store.setFingerprint(job.orgId(), job.runId(), input.fingerprint());
+						});
 			}
 		}
 		catch (RuntimeException ex) {

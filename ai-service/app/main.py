@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from .agent.runner import stream_run, toolbox_factory
+from .chunking import chunk_document
 from .config import MAX_FILE_BYTES, MAX_TEXT_CHARACTERS
 from .extract import ExtractionError, extract_text
 from .providers import get_provider, provider_factory
@@ -21,15 +22,21 @@ from .generation import (
 from .model_call import call_model
 from .provider import AiProvider, ProviderError
 from .prompts import architecture_payload
+from .requirement_extractor import REQUIREMENTS_VERSION, extract_requirements
+from .story_generator import check_stories, generate_module_stories
 from .schemas import (
     AgentRunRequest,
     AnalyzeRequest,
+    ModuleStoriesRequest,
+    StoryCheckRequest,
     AnswerRequest,
     ArchitectureApiDesignRequest,
     ArchitectureDataModelRequest,
     ArchitectureOverviewRequest,
+    ChunkRequest,
     ContractDraftRequest,
     EmbedRequest,
+    ExtractRequirementsRequest,
     ModelCallRequest,
     ReleaseNotesRequest,
     StoriesRequest,
@@ -90,6 +97,36 @@ def stories(
     request: StoriesRequest, provider: AiProvider = Depends(get_provider)
 ) -> dict[str, Any]:
     result, usage = generate_stories(provider, request)
+    return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
+
+
+@app.post("/v1/stories/module")
+def module_stories(
+    request: ModuleStoriesRequest, provider: AiProvider = Depends(get_provider)
+) -> dict[str, Any]:
+    result, usage = generate_module_stories(provider, request)
+    return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
+
+
+@app.post("/v1/stories/check")
+def story_check(
+    request: StoryCheckRequest, provider: AiProvider = Depends(get_provider)
+) -> dict[str, Any]:
+    result, usage = check_stories(provider, request)
+    return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
+
+
+@app.post("/v1/requirements/chunks")
+def requirement_chunks(request: ChunkRequest) -> dict[str, Any]:
+    chunks = [chunk.model_dump(by_alias=True) for chunk in chunk_document(request.text)]
+    return {"chunks": chunks, "promptVersion": REQUIREMENTS_VERSION}
+
+
+@app.post("/v1/requirements/extract")
+def requirements(
+    request: ExtractRequirementsRequest, provider: AiProvider = Depends(get_provider)
+) -> dict[str, Any]:
+    result, usage = extract_requirements(provider, request)
     return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
 
 
