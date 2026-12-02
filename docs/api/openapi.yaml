@@ -16,6 +16,8 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: Plans
+    description: Plans, subscriptions and usage limits
   - name: Reports
     description: Project cost entries, estimates, the exchange rate and profitability reports
   - name: Commercial
@@ -4555,6 +4557,22 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /organizations/{orgId}/subscription:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Plans]
+      operationId: getSubscription
+      summary: The plan, its status and the usage against each limit, readable by any member
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -7078,3 +7096,22 @@ components:
         resultUnavailable: { type: [string, 'null'], enum: [NO_RATE, OTHER_CURRENCY, null], description: 'NO_RATE: AI cost but no exchange rate. OTHER_CURRENCY: invoices in another currency were left out of this month, while their projects costs are still counted' }
         receivedInclTax: { $ref: '#/components/schemas/Money' }
         otherCurrencyInvoices: { type: integer, description: 'Invoices in another currency left out of this month' }
+    LimitView:
+      type: object
+      required: [limit, label, max, used]
+      properties:
+        limit: { type: string, enum: [members, projects, agentRunsPerMonth, storageMb, integrations, concurrentCodingRuns, aiMonthlyUsd, aiMonthlyTokens] }
+        label: { type: string }
+        max: { description: 'A number, a string of dollars for aiMonthlyUsd, or null when unlimited' }
+        used: { type: [integer, 'null'], description: 'Null for the AI ceilings, which are used on the usage page' }
+    SubscriptionView:
+      type: object
+      required: [planKey, planName, status, effectiveStatus, readOnly, limits]
+      properties:
+        planKey: { type: string }
+        planName: { type: string }
+        status: { type: string, enum: [TRIAL, ACTIVE, SUSPENDED, CANCELLED] }
+        effectiveStatus: { type: string, enum: [TRIAL, ACTIVE, SUSPENDED, CANCELLED, TRIAL_ENDED] }
+        trialEndsAt: { type: [string, 'null'], format: date-time }
+        readOnly: { type: boolean }
+        limits: { type: array, items: { $ref: '#/components/schemas/LimitView' } }

@@ -35,7 +35,11 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(ForbiddenException.class)
 	ResponseEntity<Object> forbidden(ForbiddenException ex) {
-		return problem(403, ex.getMessage());
+		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), ex.getMessage());
+		if (ex.code() != null) {
+			body.setProperty("code", ex.code());
+		}
+		return respond(body);
 	}
 
 	@ExceptionHandler(ConflictException.class)
@@ -44,6 +48,7 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
 		if (ex.code() != null) {
 			body.setProperty("code", ex.code());
 		}
+		ex.properties().forEach(body::setProperty);
 		return respond(body);
 	}
 

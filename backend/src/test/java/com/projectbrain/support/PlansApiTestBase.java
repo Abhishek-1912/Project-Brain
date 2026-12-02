@@ -26,4 +26,12 @@ public abstract class PlansApiTestBase extends CommercialApiTestBase {
 				json, o.id());
 	}
 
+	/** An uploaded requirement document of the given size in bytes. */
+	protected static void seedDocument(Org o, UUID project, int sizeBytes) throws SQLException {
+		execute("INSERT INTO brain.requirement_documents (id, organization_id, project_id, name, media_type, size_bytes, "
+				+ "sha256, extracted_text, dummy_data_confirmed, uploaded_by) "
+				+ "VALUES (?, ?, ?, 'dummy.md', 'text/markdown', ?, ?, 'Dummy', true, ?)", UUID.randomUUID(), o.id(),
+				project, sizeBytes, UUID.randomUUID().toString().replace("-", "").repeat(2), o.owner());
+	}
+
 }
