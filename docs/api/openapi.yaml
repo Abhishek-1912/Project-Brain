@@ -7016,15 +7016,15 @@ components:
         rows: { type: array, items: { $ref: '#/components/schemas/ProjectReportRow' } }
     ProjectReportRow:
       type: object
-      required: [projectId, name, status, currency, revenueInvoiced, revenueReceived, actualCost]
+      required: [projectId, name, status, currency, actualCost]
       properties:
         projectId: { type: string, format: uuid }
         name: { type: string }
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
         clientName: { type: [string, 'null'] }
         currency: { type: string }
-        revenueInvoiced: { $ref: '#/components/schemas/Money' }
-        revenueReceived: { $ref: '#/components/schemas/Money' }
+        revenueInvoiced: { type: [string, 'null'], description: 'Empty when the project has invoices in more than one currency' }
+        revenueReceived: { type: [string, 'null'], description: 'Without tax. Empty when the project has invoices in more than one currency' }
         actualCost: { $ref: '#/components/schemas/Money' }
         marginInvoiced: { type: [string, 'null'] }
         marginInvoicedPercent: { type: [string, 'null'] }
@@ -7033,12 +7033,13 @@ components:
         marginUnavailable: { $ref: '#/components/schemas/MarginUnavailable' }
     ReportRevenue:
       type: object
-      required: [currency, invoiced, received, receivedExTax]
+      required: [currency]
+      description: 'The three amounts are empty when the project has invoices in more than one currency'
       properties:
         currency: { type: string }
-        invoiced: { $ref: '#/components/schemas/Money' }
-        received: { $ref: '#/components/schemas/Money' }
-        receivedExTax: { $ref: '#/components/schemas/Money' }
+        invoiced: { type: [string, 'null'] }
+        received: { type: [string, 'null'] }
+        receivedExTax: { type: [string, 'null'] }
     ReportCostLine:
       type: object
       required: [kind, overEstimate]
@@ -7074,6 +7075,6 @@ components:
         revenueInvoiced: { $ref: '#/components/schemas/Money' }
         actualCost: { $ref: '#/components/schemas/Money' }
         result: { type: [string, 'null'] }
-        resultUnavailable: { type: [string, 'null'], enum: [NO_RATE, null] }
+        resultUnavailable: { type: [string, 'null'], enum: [NO_RATE, OTHER_CURRENCY, null], description: 'NO_RATE: AI cost but no exchange rate. OTHER_CURRENCY: invoices in another currency were left out of this month, while their projects costs are still counted' }
         receivedInclTax: { $ref: '#/components/schemas/Money' }
         otherCurrencyInvoices: { type: integer, description: 'Invoices in another currency left out of this month' }

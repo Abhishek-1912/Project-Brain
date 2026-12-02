@@ -80,4 +80,21 @@ class ProjectReportApiTest extends CommercialApiTestBase {
 			.andExpect(jsonPath("$.actualCostTotal").value("0.00"));
 	}
 
+	@Test
+	void aProjectInTwoCurrenciesShowsNoRevenueFiguresAndNoMargin() throws Exception {
+		Org o = org();
+		seedBillingSettings(o, null, null);
+		UUID project = linkedProject(o, "Acme");
+		sentInvoiceFor(o, project, "INR", "1000");
+		sentInvoiceFor(o, project, "USD", "500");
+		addCost(o, project, "OTHER", "40", "2026-12-01");
+		JsonNode r = body(get(o.owner(), o.path("/reports/projects/" + project)).andExpect(status().isOk()));
+		assertThat(r.get("marginUnavailable").asString()).isEqualTo("MIXED_CURRENCY");
+		assertThat(r.get("marginInvoiced").isNull()).isTrue();
+		assertThat(r.get("revenue").get("invoiced").isNull()).isTrue();
+		assertThat(r.get("revenue").get("received").isNull()).isTrue();
+		assertThat(r.get("revenue").get("receivedExTax").isNull()).isTrue();
+		assertThat(r.get("actualCostTotal").asString()).isEqualTo("40.00");
+	}
+
 }

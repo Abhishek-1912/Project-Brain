@@ -5806,8 +5806,10 @@ export interface components {
             status: "ACTIVE" | "ARCHIVED";
             clientName?: string | null;
             currency: string;
-            revenueInvoiced: components["schemas"]["Money"];
-            revenueReceived: components["schemas"]["Money"];
+            /** @description Empty when the project has invoices in more than one currency */
+            revenueInvoiced?: string | null;
+            /** @description Without tax. Empty when the project has invoices in more than one currency */
+            revenueReceived?: string | null;
             actualCost: components["schemas"]["Money"];
             marginInvoiced?: string | null;
             marginInvoicedPercent?: string | null;
@@ -5815,11 +5817,12 @@ export interface components {
             marginReceivedPercent?: string | null;
             marginUnavailable?: components["schemas"]["MarginUnavailable"];
         };
+        /** @description The three amounts are empty when the project has invoices in more than one currency */
         ReportRevenue: {
             currency: string;
-            invoiced: components["schemas"]["Money"];
-            received: components["schemas"]["Money"];
-            receivedExTax: components["schemas"]["Money"];
+            invoiced?: string | null;
+            received?: string | null;
+            receivedExTax?: string | null;
         };
         ReportCostLine: {
             /** @enum {string} */
@@ -5854,8 +5857,11 @@ export interface components {
             revenueInvoiced: components["schemas"]["Money"];
             actualCost: components["schemas"]["Money"];
             result?: string | null;
-            /** @enum {string|null} */
-            resultUnavailable?: "NO_RATE" | null;
+            /**
+             * @description NO_RATE: AI cost but no exchange rate. OTHER_CURRENCY: invoices in another currency were left out of this month, while their projects costs are still counted
+             * @enum {string|null}
+             */
+            resultUnavailable?: "NO_RATE" | "OTHER_CURRENCY" | null;
             receivedInclTax: components["schemas"]["Money"];
             /** @description Invoices in another currency left out of this month */
             otherCurrencyInvoices: number;

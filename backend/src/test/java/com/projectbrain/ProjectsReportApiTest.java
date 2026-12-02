@@ -71,8 +71,10 @@ class ProjectsReportApiTest extends CommercialApiTestBase {
 		org.assertj.core.api.Assertions.assertThat(usdRow.get("marginUnavailable").asString()).isEqualTo("NOT_INR");
 		org.assertj.core.api.Assertions.assertThat(usdRow.get("marginInvoiced").isNull()).isTrue();
 		org.assertj.core.api.Assertions.assertThat(usdRow.get("actualCost").asString()).isEqualTo("50.00");
-		org.assertj.core.api.Assertions.assertThat(row(o, mixed, true).get("marginUnavailable").asString())
-			.isEqualTo("MIXED_CURRENCY");
+		JsonNode mixedRow = row(o, mixed, true);
+		org.assertj.core.api.Assertions.assertThat(mixedRow.get("marginUnavailable").asString()).isEqualTo("MIXED_CURRENCY");
+		org.assertj.core.api.Assertions.assertThat(mixedRow.get("revenueInvoiced").isNull()).isTrue();
+		org.assertj.core.api.Assertions.assertThat(mixedRow.get("revenueReceived").isNull()).isTrue();
 		org.assertj.core.api.Assertions.assertThat(row(o, good, true).get("marginInvoiced").asString()).isEqualTo("800.00");
 	}
 

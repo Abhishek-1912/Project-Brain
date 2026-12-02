@@ -72,6 +72,9 @@ class MonthsReportApiTest extends CommercialApiTestBase {
 		JsonNode current = month(o, NOW);
 		assertThat(current.get("revenueInvoiced").asString()).isEqualTo("500.00");
 		assertThat(current.get("otherCurrencyInvoices").asInt()).isEqualTo(1);
+		// The costs of the project billed in dollars are still counted, so a result would be wrong: none is shown.
+		assertThat(current.get("result").isNull()).isTrue();
+		assertThat(current.get("resultUnavailable").asString()).isEqualTo("OTHER_CURRENCY");
 	}
 
 	@Test

@@ -69,6 +69,17 @@ describe('project report', () => {
     expect(screen.getByText(/Margin on invoiced revenue/)).toHaveTextContent('65.85%')
   })
 
+  it('shows the reason instead of revenue figures for a project in more than one currency', async () => {
+    routes({}, report({
+      revenue: { currency: 'INR', invoiced: null, received: null, receivedExTax: null }, marginInvoiced: null,
+      marginInvoicedPercent: null, marginReceived: null, marginReceivedPercent: null, marginUnavailable: 'MIXED_CURRENCY',
+    }))
+    renderDetail()
+    const revenue = await screen.findByRole('region', { name: 'Revenue' })
+    expect(within(revenue).getByText('Invoices in more than one currency. Margin needs one.')).toBeInTheDocument()
+    expect(within(revenue).queryByText(/Invoiced \(before tax\)/)).not.toBeInTheDocument()
+  })
+
   it('explains the AI cost with and without an exchange rate', async () => {
     routes({}, report({
       aiCostUsd: '2.000000', rate: null, marginInvoiced: null, marginInvoicedPercent: null, marginReceived: null,

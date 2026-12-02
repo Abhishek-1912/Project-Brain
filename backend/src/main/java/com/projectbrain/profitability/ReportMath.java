@@ -15,6 +15,8 @@ final class ReportMath {
 
 	static final String NO_RATE = "NO_RATE";
 
+	static final String OTHER_CURRENCY = "OTHER_CURRENCY";
+
 	private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
 	private ReportMath() {

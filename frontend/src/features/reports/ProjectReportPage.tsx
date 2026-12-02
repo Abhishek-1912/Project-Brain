@@ -33,12 +33,18 @@ export function ProjectReportPage() {
 
       <section aria-label="Revenue" className="mt-4">
         <h3 className="font-semibold text-text-primary">Revenue</h3>
-        <p>Invoiced (before tax): {formatMoney(r.revenue.invoiced, r.revenue.currency)}</p>
-        <p>
-          Received: {formatMoney(r.revenue.received, r.revenue.currency)} with tax,{' '}
-          {formatMoney(r.revenue.receivedExTax, r.revenue.currency)} without
-        </p>
-        <p className="text-text-meta">Tax is not counted as revenue.</p>
+        {r.revenue.invoiced == null || r.revenue.received == null || r.revenue.receivedExTax == null ? (
+          <p>{unavailableText('MIXED_CURRENCY')}</p>
+        ) : (
+          <>
+            <p>Invoiced (before tax): {formatMoney(r.revenue.invoiced, r.revenue.currency)}</p>
+            <p>
+              Received: {formatMoney(r.revenue.received, r.revenue.currency)} with tax,{' '}
+              {formatMoney(r.revenue.receivedExTax, r.revenue.currency)} without
+            </p>
+            <p className="text-text-meta">Tax is not counted as revenue.</p>
+          </>
+        )}
       </section>
 
       <table aria-label="Costs" className="mt-4 w-full">

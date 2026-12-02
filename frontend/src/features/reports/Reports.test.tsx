@@ -70,6 +70,19 @@ describe('reports', () => {
     expect(within(screen.getByRole('list', { name: 'Projects by margin' })).queryByText('Dollars')).not.toBeInTheDocument()
   })
 
+  it('shows no revenue figures for a project in more than one currency', async () => {
+    serve({
+      [`GET ${BASE}/reports/projects`]: () =>
+        json(200, { rate: null, rows: [row({ name: 'Mixed', revenueInvoiced: null, revenueReceived: null, marginInvoiced: null,
+          marginInvoicedPercent: null, marginReceived: null, marginReceivedPercent: null, marginUnavailable: 'MIXED_CURRENCY' })] }),
+      [`GET ${BASE}/exchange-rate`]: () => json(200, { usdToInr: null, version: 0 }),
+    })
+    renderReports()
+    const group = await screen.findByRole('region', { name: 'Margin not available' })
+    expect(within(group).getByText('Invoices in more than one currency. Margin needs one.')).toBeInTheDocument()
+    expect(within(group).queryByText(/Invoiced/)).not.toBeInTheDocument()
+  })
+
   it('asks the server for all projects when Active only is unticked', async () => {
     const user = userEvent.setup()
     const calls = serve({
@@ -97,6 +110,20 @@ describe('reports', () => {
     expect(within(table).getByText('Set the exchange rate to include AI cost.')).toBeInTheDocument()
     expect(within(table).getByText('2026-12')).toBeInTheDocument()
     expect(screen.getByText(/2 invoices in another currency were left out/)).toBeInTheDocument()
+  })
+
+  it('says why a month has no result when invoices in another currency were left out', async () => {
+    const user = userEvent.setup()
+    serve({
+      [`GET ${BASE}/reports/projects`]: () => json(200, { rate: '83.5000', rows: [] }),
+      [`GET ${BASE}/reports/months`]: () =>
+        json(200, [month('2026-12', { result: null, resultUnavailable: 'OTHER_CURRENCY', otherCurrencyInvoices: 1 })]),
+      [`GET ${BASE}/exchange-rate`]: () => json(200, { usdToInr: '83.5000', version: 1 }),
+    })
+    renderReports()
+    await user.click(await screen.findByRole('tab', { name: 'Months' }))
+    const table = await screen.findByRole('table', { name: 'Months' })
+    expect(within(table).getByText('Invoices in another currency this month. Result needs rupees.')).toBeInTheDocument()
   })
 
   it('lets only the Owner change the exchange rate and says when it is not set', async () => {

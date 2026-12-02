@@ -3,6 +3,7 @@ export function unavailableText(code: string | null | undefined, currency?: stri
   if (code === 'NO_RATE') return 'Set the exchange rate to include AI cost.'
   if (code === 'NOT_INR') return `Revenue is in ${currency ?? 'another currency'}. Margin needs rupees.`
   if (code === 'MIXED_CURRENCY') return 'Invoices in more than one currency. Margin needs one.'
+  if (code === 'OTHER_CURRENCY') return 'Invoices in another currency this month. Result needs rupees.'
   return ''
 }
 

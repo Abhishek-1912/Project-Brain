@@ -278,7 +278,7 @@ Use the Owner, an Admin and a Member in the same organization. You need a projec
 | 158 | Edit an entry's amount and delete another. | The table and margins follow each change. |
 | 159 | Go back to **Reports**, **Projects** tab. | The project is ranked by margin on invoiced revenue with its client name, and shows revenue, cost, margin and percent. A project with only costs and no invoices shows a negative margin and no percent. |
 | 160 | Cancel an invoice of that project as the Owner and look at the report again. | The cancelled invoice's amount leaves the project's revenue at once. |
-| 161 | Open the **Months** tab. | Twelve months, newest first, with revenue invoiced, cost, result and received (tax included). A month with AI cost and no rate would show "—" and the reason. Invoices in another currency, if any, are left out and counted under the table. |
+| 161 | Open the **Months** tab. | Twelve months, newest first, with revenue invoiced, cost, result and received (tax included). A month with AI cost and no rate, or with invoices in another currency left out, shows "—" and the reason instead of a result. Invoices in another currency, if any, are counted under the table. |
 | 162 | In the portal profile try to open `/orgs/<id>/reports`. | No report opens. |
 
 ## Part 13: Records

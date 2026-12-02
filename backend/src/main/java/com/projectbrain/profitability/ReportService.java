@@ -79,7 +79,6 @@ class ReportService {
 	ProjectsReport projects(UUID orgId, boolean activeOnly) {
 		return orgTx.inOrg(orgId, Permission.MANAGE_COMMERCIAL, () -> {
 			Snapshot s = snapshot(orgId);
-			Set<UUID> active = new HashSet<>();
 			Set<UUID> ids = new HashSet<>(s.revenue.keySet());
 			s.kindSums.keySet().forEach(ids::add);
 			s.estimates.keySet().forEach(ids::add);
@@ -90,7 +89,6 @@ class ReportService {
 					continue;
 				}
 				shown.add(figures(s, project));
-				active.add(project.id());
 			}
 			List<Figures> usable = shown.stream().filter(f -> f.unavailable.isEmpty())
 				.sorted(Comparator.comparing((Figures f) -> f.marginInvoiced.amount()).reversed()
@@ -137,8 +135,9 @@ class ReportService {
 			ProjectRow row = row(s, f);
 			return new ProjectReport(project.id(), project.name(), project.status().name(),
 					s.clientNames.get(project.id()),
-					new Revenue(f.currency, ProfitabilityText.money(f.invoiced), ProfitabilityText.money(f.receivedInclTax),
-							ProfitabilityText.money(f.receivedExTax)),
+					f.revenueHidden ? new Revenue(f.currency, null, null, null)
+							: new Revenue(f.currency, ProfitabilityText.money(f.invoiced),
+									ProfitabilityText.money(f.receivedInclTax), ProfitabilityText.money(f.receivedExTax)),
 					lines, ProfitabilityText.usd(f.aiUsd), ProfitabilityText.rate(s.rate.orElse(null)),
 					ProfitabilityText.money(f.actualCost), row.marginInvoiced(), row.marginInvoicedPercent(),
 					row.marginReceived(), row.marginReceivedPercent(), row.marginUnavailable());
@@ -182,8 +181,11 @@ class ReportService {
 				BigDecimal rev = revenue.getOrDefault(month, BigDecimal.ZERO);
 				BigDecimal cost = entries.getOrDefault(month, BigDecimal.ZERO).add(aiRupees.getOrDefault(month, BigDecimal.ZERO));
 				boolean noRate = aiUsd.getOrDefault(month, BigDecimal.ZERO).signum() > 0 && rate.isEmpty();
+				// Costs of projects billed in another currency are still in the cost column, so a result would be wrong.
+				boolean otherCurrencyLeftOut = otherCurrency.getOrDefault(month, 0) > 0;
+				String unavailable = noRate ? ReportMath.NO_RATE : otherCurrencyLeftOut ? ReportMath.OTHER_CURRENCY : null;
 				rows.add(new MonthRow(month.toString(), ProfitabilityText.money(rev), ProfitabilityText.money(cost),
-						noRate ? null : ProfitabilityText.money(rev.subtract(cost)), noRate ? ReportMath.NO_RATE : null,
+						unavailable != null ? null : ProfitabilityText.money(rev.subtract(cost)), unavailable,
 						ProfitabilityText.money(received.getOrDefault(month, BigDecimal.ZERO)),
 						otherCurrency.getOrDefault(month, 0)));
 			}
@@ -229,6 +231,7 @@ class ReportService {
 			}
 		}
 		f.aiRupees = s.rate.isPresent() ? Optional.of(rupees) : Optional.empty();
+		f.revenueHidden = revenue != null && revenue.mixedCurrencies();
 		f.actualCost = f.developer.add(f.infrastructure).add(f.other).add(f.aiRupees.orElse(BigDecimal.ZERO));
 		f.unavailable = ReportMath.unavailable(revenue == null ? null : revenue.currency(),
 				revenue != null && revenue.mixedCurrencies(), f.aiUsd.signum() > 0, s.rate);
@@ -243,8 +246,8 @@ class ReportService {
 		String percentInvoiced = f.marginInvoiced == null ? null : ProfitabilityText.money(f.marginInvoiced.percent());
 		String percentReceived = f.marginReceived == null ? null : ProfitabilityText.money(f.marginReceived.percent());
 		return new ProjectRow(f.project.id(), f.project.name(), f.project.status().name(),
-				s.clientNames.get(f.project.id()), f.currency, ProfitabilityText.money(f.invoiced),
-				ProfitabilityText.money(f.receivedExTax), ProfitabilityText.money(f.actualCost),
+				s.clientNames.get(f.project.id()), f.currency, f.revenueHidden ? null : ProfitabilityText.money(f.invoiced),
+				f.revenueHidden ? null : ProfitabilityText.money(f.receivedExTax), ProfitabilityText.money(f.actualCost),
 				f.marginInvoiced == null ? null : ProfitabilityText.money(f.marginInvoiced.amount()), percentInvoiced,
 				f.marginReceived == null ? null : ProfitabilityText.money(f.marginReceived.amount()), percentReceived,
 				f.unavailable.orElse(null));
@@ -297,6 +300,9 @@ class ReportService {
 		ReportMath.Margin marginInvoiced;
 
 		ReportMath.Margin marginReceived;
+
+		/** More than one invoice currency: the revenue figures would be partial, so they are not shown. */
+		boolean revenueHidden;
 
 	}
 

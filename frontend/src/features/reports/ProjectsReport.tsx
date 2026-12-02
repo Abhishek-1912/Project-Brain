@@ -53,7 +53,8 @@ function ProjectItem({ orgId, row, money }: { orgId: string; row: ProjectReportR
       </span>
       <span className="text-right">
         <span className="block">
-          Invoiced {money(row.revenueInvoiced, row.currency)}, cost {money(row.actualCost)}
+          {row.revenueInvoiced != null && <>Invoiced {money(row.revenueInvoiced, row.currency)}, </>}
+          cost {money(row.actualCost)}
         </span>
         {row.marginUnavailable ? (
           <span className="block text-text-meta">{unavailableText(row.marginUnavailable, row.currency)}</span>

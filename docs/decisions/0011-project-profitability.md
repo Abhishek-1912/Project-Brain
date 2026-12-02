@@ -36,7 +36,8 @@ After part B the developer could bill clients, but nothing answered "did this pr
 **A wrong margin is worse than none**
 
 - A margin is hidden, with a reason, when revenue is not in rupees (`NOT_INR`), when a project has invoices in more than one currency (`MIXED_CURRENCY`), or when AI cost is above 0 and no rate is set (`NO_RATE`). Revenue and the entered costs still show. Such projects sit in their own "Margin not available" group at the bottom of the ranking, with no totals row.
-- The Months tab counts only rupee invoices, says how many it left out, and shows no result for a month with AI cost and no rate.
+- The Months tab counts only rupee invoices and says how many it left out. It shows no result for a month with AI cost and no rate (`NO_RATE`), or for a month where invoices in another currency were left out (`OTHER_CURRENCY`), because the costs of those projects are still in the cost column and the result would be wrong.
+- A project with invoices in more than one currency shows no revenue figures at all, not the most used currency's figures as if they were all of it.
 
 **Months and time zones**
 
