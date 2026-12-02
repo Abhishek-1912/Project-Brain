@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +40,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 class StoryService {
@@ -58,7 +60,10 @@ class StoryService {
 	private static final String COLUMNS = """
 			id, document_id, analysis_id, title, as_a, i_want, so_that, acceptance_criteria::text AS acceptance_criteria,
 			priority, job_role_id, source_quotes::text AS source_quotes, status, task_id, generated_by, created_at,
-			updated_at, version, epic, feature, requirement_codes::text AS requirement_codes
+			updated_at, version, epic, feature, requirement_codes::text AS requirement_codes, origin,
+			review_findings::text AS review_findings,
+			(SELECT COALESCE(jsonb_agg(w.depends_on_story_id), '[]'::jsonb) FROM brain.story_dependencies w
+			 WHERE w.organization_id = story_drafts.organization_id AND w.story_id = story_drafts.id)::text AS depends_on
 			""";
 
 	private final OrgTx orgTx;
@@ -113,7 +118,8 @@ class StoryService {
 				row.getString("status"), row.getObject("task_id", UUID.class),
 				row.getObject("generated_by", UUID.class), row.getObject("created_at", OffsetDateTime.class),
 				row.getObject("updated_at", OffsetDateTime.class), row.getLong("version"), false, row.getString("epic"),
-				row.getString("feature"), json.readTree(row.getString("requirement_codes")));
+				row.getString("feature"), json.readTree(row.getString("requirement_codes")), row.getString("origin"),
+				json.readTree(row.getString("review_findings")), json.readTree(row.getString("depends_on")));
 	}
 
 	PageResponse<StoryView> list(UUID orgId, UUID documentId, PageParams paging) {
@@ -165,7 +171,7 @@ class StoryService {
 					UPDATE brain.story_drafts
 					SET title = :title, as_a = :asA, i_want = :iWant, so_that = :soThat,
 					    acceptance_criteria = CAST(:criteria AS jsonb), priority = :priority, job_role_id = :jobRoleId,
-					    status = 'DRAFT', updated_at = now(), version = :nextVersion
+					    status = 'DRAFT', review_findings = '[]'::jsonb, updated_at = now(), version = :nextVersion
 					WHERE organization_id = :orgId AND id = :id
 					""")
 				.param("title", update.title().strip())
@@ -238,41 +244,258 @@ class StoryService {
 			.param("id", documentId)
 			.query(String.class)
 			.single();
-		// A draft someone saved after this run started is newer than the AI's work, so it stays.
-		jdbc.sql("""
-				DELETE FROM brain.story_drafts
-				WHERE organization_id = :orgId AND document_id = :documentId AND status = 'DRAFT'
-				  AND updated_at <= (
-				      SELECT started_at FROM brain.ai_runs WHERE organization_id = :orgId AND id = :runId
-				  )
+		// Anything a person wrote or edited stays. A story picked for regeneration is replaced.
+		List<UUID> selection = selection(orgId, runId);
+		List<Removed> removed = jdbc.sql("""
+				SELECT id, title, i_want, acceptance_criteria::text AS criteria FROM brain.story_drafts
+				WHERE organization_id = :orgId AND document_id = :documentId
+				  AND CASE WHEN :all THEN status = 'DRAFT' AND version = 0 AND origin = 'AI'
+				           ELSE status IN ('DRAFT', 'REJECTED')
+				                AND id IN (SELECT value::uuid FROM brain.ai_runs r,
+				                    jsonb_array_elements_text(r.story_selection) AS value
+				                    WHERE r.organization_id = :orgId AND r.id = :runId) END
+				ORDER BY created_at, id
+				FOR UPDATE
 				""")
 			.param("orgId", orgId)
 			.param("documentId", documentId)
 			.param("runId", runId)
-			.update();
-		Set<String> seen = new HashSet<>(jdbc.sql("""
-				SELECT title FROM brain.story_drafts
+			.param("all", selection.isEmpty())
+			.query((row, rowNumber) -> new Removed(row.getObject("id", UUID.class), row.getString("title"),
+					row.getString("i_want"), json.readTree(row.getString("criteria"))))
+			.list();
+		for (Removed story : removed) {
+			jdbc.sql("DELETE FROM brain.story_drafts WHERE organization_id = :orgId AND id = :id")
+				.param("orgId", orgId)
+				.param("id", story.id())
+				.update();
+		}
+		Map<String, UUID> byTitle = new HashMap<>();
+		jdbc.sql("""
+				SELECT id, title FROM brain.story_drafts
 				WHERE organization_id = :orgId AND document_id = :documentId AND status <> 'REJECTED'
 				""")
 			.param("orgId", orgId)
 			.param("documentId", documentId)
-			.query((row, rowNumber) -> titleKey(row.getString("title")))
-			.list());
-		int inserted = 0;
+			.query((row, rowNumber) -> Map.entry(titleKey(row.getString("title")), row.getObject("id", UUID.class)))
+			.list()
+			.forEach(entry -> byTitle.put(entry.getKey(), entry.getValue()));
+		int kept = byTitle.size();
+		List<String> added = new ArrayList<>();
+		Map<UUID, JsonNode> waiting = new LinkedHashMap<>();
 		for (JsonNode story : stories) {
-			if (seen.add(titleKey(story.get("title").asString()))) {
-				insert(orgId, projectId, documentId, analysisId, actor, story, documentText);
-				inserted++;
+			String key = titleKey(story.get("title").asString());
+			if (!byTitle.containsKey(key)) {
+				UUID id = insert(orgId, projectId, documentId, analysisId, actor, story, documentText, "AI");
+				byTitle.put(key, id);
+				added.add(story.get("title").asString().strip());
+				waiting.put(id, story.path("dependsOn"));
 			}
 		}
-		if (inserted == 0) {
+		if (added.isEmpty()) {
 			// Rolls back the delete above, so a useless result can never wipe the existing drafts.
 			throw new InvalidAiOutputException();
 		}
+		Map<UUID, Set<UUID>> edges = dependencies(orgId, documentId);
+		waiting.forEach((id, titles) -> {
+			for (JsonNode title : titles) {
+				UUID prerequisite = byTitle.get(titleKey(title.asString("")));
+				// A circle the model suggests is dropped: neither story could ever start.
+				if (prerequisite != null && !Dependencies.createsCycle(edges, id, prerequisite)
+						&& edges.computeIfAbsent(id, unused -> new HashSet<>()).add(prerequisite)) {
+					addDependency(orgId, id, prerequisite);
+				}
+			}
+		});
+		ObjectNode summary = json.createObjectNode();
+		summary.put("kept", kept);
+		summary.set("added", json.valueToTree(added));
+		summary.set("removed", json.valueToTree(removed));
+		jdbc.sql("UPDATE brain.ai_runs SET change_summary = CAST(:summary AS jsonb) WHERE organization_id = :orgId AND id = :id")
+			.param("summary", json.writeValueAsString(summary))
+			.param("orgId", orgId)
+			.param("id", runId)
+			.update();
 	}
 
-	private void insert(UUID orgId, UUID projectId, UUID documentId, UUID analysisId, UUID actor, JsonNode story,
-			String documentText) {
+	/** Must run inside an organization transaction. The stories a run was asked to replace; empty for all drafts. */
+	List<UUID> selection(UUID orgId, UUID runId) {
+		return jdbc.sql("""
+				SELECT value FROM brain.ai_runs r, jsonb_array_elements_text(r.story_selection) AS value
+				WHERE r.organization_id = :orgId AND r.id = :runId
+				""")
+			.param("orgId", orgId)
+			.param("runId", runId)
+			.query((row, rowNumber) -> UUID.fromString(row.getString("value")))
+			.list();
+	}
+
+	/** Must run inside an organization transaction. Checks the picked stories can be replaced and records them. */
+	void select(UUID orgId, UUID documentId, UUID runId, List<UUID> storyIds) {
+		for (UUID storyId : storyIds) {
+			boolean replaceable = jdbc.sql("""
+					SELECT EXISTS (SELECT 1 FROM brain.story_drafts
+					    WHERE organization_id = :orgId AND document_id = :documentId AND id = :id
+					      AND status IN ('DRAFT', 'REJECTED') AND jsonb_array_length(requirement_codes) > 0)
+					""")
+				.param("orgId", orgId)
+				.param("documentId", documentId)
+				.param("id", storyId)
+				.query(Boolean.class)
+				.single();
+			if (!replaceable) {
+				throw new UnprocessableException(
+						"Only draft or rejected stories linked to requirements can be regenerated one by one.");
+			}
+		}
+		jdbc.sql("UPDATE brain.ai_runs SET story_selection = CAST(:ids AS jsonb) WHERE organization_id = :orgId AND id = :id")
+			.param("ids", json.writeValueAsString(storyIds))
+			.param("orgId", orgId)
+			.param("id", runId)
+			.update();
+	}
+
+	/** Must run inside an organization transaction. The requirement codes of the given stories. */
+	Set<String> codesOf(UUID orgId, List<UUID> storyIds) {
+		Set<String> codes = new LinkedHashSet<>();
+		for (UUID storyId : storyIds) {
+			codes.addAll(jdbc.sql("""
+					SELECT code FROM brain.story_drafts s, jsonb_array_elements_text(s.requirement_codes) AS code
+					WHERE s.organization_id = :orgId AND s.id = :id
+					""")
+				.param("orgId", orgId)
+				.param("id", storyId)
+				.query(String.class)
+				.list());
+		}
+		return codes;
+	}
+
+	StoryView create(UUID orgId, UUID documentId, ManualStory story) {
+		UUID actor = currentUser.get().id();
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
+			analyses.requireDocument(orgId, documentId);
+			record Owner(UUID projectId, UUID approverRole) {
+			}
+			Owner owner = jdbc.sql("""
+					SELECT project_id, approver_job_role_id FROM brain.requirement_documents
+					WHERE organization_id = :orgId AND id = :id
+					""")
+				.param("orgId", orgId)
+				.param("id", documentId)
+				.query((row, rowNumber) -> new Owner(row.getObject("project_id", UUID.class),
+						row.getObject("approver_job_role_id", UUID.class)))
+				.single();
+			access.requireEditor(orgId, owner.projectId(), owner.approverRole(), actor);
+			access.requireWritable(orgId, owner.projectId());
+			validate(new StoryUpdate(story.title(), story.asA(), story.iWant(), story.soThat(),
+					story.acceptanceCriteria(), story.priority(), story.jobRoleId(), 0L));
+			if (story.jobRoleId() != null) {
+				jobRoles.requireActive(orgId, story.jobRoleId());
+			}
+			StoryBasis basis = analyses.storyBasis(orgId, documentId);
+			ObjectNode node = (ObjectNode) json.valueToTree(story);
+			node.remove(List.of("jobRoleId", "requirementCodes"));
+			node.set("requirementIds",
+					json.valueToTree(story.requirementCodes() == null ? List.of() : story.requirementCodes()));
+			UUID id = insert(orgId, owner.projectId(), documentId, basis.analysisId(), actor, node, "", "MANUAL");
+			jdbc.sql("UPDATE brain.story_drafts SET job_role_id = :role WHERE organization_id = :orgId AND id = :id")
+				.param("role", story.jobRoleId(), Types.OTHER)
+				.param("orgId", orgId)
+				.param("id", id)
+				.update();
+			auditLog.record(orgId, "STORY_ADDED", "STORY", id, Map.of("documentId", documentId.toString()));
+			return load(orgId, id);
+		});
+	}
+
+	/** Replaces the list of stories this one waits for. */
+	StoryView setDependencies(UUID orgId, UUID storyId, List<UUID> prerequisites) {
+		UUID actor = currentUser.get().id();
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
+			Target target = lockTarget(orgId, storyId);
+			access.requireEditor(orgId, target.projectId(), target.approverRole(), actor);
+			access.requireWritable(orgId, target.projectId());
+			if ("CONVERTED".equals(target.status())) {
+				throw new ConflictException("This story is already a task and can't be changed.");
+			}
+			Map<UUID, Set<UUID>> edges = dependencies(orgId, target.documentId());
+			edges.remove(storyId);
+			jdbc.sql("DELETE FROM brain.story_dependencies WHERE organization_id = :orgId AND story_id = :id")
+				.param("orgId", orgId)
+				.param("id", storyId)
+				.update();
+			for (UUID prerequisite : new LinkedHashSet<>(prerequisites == null ? List.<UUID>of() : prerequisites)) {
+				boolean known = jdbc.sql("""
+						SELECT EXISTS (SELECT 1 FROM brain.story_drafts
+						    WHERE organization_id = :orgId AND document_id = :documentId AND id = :id)
+						""")
+					.param("orgId", orgId)
+					.param("documentId", target.documentId())
+					.param("id", prerequisite)
+					.query(Boolean.class)
+					.single();
+				if (!known || Dependencies.createsCycle(edges, storyId, prerequisite)) {
+					throw new UnprocessableException(
+							"A story can only wait for other stories of this document, and never in a circle.");
+				}
+				edges.computeIfAbsent(storyId, unused -> new HashSet<>()).add(prerequisite);
+				addDependency(orgId, storyId, prerequisite);
+			}
+			auditLog.record(orgId, "STORY_DEPENDENCIES_SET", "STORY", storyId, Map.of("count", edges.getOrDefault(storyId, Set.of()).size()));
+			return load(orgId, storyId);
+		});
+	}
+
+	List<HistoryEntry> history(UUID orgId, UUID documentId) {
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			analyses.requireDocument(orgId, documentId);
+			return jdbc.sql("""
+					SELECT id, created_at, change_summary::text AS summary FROM brain.ai_runs
+					WHERE organization_id = :orgId AND document_id = :documentId AND change_summary IS NOT NULL
+					ORDER BY created_at DESC, id
+					LIMIT 20
+					""")
+				.param("orgId", orgId)
+				.param("documentId", documentId)
+				.query((row, rowNumber) -> new HistoryEntry(row.getObject("id", UUID.class),
+						row.getObject("created_at", OffsetDateTime.class), json.readTree(row.getString("summary"))))
+				.list();
+		});
+	}
+
+	private Map<UUID, Set<UUID>> dependencies(UUID orgId, UUID documentId) {
+		Map<UUID, Set<UUID>> edges = new HashMap<>();
+		jdbc.sql("""
+				SELECT w.story_id, w.depends_on_story_id FROM brain.story_dependencies w
+				JOIN brain.story_drafts s ON s.organization_id = w.organization_id AND s.id = w.story_id
+				WHERE w.organization_id = :orgId AND s.document_id = :documentId
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.query((row, rowNumber) -> Map.entry(row.getObject("story_id", UUID.class),
+					row.getObject("depends_on_story_id", UUID.class)))
+			.list()
+			.forEach(edge -> edges.computeIfAbsent(edge.getKey(), unused -> new HashSet<>()).add(edge.getValue()));
+		return edges;
+	}
+
+	private void addDependency(UUID orgId, UUID storyId, UUID prerequisite) {
+		jdbc.sql("""
+				INSERT INTO brain.story_dependencies (organization_id, story_id, depends_on_story_id)
+				VALUES (:orgId, :storyId, :prerequisite)
+				""")
+			.param("orgId", orgId)
+			.param("storyId", storyId)
+			.param("prerequisite", prerequisite)
+			.update();
+	}
+
+	private UUID insert(UUID orgId, UUID projectId, UUID documentId, UUID analysisId, UUID actor, JsonNode story,
+			String documentText, String origin) {
+		UUID id = UUID.randomUUID();
 		JsonNode role = story.get("jobRole");
 		UUID jobRoleId = role != null && role.isString() ? jobRoles.findActiveByName(orgId, role.asString().strip()).orElse(null)
 				: null;
@@ -294,12 +517,12 @@ class StoryService {
 				INSERT INTO brain.story_drafts
 				    (id, organization_id, project_id, document_id, analysis_id, title, as_a, i_want, so_that,
 				     acceptance_criteria, priority, job_role_id, source_quotes, generated_by, created_at, epic, feature,
-				     requirement_codes)
+				     requirement_codes, origin, review_findings)
 				VALUES (:id, :orgId, :projectId, :documentId, :analysisId, :title, :asA, :iWant, :soThat,
 				        CAST(:criteria AS jsonb), :priority, :jobRoleId, CAST(:quotes AS jsonb), :actor, clock_timestamp(),
-				        :epic, :feature, CAST(:codes AS jsonb))
+				        :epic, :feature, CAST(:codes AS jsonb), :origin, CAST(:findings AS jsonb))
 				""")
-			.param("id", UUID.randomUUID())
+			.param("id", id)
 			.param("orgId", orgId)
 			.param("projectId", projectId)
 			.param("documentId", documentId)
@@ -316,7 +539,10 @@ class StoryService {
 			.param("epic", story.path("epic").asString(null), Types.VARCHAR)
 			.param("feature", story.path("feature").asString(null), Types.VARCHAR)
 			.param("codes", story.has("requirementIds") ? json.writeValueAsString(story.get("requirementIds")) : "[]")
+			.param("origin", origin)
+			.param("findings", story.has("findings") ? json.writeValueAsString(story.get("findings")) : "[]")
 			.update();
+		return id;
 	}
 
 	/** Must run inside an organization transaction. The requirements approved stories already deliver. */
@@ -325,7 +551,8 @@ class StoryService {
 				SELECT DISTINCT code
 				FROM brain.story_drafts s, jsonb_array_elements_text(s.requirement_codes) AS code
 				WHERE s.organization_id = :orgId AND s.document_id = :documentId
-				  AND s.status IN ('APPROVED', 'CONVERTED')
+				  AND (s.status IN ('APPROVED', 'CONVERTED')
+				       OR (s.status = 'DRAFT' AND (s.version > 0 OR s.origin = 'MANUAL')))
 				ORDER BY code
 				""")
 			.param("orgId", orgId)
@@ -350,7 +577,8 @@ class StoryService {
 	private List<String> keptTitles(UUID orgId, UUID documentId) {
 		return jdbc.sql("""
 				SELECT title FROM brain.story_drafts
-				WHERE organization_id = :orgId AND document_id = :documentId AND status IN ('APPROVED', 'CONVERTED')
+				WHERE organization_id = :orgId AND document_id = :documentId
+				  AND (status IN ('APPROVED', 'CONVERTED') OR (status = 'DRAFT' AND (version > 0 OR origin = 'MANUAL')))
 				ORDER BY created_at, id
 				""")
 			.param("orgId", orgId)
@@ -492,6 +720,16 @@ class StoryService {
 		return title.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").strip();
 	}
 
+	record ManualStory(String title, String asA, String iWant, String soThat, List<String> acceptanceCriteria,
+			String priority, UUID jobRoleId, String epic, String feature, List<String> requirementCodes) {
+	}
+
+	record HistoryEntry(UUID runId, OffsetDateTime createdAt, JsonNode changes) {
+	}
+
+	private record Removed(UUID id, String title, String iWant, JsonNode acceptanceCriteria) {
+	}
+
 	record StoryInput(UUID analysisId, StoriesRequest request) {
 	}
 
@@ -502,12 +740,13 @@ class StoryService {
 	record StoryView(UUID id, UUID documentId, UUID analysisId, String title, String asA, String iWant, String soThat,
 			JsonNode acceptanceCriteria, String priority, UUID jobRoleId, JsonNode sourceQuotes, String status,
 			UUID taskId, UUID generatedBy, OffsetDateTime createdAt, OffsetDateTime updatedAt, long version,
-			boolean canReview, String epic, String feature, JsonNode requirementCodes) {
+			boolean canReview, String epic, String feature, JsonNode requirementCodes, String origin,
+			JsonNode reviewFindings, JsonNode dependsOn) {
 
 		StoryView withCanReview(boolean value) {
 			return new StoryView(id, documentId, analysisId, title, asA, iWant, soThat, acceptanceCriteria, priority,
 					jobRoleId, sourceQuotes, status, taskId, generatedBy, createdAt, updatedAt, version, value, epic,
-					feature, requirementCodes);
+					feature, requirementCodes, origin, reviewFindings, dependsOn);
 		}
 
 	}

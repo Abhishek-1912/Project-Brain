@@ -46,7 +46,7 @@ def test_analysis_returns_required_sections(client, auth_headers, use_provider):
     assert body["usage"] == {
         "provider": "fake",
         "model": "fake-model",
-        "promptVersion": "analysis-v3",
+        "promptVersion": "analysis-v4",
         "inputTokens": 10,
         "outputTokens": 5,
     }
@@ -149,7 +149,7 @@ def test_failed_run_reports_tokens_from_every_attempt(client, auth_headers, use_
 
     assert response.status_code == 502
     assert response.json()["code"] == "INVALID_OUTPUT"
-    assert response.json()["usage"]["promptVersion"] == "analysis-v3"
+    assert response.json()["usage"]["promptVersion"] == "analysis-v4"
     assert response.json()["usage"]["inputTokens"] == 20
     assert response.json()["usage"]["outputTokens"] == 10
 

@@ -105,6 +105,19 @@ class AgentRunApiTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void aTaskWaitsForItsPrerequisiteToBeDone() throws Exception {
+		Fixture f = fixture();
+		UUID first = task(f, "TODO", f.backend, true);
+		execute("INSERT INTO brain.task_dependencies (organization_id, task_id, depends_on_task_id) VALUES (?, ?, ?)",
+				f.org, f.task, first);
+		start(f, f.member, f.task, f.agent).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("This task waits for")));
+		execute("UPDATE brain.tasks SET status = 'DONE' WHERE id = ?", first);
+		ai.pause();
+		start(f, f.member, f.task, f.agent).andExpect(status().isAccepted());
+	}
+
+	@Test
 	void startingARunAcceptsItAndMovesTheTask() throws Exception {
 		Fixture f = fixture();
 		ai.pause();

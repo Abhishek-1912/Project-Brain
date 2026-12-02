@@ -20,7 +20,8 @@ final class GapQuestions {
 	private GapQuestions() {
 	}
 
-	record Gap(String key, String question, String reason, String category, boolean essential, String requirementCode) {
+	record Gap(String key, String question, String reason, String category, boolean essential, String requirementCode,
+			List<String> choices) {
 	}
 
 	/** An unclear requirement of the inventory. */
@@ -48,7 +49,7 @@ final class GapQuestions {
 			}
 			if (question != null) {
 				gaps.add(new Gap("DECISION:" + item, question, reason, decision.path("category").asString(null),
-						decision.path("essential").asBoolean(false), null));
+						decision.path("essential").asBoolean(false), null, choices(decision)));
 			}
 		}
 		for (JsonNode conflict : generated.path("conflicts")) {
@@ -60,16 +61,16 @@ final class GapQuestions {
 				second = swap;
 			}
 			gaps.add(new Gap("CONFLICT:" + first + ":" + second, text(conflict, "question"), text(conflict, "reason"),
-					"Conflict", true, first));
+					"Conflict", true, first, List.of()));
 		}
 		for (Unclear item : unclear) {
 			gaps.add(new Gap("UNCLEAR:" + item.code(), limit(item.question()),
 					limit(item.code() + " “" + item.title() + "” is unclear."), "Unclear requirement", false,
-					item.code()));
+					item.code(), List.of()));
 		}
 		for (JsonNode question : generated.path("questions")) {
 			String asked = text(question, "question");
-			gaps.add(new Gap(QuestionKeys.key(asked), asked, text(question, "reason"), null, false, null));
+			gaps.add(new Gap(QuestionKeys.key(asked), asked, text(question, "reason"), null, false, null, List.of()));
 		}
 		return gaps;
 	}
@@ -81,6 +82,16 @@ final class GapQuestions {
 			throw new InvalidAiOutputException();
 		}
 		return value.asString().strip();
+	}
+
+	private static List<String> choices(JsonNode decision) {
+		List<String> result = new ArrayList<>();
+		for (JsonNode choice : decision.path("choices")) {
+			if (choice.isString() && !choice.asString().isBlank() && result.size() < 5) {
+				result.add(limit(choice.asString().strip()));
+			}
+		}
+		return result;
 	}
 
 	private static String limit(String value) {

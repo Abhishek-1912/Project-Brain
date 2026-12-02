@@ -115,3 +115,12 @@ def test_invalid_output_twice_is_reported(client, auth_headers, use_provider):
     response = client.post("/v1/requirements/extract", json=chunk_body(), headers=auth_headers)
 
     assert response.json()["code"] == "INVALID_OUTPUT"
+
+
+def test_page_markers_become_part_of_the_section_and_are_not_lines():
+    chunks = chunk_document("[Page 1]\n# Backend\n- Login\n[Page 2]\n- Contact form")
+
+    lines = chunks[0].lines
+    assert [line.text for line in lines] == ["# Backend", "- Login", "- Contact form"]
+    assert lines[1].section == "Backend (page 1)"
+    assert lines[2].section == "Backend (page 2)"

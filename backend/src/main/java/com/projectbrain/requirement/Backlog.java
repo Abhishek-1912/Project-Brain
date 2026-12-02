@@ -18,7 +18,7 @@ final class Backlog {
 	record Requirement(String code, String title, String category, String status, boolean sourceChanged) {
 	}
 
-	record Story(UUID id, String title, String status, boolean hasJobRole, List<String> codes) {
+	record Story(UUID id, String title, String status, boolean hasJobRole, List<String> codes, List<String> findings) {
 	}
 
 	record RequirementCoverage(String code, String title, String status, List<UUID> storyIds) {
@@ -56,6 +56,10 @@ final class Backlog {
 			}
 			if (!story.hasJobRole()) {
 				issues.add(new Issue(story.id(), story.title(), "No job role to review it."));
+				ok = false;
+			}
+			for (String finding : story.findings()) {
+				issues.add(new Issue(story.id(), story.title(), "AI check: " + finding));
 				ok = false;
 			}
 			String key = QuestionKeys.key(story.title());

@@ -61,9 +61,12 @@ class TaskService implements TaskCreator {
 
 	private final TestingRules testing;
 
-	TaskService(TaskRepository tasks, OrgTx orgTx, ProjectLookup projects, CurrentUserProvider currentUser,
+	private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
+
+	TaskService(org.springframework.jdbc.core.simple.JdbcClient jdbc, TaskRepository tasks, OrgTx orgTx, ProjectLookup projects, CurrentUserProvider currentUser,
 			AuditLog auditLog, JobRoleLookup jobRoles, TaskContractService contracts, AgentRunGuard agentRuns,
 			Releases releases, TestingRules testing) {
+		this.jdbc = jdbc;
 		this.testing = testing;
 		this.releases = releases;
 		this.agentRuns = agentRuns;
@@ -247,6 +250,19 @@ class TaskService implements TaskCreator {
 		contracts.createFromStory(orgId, projectId, task.getId(), jobRoleId, storyId, title, acceptanceCriteria,
 				approvedArchitectureVersionId != null);
 		return task.getId();
+	}
+
+	@Override
+	public void dependsOn(UUID orgId, UUID taskId, UUID prerequisiteTaskId) {
+		jdbc.sql("""
+				INSERT INTO brain.task_dependencies (organization_id, task_id, depends_on_task_id)
+				VALUES (:orgId, :taskId, :prerequisite)
+				ON CONFLICT DO NOTHING
+				""")
+			.param("orgId", orgId)
+			.param("taskId", taskId)
+			.param("prerequisite", prerequisiteTaskId)
+			.update();
 	}
 
 	TaskView get(UUID orgId, UUID taskId) {

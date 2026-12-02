@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -180,6 +181,49 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 			.isZero();
 	}
 
+	@Test
+	void handWrittenWorkSurvivesRegenerationAndDependenciesNeverCircle() throws Exception {
+		Fixture f = fixture();
+		seedJobRole(f.org, "Developer", true);
+		extract(f);
+		String document = "/api/v1/organizations/" + f.org + "/requirements/" + f.document;
+		String org = "/api/v1/organizations/" + f.org;
+		run(f, document + "/analyze");
+		run(f, document + "/stories/generate");
+		String body = mvc.perform(get(document + "/stories").with(as(f.owner))).andReturn().getResponse().getContentAsString();
+		String first = JsonPath.read(body, "$.items[0].id");
+		String second = JsonPath.read(body, "$.items[1].id");
+		assertThat((String) JsonPath.read(body, "$.items[1].dependsOn[0]")).isEqualTo(first);
+		mvc.perform(put(org + "/stories/" + first + "/dependencies").with(as(f.owner))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"storyIds\":[\"" + second + "\"]}"))
+			.andExpect(status().isUnprocessableContent());
+		String manual = """
+				{"title":"Backups run nightly","asA":"owner","iWant":"backups","soThat":"data is safe",
+				 "acceptanceCriteria":["A copy exists"],"priority":"LOW"}
+				""";
+		mvc.perform(post(document + "/stories").with(as(f.viewer)).contentType(MediaType.APPLICATION_JSON).content(manual))
+			.andExpect(status().isForbidden());
+		mvc.perform(post(document + "/stories").with(as(f.owner)).contentType(MediaType.APPLICATION_JSON).content(manual))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.origin").value("MANUAL"));
+		ai.storyCalls.clear();
+
+		String picked = "{\"storyIds\":[\"" + second + "\"]}";
+		String accepted = mvc.perform(post(document + "/stories/regenerate").with(as(f.owner))
+				.contentType(MediaType.APPLICATION_JSON).content(picked))
+			.andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
+		await(UUID.fromString(JsonPath.read(accepted, "$.runId")));
+
+		assertThat(ai.storyCalls).hasSize(1);
+		assertThat(ai.storyCalls.get(0).requirements()).extracting(item -> item.code()).containsExactly("REQ-002");
+		mvc.perform(get(document + "/stories").with(as(f.owner)))
+			.andExpect(jsonPath("$.items.length()").value(3))
+			.andExpect(jsonPath("$.items[0].id").value(first));
+		mvc.perform(get(document + "/story-history").with(as(f.viewer)))
+			.andExpect(jsonPath("$[0].changes.kept").value(2))
+			.andExpect(jsonPath("$[0].changes.removed[0].title").value("Story REQ-002"));
+	}
+
 	private static String item(String title, String refs) {
 		return "{\"title\":\"" + title + "\",\"description\":\"Sign in\",\"category\":\"AUTH\",\"module\":\"Auth\","
 				+ "\"priority\":\"HIGH\",\"lineRefs\":[" + refs + "],\"ambiguous\":false,\"question\":null}";
@@ -227,7 +271,10 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
-		UUID run = UUID.fromString(JsonPath.read(body, "$.runId"));
+		await(UUID.fromString(JsonPath.read(body, "$.runId")));
+	}
+
+	private void await(UUID run) throws Exception {
 		for (int attempt = 0; attempt < 200; attempt++) {
 			if (countRows("SELECT count(*) FROM brain.ai_runs WHERE id = ? AND status IN ('SUCCEEDED', 'FAILED')", run) == 1) {
 				return;
@@ -287,8 +334,8 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 			return new GeneratedResult(json.readTree("""
 					{"epic":"Access","stories":[{"title":"Story %s","asA":"admin","iWant":"it","soThat":"it works",
 					 "acceptanceCriteria":["It works"],"priority":"HIGH","jobRole":"Developer","feature":"Login",
-					 "requirementIds":["%s","REQ-999"]}]}
-					""".formatted(code, code)), new AiUsage("groq", "openai/gpt-oss-120b", "stories-v2", 7, 3));
+					 "requirementIds":["%s","REQ-999"],"dependsOn":["Story REQ-001","Story %s"]}]}
+					""".formatted(code, code, code)), new AiUsage("groq", "openai/gpt-oss-120b", "stories-v2", 7, 3));
 		}
 
 		@Override

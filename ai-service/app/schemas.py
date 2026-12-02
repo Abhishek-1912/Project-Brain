@@ -37,6 +37,8 @@ class DecisionVerdict(ApiModel):
     reason: str = Field(min_length=1, max_length=1000)
     source_quote: str | None = Field(default=None, max_length=1000)
     question: str | None = Field(default=None, max_length=1000)
+    # Likely answers a person can pick from.
+    choices: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=5)
     # Filled in from the checklist after the model answers.
     category: str | None = Field(default=None, max_length=60)
     essential: bool = False
@@ -90,6 +92,8 @@ class RequirementDetail(ApiModel):
 class ModuleStory(StoryDraft):
     feature: str = Field(min_length=1, max_length=120)
     requirement_ids: list[str] = Field(min_length=1, max_length=30)
+    # Titles of stories that must be finished before this one.
+    depends_on: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=10)
 
 
 class ModuleStoriesResult(ApiModel):
@@ -177,6 +181,29 @@ class ModuleStoriesRequest(ApiModel):
     active_job_roles: list[str] = Field(default_factory=list, max_length=100)
     rejection_comments: list[str] = Field(default_factory=list, max_length=100)
     kept_story_titles: list[str] = Field(default_factory=list, max_length=200)
+
+
+class ReviewedStory(ApiModel):
+    key: str = Field(min_length=1, max_length=20)
+    title: str = Field(min_length=1, max_length=200)
+    i_want: str = Field(min_length=1, max_length=1000)
+    acceptance_criteria: list[str] = Field(min_length=1, max_length=20)
+    requirement_codes: list[str] = Field(default_factory=list, max_length=30)
+
+
+class StoryCheckRequest(ApiModel):
+    stories: list[ReviewedStory] = Field(min_length=1, max_length=15)
+    requirements: list[RequirementDetail] = Field(default_factory=list, max_length=100)
+
+
+class StoryFinding(ApiModel):
+    key: str = Field(min_length=1, max_length=20)
+    kind: Literal["TOO_BROAD", "MIXED", "UNSUPPORTED", "PARTIAL"]
+    detail: str = Field(min_length=1, max_length=500)
+
+
+class StoryCheckResult(ApiModel):
+    findings: list[StoryFinding] = Field(max_length=60)
 
 
 EmbedText = Annotated[str, StringConstraints(min_length=1, max_length=2000)]

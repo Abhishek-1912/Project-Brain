@@ -1,5 +1,6 @@
 package com.projectbrain.requirement;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import com.projectbrain.requirement.AiRunStore.RunView;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.ServiceUnavailableException;
+import com.projectbrain.shared.web.UnprocessableException;
 import com.projectbrain.team.api.JobRoleLookup;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -40,6 +42,8 @@ class AiRunService {
 
 	private final AnalysisService analyses;
 
+	private final StoryService stories;
+
 	private final ArchitectureInputService architectureInputs;
 
 	private final ArchitectureVersionStore versions;
@@ -51,7 +55,7 @@ class AiRunService {
 	private final RunInputs inputs;
 
 	AiRunService(OrgTx orgTx, JdbcClient jdbc, AiRunStore store, AiRunWorker worker, ProjectLookup projects,
-			CurrentUserProvider currentUser, AuditLog auditLog, AnalysisService analyses,
+			CurrentUserProvider currentUser, AuditLog auditLog, AnalysisService analyses, StoryService stories,
 			ArchitectureInputService architectureInputs, ArchitectureVersionStore versions, JobRoleLookup jobRoles,
 			SpendGuard spend, RunInputs inputs) {
 		this.inputs = inputs;
@@ -64,13 +68,14 @@ class AiRunService {
 		this.currentUser = currentUser;
 		this.auditLog = auditLog;
 		this.analyses = analyses;
+		this.stories = stories;
 		this.architectureInputs = architectureInputs;
 		this.versions = versions;
 		this.jobRoles = jobRoles;
 	}
 
 	RunAccepted startAnalysis(UUID orgId, UUID documentId, boolean fresh) {
-		return start(orgId, documentId, "ANALYSIS", fresh);
+		return start(orgId, documentId, "ANALYSIS", fresh, List.of());
 	}
 
 	RunAccepted startArchitecture(UUID orgId, UUID projectId) {
@@ -98,15 +103,23 @@ class AiRunService {
 	}
 
 	RunAccepted startStories(UUID orgId, UUID documentId) {
-		return start(orgId, documentId, "STORIES", true);
+		return start(orgId, documentId, "STORIES", true, List.of());
+	}
+
+	/** Writes again only the picked stories. Everything else stays as it is. */
+	RunAccepted regenerateStories(UUID orgId, UUID documentId, List<UUID> storyIds) {
+		if (storyIds == null || storyIds.isEmpty() || storyIds.size() > 50) {
+			throw new UnprocessableException("Pick between 1 and 50 stories to regenerate.");
+		}
+		return start(orgId, documentId, "STORIES", true, storyIds);
 	}
 
 	RunAccepted startRequirements(UUID orgId, UUID documentId, boolean fresh) {
-		return start(orgId, documentId, "REQUIREMENTS", fresh);
+		return start(orgId, documentId, "REQUIREMENTS", fresh, List.of());
 	}
 
 	/** Unless {@code fresh}, a run whose inputs have not changed is answered with the earlier one and calls no model. */
-	private RunAccepted start(UUID orgId, UUID documentId, String runType, boolean fresh) {
+	private RunAccepted start(UUID orgId, UUID documentId, String runType, boolean fresh, List<UUID> selection) {
 		UUID actor = currentUser.get().id();
 		UUID runId = UUID.randomUUID();
 		// The worker starts only after this transaction commits, so it can always see the run.
@@ -129,6 +142,9 @@ class AiRunService {
 			}
 			if (!store.insert(runId, orgId, project, documentId, runType, actor)) {
 				throw new ConflictException("An AI run is already active for this document.");
+			}
+			if (!selection.isEmpty()) {
+				stories.select(orgId, documentId, runId, selection);
 			}
 			auditLog.record(orgId, "AI_RUN_STARTED", "AI_RUN", runId,
 					Map.of("runType", runType, "documentId", documentId.toString()));

@@ -84,6 +84,9 @@ def _extract_pdf(content: bytes) -> str:
             if total > MAX_TEXT_CHARACTERS * 2:
                 raise _too_long()
             parts.append(part)
+        # Page markers let a requirement point back at its page. Only pages with text get one, so a scan stays empty.
+        if len(parts) > 1:
+            parts = [f"[Page {number}]\n{part}" if part.strip() else part for number, part in enumerate(parts, start=1)]
     except ExtractionError:
         raise
     except Exception as error:

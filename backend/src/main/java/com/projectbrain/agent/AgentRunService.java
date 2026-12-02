@@ -212,6 +212,11 @@ class AgentRunService {
 			if (runs.hasActiveRun(orgId, taskId)) {
 				throw new ConflictException("An agent is already working on this task.");
 			}
+			List<String> waiting = tasks.unfinishedPrerequisites(orgId, taskId);
+			if (!waiting.isEmpty()) {
+				throw new ConflictException("This task waits for \"" + waiting.get(0) + "\""
+						+ (waiting.size() > 1 ? " and " + (waiting.size() - 1) + " more" : "") + ". Finish that first.");
+			}
 			if (!RUNNABLE.contains(task.status())) {
 				throw new ConflictException("Only a task in Backlog, Todo or In progress can be run.");
 			}

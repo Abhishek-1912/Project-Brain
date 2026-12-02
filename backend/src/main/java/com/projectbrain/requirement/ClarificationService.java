@@ -18,6 +18,7 @@ import com.projectbrain.plans.api.OrganizationAccess;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 class ClarificationService {
@@ -38,9 +39,12 @@ class ClarificationService {
 
 	private final ApplicationEventPublisher events;
 
+	private final JsonMapper json;
+
 	ClarificationService(OrgTx orgTx, JdbcClient jdbc, RequirementAccess access, CurrentUserProvider currentUser,
 			AuditLog auditLog,
-			ApplicationEventPublisher events, OrganizationAccess orgAccess) {
+			ApplicationEventPublisher events, OrganizationAccess orgAccess, JsonMapper json) {
+		this.json = json;
 		this.orgAccess = orgAccess;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
@@ -119,7 +123,7 @@ class ClarificationService {
 	private QuestionView load(UUID orgId, UUID questionId) {
 		return jdbc.sql("""
 				SELECT id, position, question, reason, status, answer, version, category, essential, requirement_code,
-				       needs_confirmation
+				       needs_confirmation, choices::text AS choices
 				FROM brain.clarification_questions
 				WHERE organization_id = :orgId AND id = :id
 				""")
@@ -129,7 +133,7 @@ class ClarificationService {
 					row.getString("question"), row.getString("reason"), row.getString("status"),
 					row.getString("answer"), row.getLong("version"), row.getString("category"),
 					row.getBoolean("essential"), row.getString("requirement_code"),
-					row.getBoolean("needs_confirmation")))
+					row.getBoolean("needs_confirmation"), json.readTree(row.getString("choices"))))
 			.single();
 	}
 

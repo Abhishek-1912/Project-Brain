@@ -180,9 +180,9 @@ class AnalysisService {
 			jdbc.sql("""
 					INSERT INTO brain.clarification_questions
 					    (id, organization_id, analysis_id, document_id, question_key, position, question, reason,
-					     category, essential, requirement_code)
+					     category, essential, requirement_code, choices)
 					VALUES (:id, :orgId, :analysisId, :documentId, :key, :position, :question, :reason,
-					     :category, :essential, :requirementCode)
+					     :category, :essential, :requirementCode, CAST(:choices AS jsonb))
 					""")
 				.param("id", UUID.randomUUID())
 				.param("orgId", orgId)
@@ -195,6 +195,7 @@ class AnalysisService {
 				.param("category", gap.category(), Types.VARCHAR)
 				.param("essential", gap.essential())
 				.param("requirementCode", gap.requirementCode(), Types.VARCHAR)
+				.param("choices", json.writeValueAsString(gap.choices()))
 				.update();
 		}
 	}
@@ -240,7 +241,7 @@ class AnalysisService {
 	private List<QuestionView> questions(UUID orgId, UUID documentId) {
 		return jdbc.sql("""
 				SELECT q.id, q.position, q.question, q.reason, q.status, q.answer, q.version, q.category, q.essential,
-				       q.requirement_code, q.needs_confirmation
+				       q.requirement_code, q.needs_confirmation, q.choices::text AS choices
 				FROM brain.clarification_questions q
 				JOIN brain.requirement_analyses a ON a.organization_id = q.organization_id AND a.id = q.analysis_id
 				WHERE q.organization_id = :orgId AND q.document_id = :documentId AND NOT q.superseded
@@ -252,7 +253,7 @@ class AnalysisService {
 					row.getString("question"), row.getString("reason"), row.getString("status"),
 					row.getString("answer"), row.getLong("version"), row.getString("category"),
 					row.getBoolean("essential"), row.getString("requirement_code"),
-					row.getBoolean("needs_confirmation")))
+					row.getBoolean("needs_confirmation"), json.readTree(row.getString("choices"))))
 			.list();
 	}
 
@@ -393,7 +394,7 @@ class AnalysisService {
 
 	record QuestionView(UUID id, int position, String question, String reason, String status, String answer,
 			long version, String category, boolean essential, String requirementCode,
-			boolean needsConfirmation) {
+			boolean needsConfirmation, JsonNode choices) {
 	}
 
 	record AnalysisResponse(AnalysisView analysis, List<QuestionView> questions, int newQuestions, boolean documentChanged,

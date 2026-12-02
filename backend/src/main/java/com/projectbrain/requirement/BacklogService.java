@@ -53,7 +53,8 @@ class BacklogService {
 					row.getBoolean("source_changed")))
 			.list();
 		List<Story> stories = jdbc.sql("""
-				SELECT id, title, status, job_role_id IS NOT NULL AS has_role, requirement_codes::text AS codes
+				SELECT id, title, status, job_role_id IS NOT NULL AS has_role, requirement_codes::text AS codes,
+				       review_findings::text AS findings
 				FROM brain.story_drafts
 				WHERE organization_id = :orgId AND document_id = :documentId
 				ORDER BY created_at, id
@@ -63,8 +64,10 @@ class BacklogService {
 			.query((row, rowNumber) -> {
 				List<String> codes = new ArrayList<>();
 				json.readTree(row.getString("codes")).forEach(code -> codes.add(code.asString()));
+				List<String> findings = new ArrayList<>();
+				json.readTree(row.getString("findings")).forEach(item -> findings.add(item.path("detail").asString("")));
 				return new Story(row.getObject("id", UUID.class), row.getString("title"), row.getString("status"),
-						row.getBoolean("has_role"), codes);
+						row.getBoolean("has_role"), codes, findings);
 			})
 			.list();
 		return Backlog.check(requirements, stories);

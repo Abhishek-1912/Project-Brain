@@ -50,7 +50,7 @@ class BacklogTest {
 	}
 
 	private static Story story(String title, String status, boolean role, String... codes) {
-		return new Story(UUID.randomUUID(), title, status, role, List.of(codes));
+		return new Story(UUID.randomUUID(), title, status, role, List.of(codes), List.of());
 	}
 
 }

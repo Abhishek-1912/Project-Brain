@@ -17,6 +17,8 @@ import com.projectbrain.project.api.ProjectStatus;
 import com.projectbrain.requirement.AiServiceClient.GeneratedResult;
 import com.projectbrain.requirement.AiServiceClient.ModuleStoriesRequest;
 import com.projectbrain.requirement.AiServiceClient.RequirementDetail;
+import com.projectbrain.requirement.AiServiceClient.ReviewedStory;
+import com.projectbrain.requirement.AiServiceClient.StoryCheckRequest;
 import com.projectbrain.requirement.AiServiceClient.StoriesRequest;
 import com.projectbrain.requirement.BacklogService.Module;
 import com.projectbrain.requirement.StoryService.StoryInput;
@@ -37,6 +39,8 @@ class StoryBacklogRunner {
 	static final int PER_CALL = 12;
 
 	private static final int GAP_ROUNDS = 2;
+
+	private static final int PER_CHECK = 15;
 
 	private static final int MAX_KEPT_TITLES = 200;
 
@@ -85,9 +89,26 @@ class StoryBacklogRunner {
 			if (!runs.markRunning(job.orgId(), job.runId())) {
 				throw new IllegalStateException("Run is no longer queued");
 			}
-			return new Start(stories.loadInput(job.orgId(), job.documentId()),
-					backlog.modules(job.orgId(), job.documentId()), backlog.constraints(job.orgId(), job.documentId()),
-					stories.deliveredByKeptStories(job.orgId(), job.documentId()));
+			List<UUID> selection = stories.selection(job.orgId(), job.runId());
+			List<Module> modules = backlog.modules(job.orgId(), job.documentId());
+			Set<String> delivered;
+			if (selection.isEmpty()) {
+				delivered = stories.deliveredByKeptStories(job.orgId(), job.documentId());
+			}
+			else {
+				// Only the picked stories' requirements are written again.
+				Set<String> wanted = stories.codesOf(job.orgId(), selection);
+				delivered = new LinkedHashSet<>();
+				for (Module module : modules) {
+					for (RequirementDetail requirement : module.requirements()) {
+						if (!wanted.contains(requirement.code())) {
+							delivered.add(requirement.code());
+						}
+					}
+				}
+			}
+			return new Start(stories.loadInput(job.orgId(), job.documentId()), modules,
+					backlog.constraints(job.orgId(), job.documentId()), delivered);
 		});
 		// The key covers everything the calls are made from, so a retry reuses only results that still apply.
 		String fingerprint = RunInputs.sha256("stories" + json.writeValueAsString(start));
@@ -133,6 +154,7 @@ class StoryBacklogRunner {
 				call.requirements().forEach(requirement -> asked.add(requirement.code()));
 				for (JsonNode story : result.get("stories")) {
 					ObjectNode copy = (ObjectNode) story.deepCopy();
+					copy.remove("findings");
 					copy.put("epic", result.get("epic").asString());
 					ArrayNode codes = copy.putArray("requirementIds");
 					story.path("requirementIds").forEach(code -> {
@@ -147,6 +169,7 @@ class StoryBacklogRunner {
 				}
 			}
 		}
+		review(job, start.modules(), written);
 		int parts = part;
 		write(job, () -> {
 			if (!written.isEmpty()) {
@@ -163,6 +186,60 @@ class StoryBacklogRunner {
 					Map.of("runType", "STORIES", "stories", written.size(), "parts", parts));
 			return null;
 		});
+	}
+
+	/**
+	 * A second look by the AI at what it wrote. It only adds warnings, so when it fails the stories are still saved.
+	 */
+	private void review(AiRunWorker.Job job, List<Module> modules, List<ObjectNode> written) {
+		Map<String, RequirementDetail> known = new LinkedHashMap<>();
+		modules.forEach(module -> module.requirements().forEach(item -> known.put(item.code(), item)));
+		for (int from = 0; from < written.size(); from += PER_CHECK) {
+			List<ObjectNode> batch = written.subList(from, Math.min(from + PER_CHECK, written.size()));
+			List<ReviewedStory> reviewed = new ArrayList<>();
+			Set<RequirementDetail> cited = new LinkedHashSet<>();
+			for (int index = 0; index < batch.size(); index++) {
+				ObjectNode story = batch.get(index);
+				List<String> criteria = new ArrayList<>();
+				story.path("acceptanceCriteria").forEach(item -> criteria.add(item.asString()));
+				List<String> codes = new ArrayList<>();
+				story.path("requirementIds").forEach(item -> {
+					codes.add(item.asString());
+					if (known.containsKey(item.asString())) {
+						cited.add(known.get(item.asString()));
+					}
+				});
+				reviewed.add(new ReviewedStory("S" + index, story.path("title").asString(""),
+						story.path("iWant").asString(""), criteria, codes));
+			}
+			GeneratedResult checked;
+			try {
+				checked = ai.checkStories(new StoryCheckRequest(reviewed, cited.stream().limit(100).toList()));
+			}
+			catch (AiServiceException ex) {
+				return;
+			}
+			if (checked == null) {
+				return;
+			}
+			write(job, () -> {
+				runs.addUsage(job.orgId(), job.runId(), checked.usage());
+				return null;
+			});
+			for (JsonNode finding : checked.result().path("findings")) {
+				String key = finding.path("key").asString("");
+				for (int index = 0; index < batch.size(); index++) {
+					if (key.equals("S" + index)) {
+						ObjectNode story = batch.get(index);
+						ArrayNode findings = story.has("findings") ? (ArrayNode) story.get("findings")
+								: story.putArray("findings");
+						findings.addObject()
+							.put("kind", finding.path("kind").asString(""))
+							.put("detail", finding.path("detail").asString(""));
+					}
+				}
+			}
+		}
 	}
 
 	/** Groups the requirements no story delivers yet by module, a manageable number at a time. */

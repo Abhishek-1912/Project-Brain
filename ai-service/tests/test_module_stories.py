@@ -29,3 +29,13 @@ def test_module_stories_require_a_token(client, use_provider):
 
     assert client.post("/v1/stories/module", json=BODY).status_code == 401
     assert provider.calls == []
+
+
+def test_story_check_drops_findings_for_unknown_stories(client, auth_headers, use_provider):
+    finding = {"kind": "TOO_BROAD", "detail": "Two screens"}
+    use_provider({"findings": [{**finding, "key": "S1"}, {**finding, "key": "S9"}]})
+    body = {"stories": [{"key": "S1", "title": "All", "iWant": "everything", "acceptanceCriteria": ["Works"]}]}
+
+    response = client.post("/v1/stories/check", json=body, headers=auth_headers)
+
+    assert [item["key"] for item in response.json()["result"]["findings"]] == ["S1"]

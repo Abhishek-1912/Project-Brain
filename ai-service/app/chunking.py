@@ -9,6 +9,7 @@ MAX_LINE_CHARACTERS = 1000
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 # Lines that almost always state something to build.
 _STRUCTURED = re.compile(r"^(?:[-*+•●▪◦○]\s+|\d{1,3}[.)]\s+|\|)|\b(?:GET|POST|PUT|PATCH|DELETE)\s+/")
+_PAGE = re.compile(r"^\[Page (\d{1,5})\]$")
 _TABLE_RULE = re.compile(r"^\|[\s:|-]*$")
 
 
@@ -25,15 +26,21 @@ def _pieces(text: str) -> list[str]:
 def _lines(text: str) -> list[DocumentLine]:
     headings: list[tuple[int, str]] = []
     found: list[tuple[str, str, bool]] = []
+    page = ""
     for raw in text.splitlines():
         stripped = raw.strip()
         if not stripped:
+            continue
+        marker = _PAGE.match(stripped)
+        if marker:
+            page = f"page {marker.group(1)}"
             continue
         heading = _HEADING.match(stripped)
         if heading:
             level = len(heading.group(1))
             headings = [item for item in headings if item[0] < level] + [(level, heading.group(2).strip())]
-        section = " > ".join(title for _, title in headings)[:300]
+        path = " > ".join(title for _, title in headings)[:280]
+        section = f"{path} ({page})" if path and page else path or page
         for piece in _pieces(stripped):
             found.append((piece, section, heading is not None))
     structured = [not head and bool(_STRUCTURED.search(piece)) and not _TABLE_RULE.match(piece) for piece, _, head in found]

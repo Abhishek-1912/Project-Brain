@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from .checklist import describe
 from .schemas import AnalyzeRequest, AnswerRequest, StoriesRequest
 
-ANALYSIS_VERSION = "analysis-v3"
+ANALYSIS_VERSION = "analysis-v4"
 STORIES_VERSION = "stories-v1"
 ARCHITECTURE_OVERVIEW_VERSION = "architecture-overview-v2"
 ARCHITECTURE_DATA_MODEL_VERSION = "architecture-data-model-v2"
@@ -37,7 +37,7 @@ In decisions, give exactly one verdict for every checklist item below, using its
 {describe()}
 STATED: the document or clarificationAnswers settles it; put a short exact quote in sourceQuote.
 GAP: it matters to this project and is not settled, including when the text offers several options; put one question
-in question.
+in question, and up to five likely answers in choices.
 NOT_APPLICABLE: this project does not need it.
 Put in questions only gaps that no checklist item covers.
 In conflicts, list pairs from requirements that contradict each other, using their codes, with a question that

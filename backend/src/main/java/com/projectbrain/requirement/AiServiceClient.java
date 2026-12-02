@@ -21,6 +21,18 @@ public interface AiServiceClient {
 		throw new UnsupportedOperationException();
 	}
 
+	/** An AI second look at new stories. Null when it is not available. */
+	default GeneratedResult checkStories(StoryCheckRequest request) {
+		return null;
+	}
+
+	record ReviewedStory(String key, String title, String iWant, List<String> acceptanceCriteria,
+			List<String> requirementCodes) {
+	}
+
+	record StoryCheckRequest(List<ReviewedStory> stories, List<RequirementDetail> requirements) {
+	}
+
 	record RequirementDetail(String code, String title, String description, String priority) {
 	}
 

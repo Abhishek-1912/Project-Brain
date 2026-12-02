@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 class RunInputs {
 
-	static final String ANALYSIS_VERSION = "analysis-v3";
+	static final String ANALYSIS_VERSION = "analysis-v4";
 
 	static final String REQUIREMENTS_VERSION = "requirements-v1";
 
