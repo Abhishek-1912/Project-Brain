@@ -3,7 +3,9 @@ package com.projectbrain.crm;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -189,6 +191,22 @@ class ClientStore {
 			.param("projectId", projectId)
 			.query((row, n) -> ref(row))
 			.optional();
+	}
+
+	Map<UUID, String> clientNamesByProject(UUID orgId) {
+		Map<UUID, String> names = new HashMap<>();
+		jdbc.sql("""
+				SELECT cp.project_id, c.name FROM brain.client_projects cp
+				JOIN brain.clients c ON c.organization_id = cp.organization_id AND c.id = cp.client_id
+				WHERE cp.organization_id = :orgId
+				""")
+			.param("orgId", orgId)
+			.query((row, n) -> {
+				names.put(row.getObject("project_id", UUID.class), row.getString("name"));
+				return 0;
+			})
+			.list();
+		return names;
 	}
 
 	Optional<ClientRef> clientRef(UUID orgId, UUID clientId) {

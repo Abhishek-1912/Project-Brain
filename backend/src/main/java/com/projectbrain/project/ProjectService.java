@@ -54,6 +54,12 @@ class ProjectService implements ProjectLookup {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
+	public List<ProjectName> names(UUID orgId) {
+		return projects.findAllOf(orgId).stream().map(p -> new ProjectName(p.getId(), p.getName(), p.getStatus())).toList();
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean testingRequiredForCode(UUID orgId, UUID projectId) {
 		return require(orgId, projectId).isTestingRequiredForCode();
 	}
