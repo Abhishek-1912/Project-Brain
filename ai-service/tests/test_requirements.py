@@ -28,10 +28,12 @@ def test_chunks_keep_every_line_in_order_with_sections():
     assert login.section == "Portfolio CMS > Backend"
 
 
-def test_bullets_endpoints_and_table_rows_are_claimable_and_headings_are_not():
+def test_every_line_except_headings_must_be_claimed():
     claimable = {line.text for line in lines(chunk_document(DOCUMENT)) if line.claimable}
 
     assert claimable == {
+        "Intro text about the product.",
+        "Contact form sends an email to the owner.",
         "- Java Spring Boot service",
         "- POST /auth/login",
         "1. Create the admin user model",
@@ -39,10 +41,35 @@ def test_bullets_endpoints_and_table_rows_are_claimable_and_headings_are_not():
     }
 
 
-def test_plain_prose_without_lists_makes_sentences_claimable():
-    claimable = [line.text for line in lines(chunk_document("Users must be able to book a table.\nOK")) if line.claimable]
+def test_short_lines_and_technology_lines_are_never_left_out():
+    found = lines(chunk_document("Tech: Java Spring boot\n- Fix UI\n---\n| --- | --- |"))
 
-    assert claimable == ["Users must be able to book a table."]
+    assert [(line.text, line.kind) for line in found] == [
+        ("Tech: Java Spring boot", "TEXT"), ("- Fix UI", "TEXT"), ("---", "DIVIDER"), ("| --- | --- |", "DIVIDER")]
+    assert [line.claimable for line in found] == [True, True, False, False]
+
+
+def test_list_levels_are_kept_and_lines_that_only_introduce_a_list_are_named():
+    text = "Add pages for:\n- About\n  - GET /about\n- Admin dashboard for managing content\n  - Edit posts"
+
+    found = lines(chunk_document(text))
+
+    assert [(line.text, line.level, line.kind) for line in found] == [
+        ("Add pages for:", 0, "LEAD_IN"),
+        ("- About", 0, "LEAD_IN"),
+        ("- GET /about", 1, "TEXT"),
+        ("- Admin dashboard for managing content", 0, "TEXT"),
+        ("- Edit posts", 1, "TEXT"),
+    ]
+
+
+def test_the_model_sees_which_line_a_sub_line_belongs_to(client, auth_headers, use_provider):
+    provider = use_provider({"requirements": [requirement()]})
+    body = {"lines": [{"number": 2, "text": "- Auth", "level": 0, "kind": "LEAD_IN"},
+                      {"number": 3, "text": "- POST /auth/login", "level": 1, "claimable": True}]}
+
+    assert client.post("/v1/requirements/extract", json=body, headers=auth_headers).status_code == 200
+    assert "2| - Auth\n3|   - POST /auth/login" in provider.calls[0]["document"]
 
 
 def test_large_documents_are_split_without_losing_lines():
@@ -84,9 +111,9 @@ def test_chunks_endpoint_needs_no_model(client, auth_headers):
     response = client.post("/v1/requirements/chunks", json={"text": DOCUMENT}, headers=auth_headers)
 
     assert response.status_code == 200
-    assert response.json()["promptVersion"] == "requirements-v1"
+    assert response.json()["promptVersion"] == "requirements-v2"
     assert response.json()["chunks"][0]["lines"][0] == {
-        "number": 1, "text": "# Portfolio CMS", "section": "Portfolio CMS", "claimable": False}
+        "number": 1, "text": "# Portfolio CMS", "section": "Portfolio CMS", "claimable": False, "level": 0, "kind": "HEADING"}
 
 
 def test_extracts_requirements_and_drops_line_numbers_outside_the_chunk(client, auth_headers, use_provider):

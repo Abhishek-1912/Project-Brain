@@ -4,7 +4,7 @@ from .generation import _generate
 from .provider import AiProvider
 from .schemas import ExtractRequirementsRequest, RequirementsResult, Usage
 
-REQUIREMENTS_VERSION = "requirements-v1"
+REQUIREMENTS_VERSION = "requirements-v2"
 
 REQUIREMENTS_SYSTEM = """
 You are a senior business analyst listing the requirements in part of a software document.
@@ -18,6 +18,8 @@ One requirement describes one thing that can be built or checked on its own. Do 
 When a line lists several things, such as seven content types, make one requirement for each.
 Technology the document names, such as a framework or database, is a CONSTRAINT.
 Keep the document's own wording and names. Do not invent anything it does not say.
+An indented line belongs to the less indented line above it. Use that parent to give the sub-line its meaning,
+and include the parent's number in lineRefs.
 Set lineRefs to the numbers of every line the requirement comes from.
 Set module to a short project area taken from the document, such as "Authentication".
 If the wording is unclear or contradicts itself, set ambiguous to true and put one short question in question.
@@ -33,7 +35,7 @@ def requirements_payload(request: ExtractRequirementsRequest) -> str:
         if line.section != section:
             section = line.section
             rows.append(f"[Section: {section or 'none'}]")
-        rows.append(f"{line.number}| {line.text}")
+        rows.append(f"{line.number}| {'  ' * line.level}{line.text}")
     return "\n".join(rows)
 
 

@@ -154,3 +154,15 @@ def test_word_headings_lists_and_table_rows_keep_their_structure(client, auth_he
     text = extract(client, auth_headers, "prd.docx", output.getvalue()).json()["text"]
 
     assert text.splitlines() == ["## Backend", "- Spring Boot service", "| POST /auth/login | Sign in |"]
+
+
+def test_docx_keeps_nested_list_levels(client, auth_headers):
+    document = Document()
+    document.add_paragraph("About", style="List Bullet")
+    document.add_paragraph("GET /about", style="List Bullet 2")
+    buffer = io.BytesIO()
+    document.save(buffer)
+
+    response = client.post("/v1/extract", files={"file": ("nested.docx", buffer.getvalue())}, headers=auth_headers)
+
+    assert response.json()["text"].splitlines() == ["- About", "  - GET /about"]

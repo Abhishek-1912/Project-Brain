@@ -422,3 +422,16 @@ Needs a restarted backend and AI service. No new migration. Use a newly uploaded
 | 210 | Generate stories, then **Regenerate stories** with nothing changed. | "Existing stories reused." No new AI run appears in usage. |
 | 211 | Click **Generate again**, **Run again**. | The AI runs. Edited, hand-written and approved stories stay. |
 | 212 | Upload a changed version of the document. | Analysis and stories wait until requirements are extracted again. |
+
+## Part 22: Safe re-extraction and every line (inventory quality plan, Part 1)
+
+Needs a restarted backend and AI service, which applies migration `V21`. **Extract again** uses tokens.
+
+| # | Do | Expect |
+|---|---|---|
+| 213 | Open a document extracted before this change. | Its requirements are unchanged. A note says the list was made before every line was counted. |
+| 214 | Note a few IDs, edit one requirement and dismiss another. Click **Extract again**. | No ID is lost or reused. The edit and the dismissal stay. |
+| 215 | Read the counts above the table. | All lines are split into requirements, headings, list introductions, dividers and to review. The numbers add up. |
+| 216 | Look for requirements marked **Not found in the latest extraction**. | Each still shows its source. Note any that appears twice under new wording. |
+| 217 | Open a requirement whose wording changed. | **Earlier wording** shows the old text. |
+| 218 | Open **Lines to review**. | Lines such as the technology and database lines are listed unless a requirement claims them. |

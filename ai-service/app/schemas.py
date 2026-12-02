@@ -106,6 +106,8 @@ class DocumentLine(ApiModel):
     text: str = Field(min_length=1, max_length=1000)
     section: str = Field(default="", max_length=300)
     claimable: bool = False
+    level: int = Field(default=0, ge=0, le=8)
+    kind: Literal["HEADING", "LEAD_IN", "DIVIDER", "TEXT"] = "TEXT"
 
 
 class DocumentChunk(ApiModel):
