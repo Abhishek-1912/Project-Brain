@@ -309,6 +309,41 @@ class RequirementDocumentApiTest extends TeamApiTestBase {
 				""", org, "%" + TEXT + "%")).isZero();
 	}
 
+	@Test
+	void aNewVersionKeepsTheOldFileAndTheSameFileChangesNothing() throws Exception {
+		UUID owner = seedProfile();
+		UUID org = seedOrg(owner);
+		UUID viewer = seedMember(org, "VIEWER");
+		UUID project = seedProject(org, owner, "ACTIVE");
+		UUID document = uploadedId(owner, org, project);
+
+		version(owner, org, document, TEXT).andExpect(status().isOk()).andExpect(jsonPath("$.changed").value(false));
+		version(viewer, org, document, "Other").andExpect(status().isForbidden());
+		version(owner, org, document, TEXT + "\n- Contact form").andExpect(status().isOk())
+			.andExpect(jsonPath("$.changed").value(true))
+			.andExpect(jsonPath("$.versionNumber").value(2))
+			.andExpect(jsonPath("$.added[0]").value("- Contact form"))
+			.andExpect(jsonPath("$.removed", hasSize(0)));
+
+		mvc.perform(get(detailUrl(org, document) + "/text").with(as(viewer)))
+			.andExpect(jsonPath("$.text").value(TEXT + "\n- Contact form"));
+		mvc.perform(get(detailUrl(org, document) + "/versions").with(as(viewer)))
+			.andExpect(jsonPath("$[0].versionNumber").value(1))
+			.andExpect(jsonPath("$[0].changes.added[0]").value("- Contact form"));
+		assertThat(countRows("SELECT count(*) FROM brain.requirement_document_versions WHERE document_id = ? AND content = ?",
+				document, TEXT.getBytes(StandardCharsets.UTF_8))).isEqualTo(1);
+		UUID outsider = seedProfile();
+		mvc.perform(get(detailUrl(org, document) + "/versions").with(as(outsider))).andExpect(status().isNotFound());
+	}
+
+	private ResultActions version(UUID user, UUID org, UUID document, String text) throws Exception {
+		MockMultipartFile file = new MockMultipartFile("file", "prd.md", "text/plain",
+				text.getBytes(StandardCharsets.UTF_8));
+		return mvc.perform(multipart(detailUrl(org, document) + "/versions").file(file)
+			.param("dummyDataConfirmed", "true")
+			.with(as(user)));
+	}
+
 	private UUID uploadedId(UUID user, UUID org, UUID project) throws Exception {
 		String body = upload(user, org, project, "true", null)
 			.andExpect(status().isCreated())

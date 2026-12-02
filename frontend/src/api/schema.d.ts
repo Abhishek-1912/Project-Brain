@@ -1050,6 +1050,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/requirements/{documentId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** Replaced versions of a document, newest first, with what changed */
+        get: operations["listRequirementVersions"];
+        put?: never;
+        /** Replace a document with a newer file, keeping the earlier one */
+        post: operations["uploadRequirementVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{orgId}/requirements/{documentId}/analyze": {
         parameters: {
             query?: never;
@@ -4843,6 +4866,8 @@ export interface components {
             createdAt: string;
         };
         ClarificationQuestion: {
+            /** @description The document changed after this was decided */
+            needsConfirmation?: boolean;
             /** @description Kind of decision */
             category?: string | null;
             essential?: boolean;
@@ -5059,6 +5084,7 @@ export interface components {
             }[];
         };
         RequirementAnalysisState: {
+            documentChanged?: boolean;
             /** @description Questions first added by the latest analysis */
             newQuestions?: number;
             analysis: components["schemas"]["RequirementAnalysis"] | null;
@@ -5069,6 +5095,7 @@ export interface components {
         /** @enum {string} */
         RequirementCategory: "FUNCTIONAL" | "NON_FUNCTIONAL" | "FRONTEND" | "BACKEND" | "DATABASE" | "AUTH" | "API" | "INTEGRATION" | "MEDIA" | "DEPLOYMENT" | "TESTING" | "CONSTRAINT";
         RequirementItem: {
+            sourceChanged?: boolean;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -5102,6 +5129,7 @@ export interface components {
             version: number;
         };
         RequirementInventory: {
+            documentChanged?: boolean;
             items: components["schemas"]["RequirementItem"][];
             unclaimed: {
                 number: number;
@@ -5113,7 +5141,16 @@ export interface components {
             extractedAt: string | null;
             latestRun: components["schemas"]["AiRun"] | null;
         };
+        RequirementVersionResult: {
+            changed: boolean;
+            versionNumber: number;
+            added: string[];
+            removed: string[];
+            affectedRequirements: string[];
+            decisionsToConfirm: number;
+        };
         RequirementDocument: {
+            versionNumber?: number;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -8417,6 +8454,76 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listRequirementVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description History */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        versionNumber: number;
+                        name: string;
+                        /** Format: date-time */
+                        replacedAt: string;
+                        changes: components["schemas"]["RequirementVersionResult"];
+                    }[];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    uploadRequirementVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                /** @description Requirement document ID */
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    dummyDataConfirmed: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description What changed, or that nothing did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementVersionResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     analyzeRequirementDocument: {

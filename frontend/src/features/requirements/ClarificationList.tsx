@@ -87,6 +87,9 @@ function Question({
           <span className="rounded bg-surface-high px-1.5 py-0.5 text-xs text-text-secondary">Not needed</span>
         )}
       </div>
+      {question.needsConfirmation && (
+        <p className="mt-1 text-sm text-info">The document changed. Please confirm this decision still holds.</p>
+      )}
       {(question.essential || question.category) && (
         <p className="mt-1 text-xs text-text-meta">
           {[question.essential ? 'Essential' : null, question.category, question.requirementCode]
@@ -141,6 +144,16 @@ function Question({
               }}
             >
               {question.status === 'ANSWERED' ? 'Edit answer' : 'Answer this'}
+            </button>
+          )}
+          {question.needsConfirmation && !showForm && (
+            <button
+              type="button"
+              className={primaryButton}
+              disabled={update.isPending}
+              onClick={() => (question.status === 'ANSWERED' ? save() : dismiss())}
+            >
+              Still correct
             </button>
           )}
           {question.status !== 'DISMISSED' && (

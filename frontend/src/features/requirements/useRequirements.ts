@@ -138,6 +138,39 @@ export function useUploadRequirement(orgId: string, projectId: string) {
   })
 }
 
+export function useDocumentVersions(orgId: string, documentId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['requirement-versions', orgId, documentId],
+    enabled,
+    queryFn: async () => {
+      const { data } = await api.GET('/organizations/{orgId}/requirements/{documentId}/versions', {
+        params: { path: { orgId, documentId } },
+      })
+      return data!
+    },
+  })
+}
+
+export function useUploadVersion(orgId: string, documentId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      form.append('dummyDataConfirmed', 'true')
+      const { data } = await api.POST('/organizations/{orgId}/requirements/{documentId}/versions', {
+        params: { path: { orgId, documentId } },
+        // The generated body type describes the form's fields, but the request sends real FormData.
+        body: form as never,
+        bodySerializer: (body) => body as unknown as FormData,
+      })
+      return data!
+    },
+    // Everything shown for the document may now be out of date.
+    onSuccess: () => queryClient.invalidateQueries(),
+  })
+}
+
 export function useStartAnalysis(orgId: string, documentId: string) {
   return useMutation({
     mutationFn: async (fresh: boolean) => {

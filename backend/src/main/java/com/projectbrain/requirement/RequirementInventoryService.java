@@ -42,7 +42,7 @@ class RequirementInventoryService {
 
 	private static final String COLUMNS = """
 			id, document_id, code_number, title, description, category, module, priority, section, source_text,
-			line_refs::text AS line_refs, status, question, edited, updated_at, version
+			line_refs::text AS line_refs, status, question, edited, updated_at, version, source_changed
 			""";
 
 	private final OrgTx orgTx;
@@ -82,7 +82,8 @@ class RequirementInventoryService {
 				row.getString("description"), row.getString("category"), row.getString("module"),
 				row.getString("priority"), row.getString("section"), row.getString("source_text"),
 				json.readTree(row.getString("line_refs")), row.getString("status"), row.getString("question"),
-				row.getBoolean("edited"), row.getObject("updated_at", OffsetDateTime.class), row.getLong("version"));
+				row.getBoolean("edited"), row.getObject("updated_at", OffsetDateTime.class), row.getLong("version"),
+				row.getBoolean("source_changed"));
 	}
 
 	InventoryView get(UUID orgId, UUID documentId) {
@@ -110,7 +111,17 @@ class RequirementInventoryService {
 					}
 				}
 			}
-			return new InventoryView(items, unclaimed, checklist == null ? 0 : checklist.lines().size(),
+			boolean documentChanged = jdbc.sql("""
+					SELECT EXISTS (SELECT 1 FROM brain.requirement_checklists c
+					    JOIN brain.requirement_documents d ON d.organization_id = c.organization_id AND d.id = c.document_id
+					    WHERE c.organization_id = :orgId AND c.document_id = :documentId
+					      AND c.document_version < d.version_number)
+					""")
+				.param("orgId", orgId)
+				.param("documentId", documentId)
+				.query(Boolean.class)
+				.single();
+			return new InventoryView(items, unclaimed, documentChanged, checklist == null ? 0 : checklist.lines().size(),
 					checklist == null ? null : checklist.createdAt(),
 					runs.latest(orgId, documentId, "REQUIREMENTS").orElse(null));
 		});
@@ -146,7 +157,7 @@ class RequirementInventoryService {
 			jdbc.sql("""
 					UPDATE brain.requirement_items
 					SET title = :title, description = :description, category = :category, priority = :priority,
-					    status = :status, edited = true, updated_by = :actor, updated_at = now(), version = version + 1
+					    status = :status, edited = true, source_changed = false, updated_by = :actor, updated_at = now(), version = version + 1
 					WHERE organization_id = :orgId AND id = :id
 					""")
 				.param("title", update.title().strip())
@@ -273,6 +284,8 @@ class RequirementInventoryService {
 			.param("orgId", orgId)
 			.param("documentId", documentId)
 			.update();
+		// A requirement a person kept still points at the lines of the new text.
+		kept.forEach((title, item) -> relink(orgId, item.id(), found.get(title), lines));
 		int count = kept.size();
 		for (Map.Entry<String, Found> entry : found.entrySet()) {
 			if (kept.containsKey(entry.getKey()) || count >= MAX_ITEMS) {
@@ -283,10 +296,12 @@ class RequirementInventoryService {
 			count++;
 		}
 		jdbc.sql("""
-				INSERT INTO brain.requirement_checklists (organization_id, document_id, ai_run_id, lines)
-				VALUES (:orgId, :documentId, :runId, CAST(:lines AS jsonb))
+				INSERT INTO brain.requirement_checklists (organization_id, document_id, ai_run_id, lines, document_version)
+				SELECT :orgId, :documentId, :runId, CAST(:lines AS jsonb), version_number
+				FROM brain.requirement_documents WHERE organization_id = :orgId AND id = :documentId
 				ON CONFLICT (organization_id, document_id)
-				DO UPDATE SET ai_run_id = :runId, lines = CAST(:lines AS jsonb), created_at = now()
+				DO UPDATE SET ai_run_id = :runId, lines = CAST(:lines AS jsonb), created_at = now(),
+				    document_version = excluded.document_version
 				""")
 			.param("orgId", orgId)
 			.param("documentId", documentId)
@@ -300,17 +315,45 @@ class RequirementInventoryService {
 		return count;
 	}
 
-	private void insert(UUID orgId, UUID projectId, UUID documentId, UUID runId, int number, Found found,
-			Map<Integer, JsonNode> lines) {
-		JsonNode item = found.item();
+	private void relink(UUID orgId, UUID itemId, Found found, Map<Integer, JsonNode> lines) {
+		if (found == null) {
+			jdbc.sql("""
+					UPDATE brain.requirement_items SET line_refs = '[]'::jsonb
+					WHERE organization_id = :orgId AND id = :id AND source_changed
+					""")
+				.param("orgId", orgId)
+				.param("id", itemId)
+				.update();
+			return;
+		}
 		ArrayNode refs = json.createArrayNode();
+		found.refs().forEach(refs::add);
+		jdbc.sql("""
+				UPDATE brain.requirement_items SET line_refs = CAST(:refs AS jsonb), source_text = :source
+				WHERE organization_id = :orgId AND id = :id
+				""")
+			.param("refs", json.writeValueAsString(refs))
+			.param("source", source(found, lines))
+			.param("orgId", orgId)
+			.param("id", itemId)
+			.update();
+	}
+
+	private static String source(Found found, Map<Integer, JsonNode> lines) {
 		StringBuilder source = new StringBuilder();
 		for (int ref : found.refs()) {
-			refs.add(ref);
 			if (source.length() < MAX_SOURCE) {
 				source.append(source.isEmpty() ? "" : "\n").append(lines.get(ref).get("text").asString());
 			}
 		}
+		return source.length() > MAX_SOURCE ? source.substring(0, MAX_SOURCE) : source.toString();
+	}
+
+	private void insert(UUID orgId, UUID projectId, UUID documentId, UUID runId, int number, Found found,
+			Map<Integer, JsonNode> lines) {
+		JsonNode item = found.item();
+		ArrayNode refs = json.createArrayNode();
+		found.refs().forEach(refs::add);
 		String section = found.refs().isEmpty() ? "" : lines.get(found.refs().first()).path("section").asString("");
 		boolean unclear = item.path("ambiguous").asBoolean(false) || found.refs().isEmpty();
 		String question = item.path("question").asString("").strip();
@@ -332,7 +375,7 @@ class RequirementInventoryService {
 			.param("module", item.get("module").asString().strip())
 			.param("priority", item.get("priority").asString())
 			.param("section", section)
-			.param("source", source.length() > MAX_SOURCE ? source.substring(0, MAX_SOURCE) : source.toString())
+			.param("source", source(found, lines))
 			.param("refs", json.writeValueAsString(refs))
 			.param("status", unclear ? "NEEDS_CLARIFICATION" : "EXTRACTED")
 			.param("question", unclear && !question.isEmpty() ? question : null, Types.VARCHAR)
@@ -375,13 +418,13 @@ class RequirementInventoryService {
 
 	record ItemView(UUID id, UUID documentId, String code, String title, String description, String category,
 			String module, String priority, String section, String sourceText, JsonNode lineRefs, String status,
-			String question, boolean edited, OffsetDateTime updatedAt, long version) {
+			String question, boolean edited, OffsetDateTime updatedAt, long version, boolean sourceChanged) {
 	}
 
 	record LineView(int number, String text, String section) {
 	}
 
-	record InventoryView(List<ItemView> items, List<LineView> unclaimed, int checkedLines, OffsetDateTime extractedAt,
+	record InventoryView(List<ItemView> items, List<LineView> unclaimed, boolean documentChanged, int checkedLines, OffsetDateTime extractedAt,
 			AiRunStore.RunView latestRun) {
 	}
 

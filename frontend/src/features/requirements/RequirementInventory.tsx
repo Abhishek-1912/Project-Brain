@@ -126,6 +126,11 @@ export function RequirementInventory({
           </p>
         )}
       </div>
+      {inventory.data.documentChanged && !running && (
+        <p role="status" className="mb-2 text-sm text-info">
+          Document changed. Extract again to update this list.
+        </p>
+      )}
       {items.length === 0 ? (
         !running && (
           <p className="max-w-prose text-sm leading-6">
@@ -172,6 +177,7 @@ export function RequirementInventory({
                     <td className="hidden px-3 py-2.5 sm:table-cell">{PRIORITIES[item.priority]}</td>
                     <td className="px-3 py-2.5">
                       <span className="block">{STATUSES[item.status]}</span>
+                      {item.sourceChanged && <span className="block text-xs text-info">Source changed</span>}
                       {canEdit && (
                         <button
                           type="button"

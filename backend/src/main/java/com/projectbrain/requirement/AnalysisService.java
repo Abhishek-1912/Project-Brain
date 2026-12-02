@@ -73,7 +73,8 @@ class AnalysisService {
 				.optional();
 			List<QuestionView> questions = questions(orgId, documentId);
 			int added = analysis.map(found -> addedBy(orgId, found.id())).orElse(0);
-			return new AnalysisResponse(analysis.orElse(null), questions, added,
+			boolean documentChanged = analysis.map(found -> olderThanDocument(orgId, found.id())).orElse(false);
+			return new AnalysisResponse(analysis.orElse(null), questions, added, documentChanged,
 					runStore.latest(orgId, documentId, "ANALYSIS").orElse(null),
 					runStore.latest(orgId, documentId, "STORIES").orElse(null));
 		});
@@ -142,8 +143,9 @@ class AnalysisService {
 		UUID analysisId = UUID.randomUUID();
 		jdbc.sql("""
 				INSERT INTO brain.requirement_analyses
-				    (id, organization_id, document_id, analysis_version, ai_run_id, result, created_by)
-				VALUES (:id, :orgId, :documentId, :version, :runId, CAST(:result AS jsonb), :actor)
+				    (id, organization_id, document_id, analysis_version, ai_run_id, result, created_by, document_version)
+				SELECT :id, :orgId, :documentId, :version, :runId, CAST(:result AS jsonb), :actor, version_number
+				FROM brain.requirement_documents WHERE organization_id = :orgId AND id = :documentId
 				""")
 			.param("id", analysisId)
 			.param("orgId", orgId)
@@ -211,6 +213,19 @@ class AnalysisService {
 			.list();
 	}
 
+	private boolean olderThanDocument(UUID orgId, UUID analysisId) {
+		return jdbc.sql("""
+				SELECT a.document_version < d.version_number
+				FROM brain.requirement_analyses a
+				JOIN brain.requirement_documents d ON d.organization_id = a.organization_id AND d.id = a.document_id
+				WHERE a.organization_id = :orgId AND a.id = :id
+				""")
+			.param("orgId", orgId)
+			.param("id", analysisId)
+			.query(Boolean.class)
+			.single();
+	}
+
 	private int addedBy(UUID orgId, UUID analysisId) {
 		return jdbc.sql("""
 				SELECT count(*) FROM brain.clarification_questions
@@ -225,7 +240,7 @@ class AnalysisService {
 	private List<QuestionView> questions(UUID orgId, UUID documentId) {
 		return jdbc.sql("""
 				SELECT q.id, q.position, q.question, q.reason, q.status, q.answer, q.version, q.category, q.essential,
-				       q.requirement_code
+				       q.requirement_code, q.needs_confirmation
 				FROM brain.clarification_questions q
 				JOIN brain.requirement_analyses a ON a.organization_id = q.organization_id AND a.id = q.analysis_id
 				WHERE q.organization_id = :orgId AND q.document_id = :documentId AND NOT q.superseded
@@ -236,7 +251,8 @@ class AnalysisService {
 			.query((row, rowNumber) -> new QuestionView(row.getObject("id", UUID.class), row.getInt("position"),
 					row.getString("question"), row.getString("reason"), row.getString("status"),
 					row.getString("answer"), row.getLong("version"), row.getString("category"),
-					row.getBoolean("essential"), row.getString("requirement_code")))
+					row.getBoolean("essential"), row.getString("requirement_code"),
+					row.getBoolean("needs_confirmation")))
 			.list();
 	}
 
@@ -376,10 +392,12 @@ class AnalysisService {
 	}
 
 	record QuestionView(UUID id, int position, String question, String reason, String status, String answer,
-			long version, String category, boolean essential, String requirementCode) {
+			long version, String category, boolean essential, String requirementCode,
+			boolean needsConfirmation) {
 	}
 
-	record AnalysisResponse(AnalysisView analysis, List<QuestionView> questions, int newQuestions, RunView latestRun,
+	record AnalysisResponse(AnalysisView analysis, List<QuestionView> questions, int newQuestions, boolean documentChanged,
+			RunView latestRun,
 			RunView latestStoryRun) {
 	}
 

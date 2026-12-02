@@ -67,7 +67,7 @@ class ClarificationService {
 			jdbc.sql("""
 					UPDATE brain.clarification_questions
 					SET status = :status, answer = :answer, answered_by = :actor, answered_at = now(),
-					    updated_at = now(), version = version + 1
+					    needs_confirmation = false, updated_at = now(), version = version + 1
 					WHERE organization_id = :orgId AND id = :id
 					""")
 				.param("status", update.status())
@@ -118,7 +118,8 @@ class ClarificationService {
 
 	private QuestionView load(UUID orgId, UUID questionId) {
 		return jdbc.sql("""
-				SELECT id, position, question, reason, status, answer, version, category, essential, requirement_code
+				SELECT id, position, question, reason, status, answer, version, category, essential, requirement_code,
+				       needs_confirmation
 				FROM brain.clarification_questions
 				WHERE organization_id = :orgId AND id = :id
 				""")
@@ -127,7 +128,8 @@ class ClarificationService {
 			.query((row, rowNumber) -> new QuestionView(row.getObject("id", UUID.class), row.getInt("position"),
 					row.getString("question"), row.getString("reason"), row.getString("status"),
 					row.getString("answer"), row.getLong("version"), row.getString("category"),
-					row.getBoolean("essential"), row.getString("requirement_code")))
+					row.getBoolean("essential"), row.getString("requirement_code"),
+					row.getBoolean("needs_confirmation")))
 			.single();
 	}
 

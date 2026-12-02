@@ -1455,6 +1455,56 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organizations/{orgId}/requirements/{documentId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      tags: [Requirements]
+      operationId: listRequirementVersions
+      summary: Replaced versions of a document, newest first, with what changed
+      responses:
+        '200':
+          description: History
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [versionNumber, name, replacedAt, changes]
+                  properties:
+                    versionNumber: { type: integer }
+                    name: { type: string }
+                    replacedAt: { type: string, format: date-time }
+                    changes: { $ref: '#/components/schemas/RequirementVersionResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Requirements]
+      operationId: uploadRequirementVersion
+      summary: Replace a document with a newer file, keeping the earlier one
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, dummyDataConfirmed]
+              properties:
+                file: { type: string, format: binary }
+                dummyDataConfirmed: { type: boolean }
+      responses:
+        '200':
+          description: What changed, or that nothing did
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequirementVersionResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
   /organizations/{orgId}/requirements/{documentId}/analyze:
     parameters:
       - $ref: '#/components/parameters/OrgId'
@@ -6027,6 +6077,7 @@ components:
       type: object
       required: [id, position, question, reason, status, answer, version]
       properties:
+        needsConfirmation: { type: boolean, description: The document changed after this was decided }
         category: { type: ['string', 'null'], description: Kind of decision, when the question is a known gap }
         essential: { type: boolean }
         requirementCode: { type: ['string', 'null'] }
@@ -6259,6 +6310,7 @@ components:
       type: object
       required: [analysis, questions, latestRun, latestStoryRun]
       properties:
+        documentChanged: { type: boolean }
         newQuestions: { type: integer, description: Questions first added by the latest analysis }
         analysis:
           anyOf:
@@ -6283,6 +6335,7 @@ components:
       type: object
       required: [id, documentId, code, title, description, category, module, priority, section, sourceText, lineRefs, status, question, edited, updatedAt, version]
       properties:
+        sourceChanged: { type: boolean }
         id: { type: string, format: uuid }
         documentId: { type: string, format: uuid }
         code: { type: string }
@@ -6315,6 +6368,7 @@ components:
       type: object
       required: [items, unclaimed, checkedLines, extractedAt, latestRun]
       properties:
+        documentChanged: { type: boolean }
         items: { type: array, items: { $ref: '#/components/schemas/RequirementItem' } }
         unclaimed:
           type: array
@@ -6332,10 +6386,22 @@ components:
             - { $ref: '#/components/schemas/AiRun' }
             - { type: 'null' }
 
+    RequirementVersionResult:
+      type: object
+      required: [changed, versionNumber, added, removed, affectedRequirements, decisionsToConfirm]
+      properties:
+        changed: { type: boolean }
+        versionNumber: { type: integer }
+        added: { type: array, items: { type: string } }
+        removed: { type: array, items: { type: string } }
+        affectedRequirements: { type: array, items: { type: string } }
+        decisionsToConfirm: { type: integer }
+
     RequirementDocument:
       type: object
       required: [id, organizationId, projectId, name, mediaType, sizeBytes, characters, approverJobRoleId, uploadedBy, createdAt, updatedAt, version]
       properties:
+        versionNumber: { type: integer }
         id: { type: string, format: uuid }
         organizationId: { type: string, format: uuid }
         projectId: { type: string, format: uuid }

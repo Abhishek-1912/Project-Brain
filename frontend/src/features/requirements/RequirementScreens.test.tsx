@@ -324,6 +324,23 @@ describe('requirement screens', () => {
     expect(await screen.findByText('Analysis completed. 2 new questions.')).toBeInTheDocument()
   })
 
+  it('says when the document changed after the analysis and asks to confirm a decision', async () => {
+    serve({
+      [`GET ${DOC}/analysis`]: () =>
+        json(200, {
+          ...analysisState(),
+          documentChanged: true,
+          questions: [{ ...question('ANSWERED', 'Yes', 1), needsConfirmation: true }],
+        }),
+    })
+
+    renderAt(detailPath)
+
+    expect(await screen.findByText(/Document changed, re-analysis required/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Still correct' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload new version' })).toBeInTheDocument()
+  })
+
   it('offers try again after a failed run', async () => {
     const user = userEvent.setup()
     const calls = serve({

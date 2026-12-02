@@ -1,6 +1,7 @@
 package com.projectbrain.requirement;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 
 import com.projectbrain.requirement.RequirementService.DocumentView;
@@ -70,6 +71,18 @@ class RequirementController {
 					ContentDisposition.attachment().filename(original.name(), StandardCharsets.UTF_8).build().toString())
 			.contentType(MediaType.parseMediaType(original.mediaType()))
 			.body(original.content());
+	}
+
+	@PostMapping(path = "/requirements/{documentId}/versions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	RequirementService.VersionResult uploadVersion(@PathVariable UUID orgId, @PathVariable UUID documentId,
+			@RequestPart("file") MultipartFile file,
+			@RequestParam(defaultValue = "false") boolean dummyDataConfirmed) {
+		return requirements.replace(orgId, documentId, file, dummyDataConfirmed);
+	}
+
+	@GetMapping("/requirements/{documentId}/versions")
+	List<RequirementService.VersionEntry> versions(@PathVariable UUID orgId, @PathVariable UUID documentId) {
+		return requirements.versions(orgId, documentId);
 	}
 
 	@PostMapping("/requirements/{documentId}/analyze")

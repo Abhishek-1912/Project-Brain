@@ -13,6 +13,7 @@ import { ClarificationList } from './ClarificationList'
 import { RequirementInventory } from './RequirementInventory'
 import { ReusedNotice } from './ReusedNotice'
 import { DocumentFile } from './DocumentFile'
+import { DocumentVersions } from './DocumentVersions'
 import { StoryList } from './StoryList'
 import { primaryButton, TestModeBanner } from './TestModeBanner'
 import {
@@ -132,6 +133,12 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
         )}
       </div>
       <DocumentFile document={document.data} />
+      <DocumentVersions document={document.data} canUpload={canRun} />
+      {analysis.data?.documentChanged && !running && (
+        <p role="status" className="mb-4 text-sm text-info">
+          Document changed, re-analysis required. The analysis below was made from an earlier version.
+        </p>
+      )}
       <TestModeBanner />
       <div aria-live="polite" className="mb-5">
         {running && (
