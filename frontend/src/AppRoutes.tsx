@@ -50,6 +50,8 @@ import { PortalClientPage } from './features/portal/PortalClientPage'
 import { PortalInviteAccept } from './features/portal/PortalInviteAccept'
 import { PortalHome, PortalLayout } from './features/portal/PortalLayout'
 import { PortalProjectPage } from './features/portal/PortalProject'
+import { PortalInvoiceDetailPage } from './features/portal/PortalInvoiceDetail'
+import { PortalInvoicesPage } from './features/portal/PortalInvoices'
 import { readPendingPortalInvite } from './features/portal/pendingPortalInvite'
 import { usePortalClients } from './features/portal/usePortal'
 function createQueryClient() {
@@ -141,6 +143,8 @@ export function AppRoutes() {
           <Route index element={<PortalHome />} />
           <Route path="clients/:clientId" element={<PortalClientPage />} />
           <Route path="clients/:clientId/projects/:projectId" element={<PortalProjectPage />} />
+          <Route path="clients/:clientId/invoices" element={<PortalInvoicesPage />} />
+          <Route path="clients/:clientId/invoices/:invoiceId" element={<PortalInvoiceDetailPage />} />
         </Route>
         <Route path="orgs/:orgId" element={<AppLayout />}>
           <Route index element={<ProjectListPage />} />

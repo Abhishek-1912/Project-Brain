@@ -7,6 +7,8 @@ import { fieldClass, formatDate } from '../crm/crmFormat'
 import { ACCEPTANCE_LABELS, SCOPE_STATUS_LABELS } from '../portalTeam/useClientWork'
 import { primaryButton, quietButton } from '../requirements/TestModeBanner'
 import { Progress } from './PortalClientPage'
+import { PortalContracts } from './PortalContracts'
+import { PortalInvoiceList } from './PortalInvoices'
 import { useDecideRelease, useDecideScope, usePortalProject, type PortalProjectDetail } from './usePortal'
 
 type Scope = PortalProjectDetail['scopeVersions'][number]
@@ -38,6 +40,8 @@ export function PortalProjectPage() {
           ))}
         </section>
       )}
+      <PortalContracts clientId={clientId} projectId={projectId} />
+      <PortalInvoiceList clientId={clientId} projectId={projectId} />
       {(decidedScopes.length > 0 || decidedReleases.length > 0) && (
         <section aria-label="Past decisions" className="mt-8">
           <h2 className="text-lg font-semibold text-text-primary">Past decisions</h2>
