@@ -281,7 +281,7 @@ BEGIN
     END IF;
     PERFORM brain.platform_write_audit('PLATFORM_SUBSCRIPTION_CHANGED', p_org, jsonb_build_object(
         'oldPlan', old.plan_key, 'newPlan', p_plan_key, 'oldStatus', old.status, 'newStatus', p_status,
-        'overrides', p_overrides, 'note', NULLIF(btrim(p_note), '')));
+        'overrides', p_overrides));
     -- The customer sees the change in their own audit log, never the note.
     INSERT INTO brain.audit_events (id, organization_id, actor_id, action, entity_type, entity_id, metadata)
     VALUES (gen_random_uuid(), p_org, brain.current_user_id(), 'PLAN_CHANGED', 'ORGANIZATION', p_org,

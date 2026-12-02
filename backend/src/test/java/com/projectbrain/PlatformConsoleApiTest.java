@@ -103,7 +103,7 @@ class PlatformConsoleApiTest extends PlansApiTestBase {
 				+ "AND metadata ->> 'source' = 'PLATFORM' AND metadata::text NOT LIKE '%bank transfer%'", o.id()))
 			.isEqualTo(1);
 		assertThat(countRows("SELECT count(*) FROM brain.platform_audit_events WHERE target_organization_id = ? "
-				+ "AND action = 'PLATFORM_SUBSCRIPTION_CHANGED' AND metadata::text LIKE '%bank transfer%'", o.id()))
+				+ "AND action = 'PLATFORM_SUBSCRIPTION_CHANGED' AND metadata::text NOT LIKE '%bank transfer%'", o.id()))
 			.isEqualTo(1);
 		// The change took effect: an ended trial was read-only and is writable now.
 		get(o.owner(), o.path("/subscription")).andExpect(jsonPath("$.readOnly").value(false));
