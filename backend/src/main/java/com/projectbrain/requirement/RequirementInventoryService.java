@@ -9,9 +9,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -21,6 +23,8 @@ import com.projectbrain.identity.api.CurrentUserProvider;
 import com.projectbrain.organization.api.OrgTx;
 import com.projectbrain.plans.api.OrganizationAccess;
 import com.projectbrain.requirement.InventoryMatcher.Candidate;
+import com.projectbrain.requirement.SourceCheck.Line;
+import com.projectbrain.requirement.SourceRepairs.Repair;
 import com.projectbrain.organization.api.Permission;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.NotFoundException;
@@ -31,6 +35,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 class RequirementInventoryService {
@@ -49,7 +54,8 @@ class RequirementInventoryService {
 	private static final String COLUMNS = """
 			id, document_id, code_number, title, description, category, module, priority, section, source_text,
 			line_refs::text AS line_refs, status, question, edited, updated_at, version, source_changed,
-			not_found, history::text AS history
+			not_found, history::text AS history, quote_unverified, source_confirmed,
+			superseded_by::text AS superseded_by
 			""";
 
 	private final OrgTx orgTx;
@@ -90,7 +96,9 @@ class RequirementInventoryService {
 				row.getString("priority"), row.getString("section"), row.getString("source_text"),
 				json.readTree(row.getString("line_refs")), row.getString("status"), row.getString("question"),
 				row.getBoolean("edited"), row.getObject("updated_at", OffsetDateTime.class), row.getLong("version"),
-				row.getBoolean("source_changed"), row.getBoolean("not_found"), json.readTree(row.getString("history")));
+				row.getBoolean("source_changed"), row.getBoolean("not_found"), json.readTree(row.getString("history")),
+				row.getBoolean("quote_unverified"), row.getBoolean("source_confirmed"),
+				strings(json.readTree(row.getString("superseded_by"))), null);
 	}
 
 	InventoryView get(UUID orgId, UUID documentId) {
@@ -112,6 +120,21 @@ class RequirementInventoryService {
 				.orElse(null);
 			List<LineView> unclaimed = new ArrayList<>();
 			LineCounts counts = counts(checklist, claimed, unclaimed);
+			NavigableMap<Integer, Line> lines = checklist == null ? new TreeMap<>() : SourceCheck.lines(checklist.lines());
+			List<ItemView> checked = items.stream()
+				.map(item -> item.inState(SourceRepairs.state(item, lines).name()))
+				.toList();
+			int toValidate = (int) checked.stream()
+				.filter(item -> !Set.of("VERIFIED", "DISMISSED", "SUPERSEDED").contains(item.sourceState()))
+				.count();
+			Coverage coverage = new Coverage(counts.toCheck(), SourceRepairs.verifiedLines(items, lines).size(),
+					toValidate);
+			List<RepairView> repairs = checklist == null ? List.of()
+					: SourceRepairs.propose(items, lines)
+						.stream()
+						.map(repair -> new RepairView(repair.item().id(), repair.item().code(), repair.kind().name(),
+								repair.item().version(), repair.message()))
+						.toList();
 			boolean documentChanged = jdbc.sql("""
 					SELECT EXISTS (SELECT 1 FROM brain.requirement_checklists c
 					    JOIN brain.requirement_documents d ON d.organization_id = c.organization_id AND d.id = c.document_id
@@ -122,7 +145,7 @@ class RequirementInventoryService {
 				.param("documentId", documentId)
 				.query(Boolean.class)
 				.single();
-			return new InventoryView(items, unclaimed, documentChanged, counts.toCheck(), counts,
+			return new InventoryView(checked, unclaimed, documentChanged, counts.toCheck(), counts, coverage, repairs,
 					checklist == null ? null : checklist.createdAt(),
 					runs.latest(orgId, documentId, "REQUIREMENTS").orElse(null));
 		});
@@ -172,25 +195,7 @@ class RequirementInventoryService {
 	ItemView update(UUID orgId, UUID itemId, ItemUpdate update) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
-			orgAccess.requireWritable(orgId);
-			Target target = jdbc.sql("""
-					SELECT i.version, i.project_id, d.approver_job_role_id
-					FROM brain.requirement_items i
-					JOIN brain.requirement_documents d ON d.organization_id = i.organization_id AND d.id = i.document_id
-					WHERE i.organization_id = :orgId AND i.id = :id
-					FOR UPDATE OF i
-					""")
-				.param("orgId", orgId)
-				.param("id", itemId)
-				.query((row, rowNumber) -> new Target(row.getLong("version"), row.getObject("project_id", UUID.class),
-						row.getObject("approver_job_role_id", UUID.class)))
-				.optional()
-				.orElseThrow(() -> new NotFoundException("Requirement not found."));
-			access.requireEditor(orgId, target.projectId(), target.approverRole(), actor);
-			access.requireWritable(orgId, target.projectId());
-			if (update.version() == null || update.version() != target.version()) {
-				throw new ConflictException("This requirement was changed by someone else. Reload and try again.");
-			}
+			lockForEdit(orgId, itemId, update.version(), actor);
 			if (!fits(update.title(), 200) || !fits(update.description(), 2000) || !CATEGORIES.contains(update.category())
 					|| !PRIORITIES.contains(update.priority())
 					|| !("EXTRACTED".equals(update.status()) || "DISMISSED".equals(update.status()))) {
@@ -199,7 +204,8 @@ class RequirementInventoryService {
 			jdbc.sql("""
 					UPDATE brain.requirement_items
 					SET title = :title, description = :description, category = :category, priority = :priority,
-					    status = :status, edited = true, source_changed = false, updated_by = :actor, updated_at = now(), version = version + 1
+					    status = :status, edited = true, source_changed = false,
+					    superseded_by = CASE WHEN :status = 'DISMISSED' THEN superseded_by ELSE '[]'::jsonb END, updated_by = :actor, updated_at = now(), version = version + 1
 					WHERE organization_id = :orgId AND id = :id
 					""")
 				.param("title", update.title().strip())
@@ -212,12 +218,164 @@ class RequirementInventoryService {
 				.param("id", itemId)
 				.update();
 			auditLog.record(orgId, "REQUIREMENT_UPDATED", "REQUIREMENT", itemId, Map.of("status", update.status()));
-			return jdbc.sql("SELECT " + COLUMNS + " FROM brain.requirement_items WHERE organization_id = :orgId AND id = :id")
-				.param("orgId", orgId)
-				.param("id", itemId)
-				.query(mapper)
-				.single();
+			return one(orgId, itemId);
 		});
+	}
+
+	/** Carries out a repair the inventory proposes. It is worked out again, so only a current proposal applies. */
+	ItemView repair(UUID orgId, UUID itemId, RepairRequest request) {
+		UUID actor = currentUser.get().id();
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			UUID documentId = lockForEdit(orgId, itemId, request.version(), actor);
+			NavigableMap<Integer, Line> lines = SourceCheck.lines(checklist(orgId, documentId));
+			List<ItemView> items = items(orgId, documentId);
+			ItemView item = items.stream().filter(candidate -> candidate.id().equals(itemId)).findFirst().orElseThrow();
+			Repair repair = SourceRepairs.propose(items, lines)
+				.stream()
+				.filter(proposed -> proposed.item().id().equals(itemId) && proposed.kind().name().equals(request.kind()))
+				.findFirst()
+				.orElse(null);
+			// A person may always say that a doubted source is right.
+			boolean confirming = "CONFIRM_SOURCE".equals(request.kind())
+					&& SourceRepairs.state(item, lines) == SourceRepairs.State.NEEDS_REVIEW;
+			if (repair == null && !confirming) {
+				throw new UnprocessableException("This repair is no longer proposed. Reload and check again.");
+			}
+			ArrayNode history = history(item, null, actor, request.kind());
+			if (confirming) {
+				confirmSource(orgId, itemId, history);
+			}
+			else {
+				switch (repair.kind()) {
+					case USE_LINE -> useLine(orgId, item, repair.line(), lines, history);
+					case RESTORE_WORDING -> restore(orgId, item, repair.wording(), history);
+					case SUPERSEDE -> supersede(orgId, documentId, itemId, repair.supersededBy(), history);
+					case CONFIRM_SOURCE -> confirmSource(orgId, itemId, history);
+				}
+			}
+			jdbc.sql("""
+					UPDATE brain.requirement_items SET updated_by = :actor, updated_at = now(), version = version + 1
+					WHERE organization_id = :orgId AND id = :id
+					""").param("actor", actor).param("orgId", orgId).param("id", itemId).update();
+			auditLog.record(orgId, "REQUIREMENT_REPAIRED", "REQUIREMENT", itemId, Map.of("repair", request.kind()));
+			ItemView saved = one(orgId, itemId);
+			return saved.inState(SourceRepairs.state(saved, lines).name());
+		});
+	}
+
+	private void confirmSource(UUID orgId, UUID itemId, ArrayNode history) {
+		jdbc.sql("""
+				UPDATE brain.requirement_items
+				SET source_confirmed = true, quote_unverified = false, history = CAST(:history AS jsonb)
+				WHERE organization_id = :orgId AND id = :id
+				""")
+			.param("history", json.writeValueAsString(history))
+			.param("orgId", orgId)
+			.param("id", itemId)
+			.update();
+	}
+
+	private void useLine(UUID orgId, ItemView item, int number, NavigableMap<Integer, Line> lines, ArrayNode history) {
+		TreeSet<Integer> refs = SourceCheck.withLine(number, SourceRepairs.refs(item), lines);
+		String source = refs.stream().map(ref -> lines.get(ref).text()).collect(Collectors.joining("\n"));
+		jdbc.sql("""
+				UPDATE brain.requirement_items SET line_refs = CAST(:refs AS jsonb), source_text = :source
+				WHERE organization_id = :orgId AND id = :id
+				""")
+			.param("refs", refs(refs))
+			.param("source", source.length() > MAX_SOURCE ? source.substring(0, MAX_SOURCE) : source)
+			.param("orgId", orgId)
+			.param("id", item.id())
+			.update();
+		confirmSource(orgId, item.id(), history);
+	}
+
+	private void restore(UUID orgId, ItemView item, JsonNode wording, ArrayNode history) {
+		jdbc.sql("""
+				UPDATE brain.requirement_items
+				SET title = :title, description = :description, category = :category, module = :module,
+				    priority = :priority, edited = true
+				WHERE organization_id = :orgId AND id = :id
+				""")
+			.param("title", wording.path("title").asString(item.title()))
+			.param("description", wording.path("description").asString(item.description()))
+			.param("category", wording.path("category").asString(item.category()))
+			.param("module", wording.path("module").asString(item.module()))
+			.param("priority", wording.path("priority").asString(item.priority()))
+			.param("orgId", orgId)
+			.param("id", item.id())
+			.update();
+		confirmSource(orgId, item.id(), history);
+	}
+
+	/** The replaced requirement is kept, set aside and pointed at its replacements, which count as found. */
+	private void supersede(UUID orgId, UUID documentId, UUID itemId, List<String> by, ArrayNode history) {
+		jdbc.sql("""
+				UPDATE brain.requirement_items
+				SET status = 'DISMISSED', superseded_by = CAST(:by AS jsonb), history = CAST(:history AS jsonb)
+				WHERE organization_id = :orgId AND id = :id
+				""")
+			.param("by", json.writeValueAsString(by))
+			.param("history", json.writeValueAsString(history))
+			.param("orgId", orgId)
+			.param("id", itemId)
+			.update();
+		for (String code : by) {
+			jdbc.sql("""
+					UPDATE brain.requirement_items SET not_found = false, version = version + 1
+					WHERE organization_id = :orgId AND document_id = :documentId AND code_number = :number AND not_found
+					""")
+				.param("orgId", orgId)
+				.param("documentId", documentId)
+				.param("number", Integer.parseInt(code.substring(4)))
+				.update();
+		}
+	}
+
+	/** Locks a requirement the person may change and returns its document. */
+	private UUID lockForEdit(UUID orgId, UUID itemId, Long version, UUID actor) {
+		orgAccess.requireWritable(orgId);
+		Target target = jdbc.sql("""
+				SELECT i.version, i.project_id, i.document_id, d.approver_job_role_id
+				FROM brain.requirement_items i
+				JOIN brain.requirement_documents d ON d.organization_id = i.organization_id AND d.id = i.document_id
+				WHERE i.organization_id = :orgId AND i.id = :id
+				FOR UPDATE OF i
+				""")
+			.param("orgId", orgId)
+			.param("id", itemId)
+			.query((row, rowNumber) -> new Target(row.getLong("version"), row.getObject("project_id", UUID.class),
+					row.getObject("document_id", UUID.class), row.getObject("approver_job_role_id", UUID.class)))
+			.optional()
+			.orElseThrow(() -> new NotFoundException("Requirement not found."));
+		access.requireEditor(orgId, target.projectId(), target.approverRole(), actor);
+		access.requireWritable(orgId, target.projectId());
+		if (version == null || version != target.version()) {
+			throw new ConflictException("This requirement was changed by someone else. Reload and try again.");
+		}
+		return target.documentId();
+	}
+
+	private ItemView one(UUID orgId, UUID itemId) {
+		return jdbc.sql("SELECT " + COLUMNS + " FROM brain.requirement_items WHERE organization_id = :orgId AND id = :id")
+			.param("orgId", orgId)
+			.param("id", itemId)
+			.query(mapper)
+			.single();
+	}
+
+	private List<JsonNode> checklist(UUID orgId, UUID documentId) {
+		List<JsonNode> lines = new ArrayList<>();
+		jdbc.sql("""
+				SELECT lines::text FROM brain.requirement_checklists
+				WHERE organization_id = :orgId AND document_id = :documentId
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.query(String.class)
+			.optional()
+			.ifPresent(text -> json.readTree(text).forEach(lines::add));
+		return lines;
 	}
 
 	// The methods below must run inside an organization transaction.
@@ -331,15 +489,14 @@ class RequirementInventoryService {
 				checklist.add(line);
 			}
 		}
+		NavigableMap<Integer, Line> document = SourceCheck.lines(checklist);
 		Map<String, Found> merged = new LinkedHashMap<>();
 		for (JsonNode result : results) {
 			for (JsonNode item : result.get("requirements")) {
-				Found entry = merged.computeIfAbsent(InventoryMatcher.key(item.get("title").asString()),
-						unused -> new Found(item, new TreeSet<>()));
-				item.get("lineRefs").forEach(ref -> {
-					if (lines.containsKey(ref.asInt())) {
-						entry.refs().add(ref.asInt());
-					}
+				Found next = cited(item, document);
+				merged.merge(InventoryMatcher.key(item.get("title").asString()), next, (first, second) -> {
+					first.refs().addAll(second.refs());
+					return new Found(first.item(), first.refs(), first.unverified() && second.unverified());
 				});
 			}
 		}
@@ -348,12 +505,15 @@ class RequirementInventoryService {
 		}
 		List<Found> found = new ArrayList<>(merged.values());
 		List<ItemView> stored = items(orgId, documentId);
+		boolean sameDocument = sameDocument(orgId, documentId);
 		Map<Integer, Integer> matches = InventoryMatcher.match(
 				stored.stream()
-					.map(item -> new Candidate(item.title(), sourceLines(item.sourceText())))
+					.map(item -> new Candidate(item.title(), sameDocument
+							? statements(SourceRepairs.refs(item), document) : statements(item.sourceText(), document)))
 					.toList(),
 				found.stream()
-					.map(entry -> new Candidate(entry.item().get("title").asString(), sourceLines(source(entry, lines))))
+					.map(entry -> new Candidate(entry.item().get("title").asString(), sameDocument
+							? statements(entry.refs(), document) : statements(source(entry, lines), document)))
 					.toList());
 		int highest = stored.stream().mapToInt(item -> Integer.parseInt(item.code().substring(4))).max().orElse(0);
 		int count = stored.size();
@@ -393,12 +553,69 @@ class RequirementInventoryService {
 		return count;
 	}
 
+	/** What one extracted requirement cites, trusting its quoted words over its line numbers. */
+	private static Found cited(JsonNode item, NavigableMap<Integer, Line> document) {
+		TreeSet<Integer> refs = new TreeSet<>();
+		item.get("lineRefs").forEach(ref -> {
+			if (document.containsKey(ref.asInt())) {
+				refs.add(ref.asInt());
+			}
+		});
+		if (!item.has("quote")) {
+			return new Found(item, refs, false);
+		}
+		Optional<TreeSet<Integer>> quoted = SourceCheck.citedBy(item.get("quote").asString(""), refs, document);
+		return new Found(item, quoted.orElse(refs), quoted.isEmpty());
+	}
+
+	/** Whether the stored checklist was made from the document as it is now, so line numbers still mean the same. */
+	private boolean sameDocument(UUID orgId, UUID documentId) {
+		return jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM brain.requirement_checklists c
+				    JOIN brain.requirement_documents d ON d.organization_id = c.organization_id AND d.id = c.document_id
+				    WHERE c.organization_id = :orgId AND c.document_id = :documentId
+				      AND c.document_version = d.version_number)
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.query(Boolean.class)
+			.single();
+	}
+
+	private static Set<String> statements(Iterable<Integer> refs, NavigableMap<Integer, Line> document) {
+		Set<String> all = new HashSet<>();
+		Set<String> own = new HashSet<>();
+		refs.forEach(ref -> {
+			Line line = document.get(ref);
+			if (line != null) {
+				String key = ref + ":" + line.text().strip();
+				all.add(key);
+				if (!line.introduces()) {
+					own.add(key);
+				}
+			}
+		});
+		return own.isEmpty() ? all : own;
+	}
+
+	/** For a changed document, where only the words can be compared. */
+	private static Set<String> statements(String source, NavigableMap<Integer, Line> document) {
+		Set<String> introductions = document.values()
+			.stream()
+			.filter(Line::introduces)
+			.map(line -> line.text().strip())
+			.collect(Collectors.toSet());
+		Set<String> all = sourceLines(source);
+		Set<String> own = all.stream().filter(line -> !introductions.contains(line)).collect(Collectors.toSet());
+		return own.isEmpty() ? all : own;
+	}
+
 	private void update(UUID orgId, UUID runId, ItemView old, Found found, Map<Integer, JsonNode> lines) {
 		// What a person wrote or dismissed stays; only its link to the document moves.
 		String source = source(found, lines);
 		boolean moved = !found.refs().isEmpty() && !sourceLines(source).equals(sourceLines(old.sourceText()));
 		if (old.edited() || "DISMISSED".equals(old.status())) {
-			relink(orgId, old.id(), found.refs(), source, history(old, runId, moved));
+			relink(orgId, old.id(), found.refs(), source, moved ? history(old, runId, null, null) : existing(old));
 			return;
 		}
 		JsonNode item = found.item();
@@ -413,7 +630,7 @@ class RequirementInventoryService {
 		boolean changed = moved || !title.equals(old.title()) || !description.equals(old.description())
 				|| !category.equals(old.category()) || !module.equals(old.module()) || !priority.equals(old.priority())
 				|| !status.equals(old.status()) || !Objects.equals(question, old.question());
-		ArrayNode history = history(old, runId, changed);
+		ArrayNode history = changed ? history(old, runId, null, null) : existing(old);
 		String section = found.refs().isEmpty() ? old.section() : section(found, lines);
 		jdbc.sql("""
 				UPDATE brain.requirement_items
@@ -421,6 +638,7 @@ class RequirementInventoryService {
 				    priority = :priority, status = :status, question = :question, section = :section,
 				    source_text = :source, line_refs = CAST(:refs AS jsonb), history = CAST(:history AS jsonb),
 				    ai_run_id = :runId, not_found = false, source_changed = false, version = version + :bump,
+				    quote_unverified = :unverified, source_confirmed = source_confirmed AND NOT :moved,
 				    updated_at = CASE WHEN :bump = 1 THEN now() ELSE updated_at END
 				WHERE organization_id = :orgId AND id = :id
 				""")
@@ -437,28 +655,37 @@ class RequirementInventoryService {
 			.param("history", json.writeValueAsString(history))
 			.param("runId", runId)
 			.param("bump", changed ? 1 : 0)
+			.param("unverified", found.unverified())
+			.param("moved", moved)
 			.param("orgId", orgId)
 			.param("id", old.id())
 			.update();
 	}
 
-	/** The earlier wording and source lines, with this run's change added. */
-	private ArrayNode history(ItemView old, UUID runId, boolean changed) {
+	private ArrayNode existing(ItemView item) {
 		ArrayNode history = json.createArrayNode();
-		old.history().forEach(history::add);
-		if (changed) {
-			history.addObject()
-				.put("at", OffsetDateTime.now().toString())
-				.put("runId", runId.toString())
-				.set("before", json.createObjectNode()
-					.put("title", old.title())
-					.put("description", old.description())
-					.put("category", old.category())
-					.put("module", old.module())
-					.put("priority", old.priority())
-					.put("status", old.status())
-					.put("sourceText", old.sourceText()));
+		item.history().forEach(history::add);
+		return history;
+	}
+
+	/** The earlier wording and source lines, with a change by an extraction run or by a person's repair added. */
+	private ArrayNode history(ItemView old, UUID runId, UUID actor, String repair) {
+		ArrayNode history = existing(old);
+		ObjectNode entry = history.addObject().put("at", OffsetDateTime.now().toString());
+		if (runId != null) {
+			entry.put("runId", runId.toString());
 		}
+		if (repair != null) {
+			entry.put("by", actor.toString()).put("repair", repair);
+		}
+		entry.set("before", json.createObjectNode()
+			.put("title", old.title())
+			.put("description", old.description())
+			.put("category", old.category())
+			.put("module", old.module())
+			.put("priority", old.priority())
+			.put("status", old.status())
+			.put("sourceText", old.sourceText()));
 		while (history.size() > MAX_HISTORY) {
 			history.remove(0);
 		}
@@ -547,9 +774,9 @@ class RequirementInventoryService {
 		jdbc.sql("""
 				INSERT INTO brain.requirement_items
 				    (id, organization_id, project_id, document_id, code_number, title, description, category, module,
-				     priority, section, source_text, line_refs, status, question, ai_run_id)
+				     priority, section, source_text, line_refs, status, question, ai_run_id, quote_unverified)
 				VALUES (:id, :orgId, :projectId, :documentId, :number, :title, :description, :category, :module,
-				        :priority, :section, :source, CAST(:refs AS jsonb), :status, :question, :runId)
+				        :priority, :section, :source, CAST(:refs AS jsonb), :status, :question, :runId, :unverified)
 				""")
 			.param("id", UUID.randomUUID())
 			.param("orgId", orgId)
@@ -567,6 +794,7 @@ class RequirementInventoryService {
 			.param("status", unclear(found) ? "NEEDS_CLARIFICATION" : "EXTRACTED")
 			.param("question", question(found), Types.VARCHAR)
 			.param("runId", runId)
+			.param("unverified", found.unverified())
 			.update();
 	}
 
@@ -582,6 +810,12 @@ class RequirementInventoryService {
 			.list();
 	}
 
+	private static List<String> strings(JsonNode array) {
+		List<String> result = new ArrayList<>();
+		array.forEach(value -> result.add(value.asString()));
+		return result;
+	}
+
 	static String code(int number) {
 		return String.format(Locale.ROOT, "REQ-%03d", number);
 	}
@@ -590,10 +824,10 @@ class RequirementInventoryService {
 		return value != null && !value.isBlank() && value.strip().length() <= max;
 	}
 
-	private record Found(JsonNode item, TreeSet<Integer> refs) {
+	private record Found(JsonNode item, TreeSet<Integer> refs, boolean unverified) {
 	}
 
-	private record Target(long version, UUID projectId, UUID approverRole) {
+	private record Target(long version, UUID projectId, UUID documentId, UUID approverRole) {
 	}
 
 	private record Checklist(JsonNode lines, OffsetDateTime createdAt) {
@@ -602,11 +836,18 @@ class RequirementInventoryService {
 	record ItemView(UUID id, UUID documentId, String code, String title, String description, String category,
 			String module, String priority, String section, String sourceText, JsonNode lineRefs, String status,
 			String question, boolean edited, OffsetDateTime updatedAt, long version, boolean sourceChanged, boolean notFound,
-			JsonNode history) {
+			JsonNode history, boolean quoteUnverified, boolean sourceConfirmed, List<String> supersededBy,
+			String sourceState) {
+
+		ItemView inState(String state) {
+			return new ItemView(id, documentId, code, title, description, category, module, priority, section,
+					sourceText, lineRefs, status, question, edited, updatedAt, version, sourceChanged, notFound, history,
+					quoteUnverified, sourceConfirmed, supersededBy, state);
+		}
 
 		ItemView settledBy(Set<String> settled) {
 			return new ItemView(id, documentId, code, title, description, category, module, priority, section, sourceText, lineRefs, Pipeline.status(status, code, settled), question, edited, updatedAt, version, sourceChanged, notFound,
-					history);
+					history, quoteUnverified, sourceConfirmed, supersededBy, sourceState);
 		}
 
 	}
@@ -615,12 +856,23 @@ class RequirementInventoryService {
 	}
 
 	record InventoryView(List<ItemView> items, List<LineView> unclaimed, boolean documentChanged, int checkedLines,
-			LineCounts lineCounts, OffsetDateTime extractedAt, AiRunStore.RunView latestRun) {
+			LineCounts lineCounts, Coverage coverage, List<RepairView> repairs, OffsetDateTime extractedAt,
+			AiRunStore.RunView latestRun) {
 	}
 
 	/** Every line is in exactly one of: in requirements, heading, lead-in, divider, to review. */
 	record LineCounts(int total, int toCheck, int inRequirements, int headings, int leadIns, int dividers, int toReview,
 			boolean everyLine) {
+	}
+
+	/** Statements are the lines that should be claimed; verified ones are claimed by a requirement that can be trusted. */
+	record Coverage(int statements, int verified, int toValidate) {
+	}
+
+	record RepairView(UUID itemId, String code, String kind, long version, String message) {
+	}
+
+	record RepairRequest(String kind, Long version) {
 	}
 
 	record ItemUpdate(String title, String description, String category, String priority, String status, Long version) {

@@ -4,7 +4,7 @@ from .generation import _generate
 from .provider import AiProvider
 from .schemas import ExtractRequirementsRequest, RequirementsResult, Usage
 
-REQUIREMENTS_VERSION = "requirements-v2"
+REQUIREMENTS_VERSION = "requirements-v3"
 
 REQUIREMENTS_SYSTEM = """
 You are a senior business analyst listing the requirements in part of a software document.
@@ -21,6 +21,8 @@ Keep the document's own wording and names. Do not invent anything it does not sa
 An indented line belongs to the less indented line above it. Use that parent to give the sub-line its meaning,
 and include the parent's number in lineRefs.
 Set lineRefs to the numbers of every line the requirement comes from.
+In quote, copy exactly, character for character, the one line that states this requirement, without its number.
+Check that its number is in lineRefs. Do not copy a heading or a line that only introduces a list.
 Set module to a short project area taken from the document, such as "Authentication".
 If the wording is unclear or contradicts itself, set ambiguous to true and put one short question in question.
 """.strip()

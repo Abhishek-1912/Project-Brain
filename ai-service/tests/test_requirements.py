@@ -97,6 +97,7 @@ def requirement(**overrides):
         "module": "Authentication",
         "priority": "HIGH",
         "lineRefs": [3],
+        "quote": "- POST /auth/login",
         "ambiguous": False,
         "question": None,
         **overrides,
@@ -111,7 +112,7 @@ def test_chunks_endpoint_needs_no_model(client, auth_headers):
     response = client.post("/v1/requirements/chunks", json={"text": DOCUMENT}, headers=auth_headers)
 
     assert response.status_code == 200
-    assert response.json()["promptVersion"] == "requirements-v2"
+    assert response.json()["promptVersion"] == "requirements-v3"
     assert response.json()["chunks"][0]["lines"][0] == {
         "number": 1, "text": "# Portfolio CMS", "section": "Portfolio CMS", "claimable": False, "level": 0, "kind": "HEADING"}
 

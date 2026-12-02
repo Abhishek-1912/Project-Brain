@@ -133,6 +133,7 @@ class ExtractedRequirement(ApiModel):
     module: str = Field(min_length=1, max_length=80)
     priority: Literal["LOW", "MEDIUM", "HIGH", "URGENT"]
     line_refs: list[int] = Field(max_length=100)
+    quote: str = Field(max_length=1000)
     ambiguous: bool
     question: str | None = Field(default=None, max_length=1000)
 

@@ -1006,6 +1006,27 @@ export interface paths {
         patch: operations["updateRequirementItem"];
         trace?: never;
     };
+    "/organizations/{orgId}/requirement-items/{itemId}/repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a repair the inventory proposes */
+        post: operations["repairRequirementItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{orgId}/requirements/{documentId}/text": {
         parameters: {
             query?: never;
@@ -5222,12 +5243,26 @@ export interface components {
             sourceChanged?: boolean;
             /** @description The latest extraction did not find this requirement again */
             notFound?: boolean;
+            /** @enum {string|null} */
+            sourceState?: "VERIFIED" | "NOT_IN_LATEST" | "SOURCE_CHANGED" | "REMOVED" | "NEEDS_REVIEW" | "SUPERSEDED" | "DISMISSED" | null;
+            supersededBy?: string[];
+            quoteUnverified?: boolean;
+            sourceConfirmed?: boolean;
             /** @description Earlier wording, oldest first */
             history?: {
                 /** Format: date-time */
                 at: string;
-                /** Format: uuid */
-                runId: string;
+                /**
+                 * Format: uuid
+                 * @description Set when an extraction made the change
+                 */
+                runId?: string;
+                /**
+                 * Format: uuid
+                 * @description Set when a person confirmed a repair
+                 */
+                by?: string;
+                repair?: string;
                 before: {
                     [key: string]: unknown;
                 };
@@ -5283,6 +5318,21 @@ export interface components {
                 section: string;
             }[];
             checkedLines: number;
+            coverage?: {
+                statements: number;
+                verified: number;
+                toValidate: number;
+            };
+            repairs?: {
+                /** Format: uuid */
+                itemId: string;
+                code: string;
+                /** @enum {string} */
+                kind: "USE_LINE" | "RESTORE_WORDING" | "CONFIRM_SOURCE" | "SUPERSEDE";
+                /** Format: int64 */
+                version: number;
+                message: string;
+            }[];
             lineCounts?: {
                 total: number;
                 toCheck: number;
@@ -8576,6 +8626,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RequirementItemUpdate"];
+            };
+        };
+        responses: {
+            /** @description Requirement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementItem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    repairRequirementItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "USE_LINE" | "RESTORE_WORDING" | "CONFIRM_SOURCE" | "SUPERSEDE";
+                    /** Format: int64 */
+                    version: number;
+                };
             };
         };
         responses: {

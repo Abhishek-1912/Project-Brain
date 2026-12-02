@@ -24,7 +24,10 @@ final class InventoryMatcher {
 	private InventoryMatcher() {
 	}
 
-	/** A requirement as far as matching cares: its title and the document lines it came from. */
+	/**
+	 * A requirement as far as matching cares: its title and the statements it came from. In an unchanged document a
+	 * statement is identified by its line number as well as its words, so repeated text stays apart.
+	 */
 	record Candidate(String title, Set<String> sourceLines) {
 	}
 
@@ -41,8 +44,9 @@ final class InventoryMatcher {
 				}
 			}
 		}
-		onlyOneEachSide(stored, found, matches, used,
-				(old, next) -> !old.sourceLines().isEmpty() && old.sourceLines().equals(next.sourceLines()));
+		// The same lines alone prove nothing, since a line number can be wrong: the titles have to agree as well.
+		onlyOneEachSide(stored, found, matches, used, (old, next) -> !old.sourceLines().isEmpty()
+				&& old.sourceLines().equals(next.sourceLines()) && SourceCheck.related(old.title(), next.title()));
 		List<Pair> pairs = new ArrayList<>();
 		for (int next = 0; next < found.size(); next++) {
 			for (int old = 0; old < stored.size(); old++) {

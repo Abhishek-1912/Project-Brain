@@ -86,6 +86,7 @@ describe('requirement inventory', () => {
         {
           ...item,
           notFound: true,
+          sourceState: 'NOT_IN_LATEST',
           history: [{ at: item.updatedAt, runId: DOC, before: { title: 'Admin sign in', description: 'Old.' } }],
         },
       ],
@@ -97,9 +98,32 @@ describe('requirement inventory', () => {
 
     expect(await screen.findByText(/All 5 lines: 1 in requirements · 2 headings · 1 list introductions/)).toBeInTheDocument()
     expect(screen.getByText('Not complete: 1 line still needs review.')).toBeInTheDocument()
-    expect(screen.getByText('Not found in the latest extraction')).toBeInTheDocument()
+    expect(screen.getByText('Still in the document, not in the latest extraction')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Admin login' }))
     expect(screen.getByText('Admin sign in: Old.')).toBeInTheDocument()
+  })
+
+  it('shows verified coverage and applies a repair only when confirmed', async () => {
+    const user = userEvent.setup()
+    const calls = serve({
+      ...full,
+      items: [{ ...item, sourceState: 'NEEDS_REVIEW' }],
+      coverage: { statements: 116, verified: 89, toValidate: 1 },
+      repairs: [
+        { itemId: item.id, code: 'REQ-001', kind: 'USE_LINE', version: 0, message: 'REQ-001 quotes another line.' },
+      ],
+    })
+    show()
+
+    expect(await screen.findByText(/Verified source coverage: 89 of 116 statements/)).toHaveTextContent('(76%)')
+    expect(screen.getByText('Source needs review')).toBeInTheDocument()
+    expect(calls.some((call) => call.key.startsWith('POST'))).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Use the suggested line: REQ-001' }))
+
+    await waitFor(() =>
+      expect(calls.map((call) => call.key)).toContain(`POST /organizations/${ORG}/requirement-items/${item.id}/repair`),
+    )
+    expect(calls.find((call) => call.key.endsWith('/repair'))!.body).toBe('{"kind":"USE_LINE","version":0}')
   })
 
   it('expands every requirement at once and collapses them again', async () => {
