@@ -144,6 +144,13 @@ public abstract class CrmApiTestBase extends TeamApiTestBase {
 			.content(json.writeValueAsString(body)));
 	}
 
+	protected ResultActions put(UUID user, String path, Object body) throws Exception {
+		return mvc.perform(MockMvcRequestBuilders.put(path)
+			.with(as(user))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(json.writeValueAsString(body)));
+	}
+
 	protected ResultActions get(UUID user, String path) throws Exception {
 		return mvc.perform(MockMvcRequestBuilders.get(path).with(as(user)));
 	}

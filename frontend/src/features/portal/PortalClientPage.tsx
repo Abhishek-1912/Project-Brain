@@ -14,6 +14,7 @@ export function PortalClientPage() {
     <section>
       <h1 className="text-2xl font-semibold text-text-primary">{client?.clientName ?? 'Your projects'}</h1>
       {client && <p className="mt-1 text-sm text-text-meta">With {client.organizationName}</p>}
+      <p className="mt-2 text-sm"><Link to={`/portal/clients/${clientId}/invoices`}>All invoices</Link></p>
       <div className="mt-6">
         {projects.isPending ? (
           <LoadingState label="Loading projects" />

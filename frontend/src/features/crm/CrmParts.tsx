@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { useCurrentOrg } from '../organizations/useOrganizations'
 import { primaryButton, quietButton } from '../requirements/TestModeBanner'
 import {
   errorText,
@@ -21,6 +23,7 @@ export function OpportunityList({
   owner: { leadId: string } | { clientId: string }
   opportunities: Opportunity[]
 }) {
+  const { can } = useCurrentOrg()
   const create = useCreateOpportunity(orgId)
   const update = useUpdateOpportunity(orgId)
   const [title, setTitle] = useState('')
@@ -49,6 +52,11 @@ export function OpportunityList({
                 {o.estimatedValue != null && <span className="ml-2 text-text-meta">{money(o.estimatedValue, o.currency)}</span>}
                 {o.expectedCloseDate && <span className="ml-2 text-text-meta">close {formatDate(o.expectedCloseDate)}</span>}
               </span>
+              {can('MANAGE_COMMERCIAL') && (
+                <Link className="text-sm" to={`/orgs/${orgId}/crm/opportunities/${o.id}/commercial`}>
+                  Quotes and proposals
+                </Link>
+              )}
               <select
                 aria-label={`Stage of ${o.title}`}
                 className="rounded-md border border-border bg-surface-low px-2 py-1"

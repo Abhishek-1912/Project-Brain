@@ -7,7 +7,7 @@ public enum Role {
 
 	OWNER(EnumSet.allOf(Permission.class)),
 	ADMIN(EnumSet.of(Permission.VIEW, Permission.EDIT_TASKS, Permission.MANAGE_PROJECTS, Permission.VIEW_AUDIT,
-			Permission.INVITE_MEMBERS, Permission.MANAGE_CRM)),
+			Permission.INVITE_MEMBERS, Permission.MANAGE_CRM, Permission.MANAGE_COMMERCIAL)),
 	MEMBER(EnumSet.of(Permission.VIEW, Permission.EDIT_TASKS)),
 	VIEWER(EnumSet.of(Permission.VIEW));
 

@@ -16,6 +16,10 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: Commercial
+    description: Quotations, proposals and contracts with payment milestones
+  - name: Billing
+    description: Billing settings, invoices, payments and the online payment gateway switch
   - name: Portal
     description: Client portal invites and access, and what a client contact sees and decides
   - name: CRM
@@ -3468,7 +3472,7 @@ paths:
                   type: object
                   required: [type, projectId, projectName, clientName, title, decidedAt]
                   properties:
-                    type: { type: string, enum: [SCOPE_CHANGES, RELEASE_PROBLEM] }
+                    type: { type: string, enum: [SCOPE_CHANGES, RELEASE_PROBLEM, CONTRACT_CHANGES, ONLINE_PAYMENT] }
                     projectId: { type: string, format: uuid }
                     projectName: { type: string }
                     clientName: { type: string }
@@ -3530,6 +3534,834 @@ paths:
                     priority: { type: string }
                     status: { type: string, enum: [APPROVED, CONVERTED] }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/billing-settings:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Billing]
+      operationId: getBillingSettings
+      summary: Seller details and billing defaults (defaults when nothing is saved). Owner and Admin.
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BillingSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [Billing]
+      operationId: updateBillingSettings
+      summary: Save billing settings. Owner only. Sent documents keep the details they were sent with.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BillingSettings' }
+      responses:
+        '200':
+          description: Settings saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BillingSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/quotations:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Commercial]
+      operationId: listQuotations
+      summary: Quotations of an opportunity, newest first. Owner and Admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Quotation' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      parameters:
+        - { name: opportunityId, in: query, required: true, schema: { type: string } }
+    post:
+      tags: [Commercial]
+      operationId: createQuotation
+      summary: Create a draft quotation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuotationCreate' }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/quotations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Commercial]
+      operationId: getQuotation
+      summary: A quotation
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Commercial]
+      operationId: updateQuotation
+      summary: Replace a draft quotation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuotationEdit' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Commercial]
+      operationId: deleteQuotation
+      summary: Delete a draft quotation
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/quotations/{id}/send:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: sendQuotation
+      summary: Number and freeze a draft (a proposal also sends its draft quotation)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/quotations/{id}/revise:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: reviseQuotation
+      summary: Copy a sent one into a new draft and mark the old one superseded
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/quotations/{id}/record-outcome:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: recordOutcomeQuotation
+      summary: Record that a sent one was accepted or rejected
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Outcome' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/proposals:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Commercial]
+      operationId: listProposals
+      summary: Proposals of an opportunity, newest first. Owner and Admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Proposal' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      parameters:
+        - { name: opportunityId, in: query, required: true, schema: { type: string } }
+    post:
+      tags: [Commercial]
+      operationId: createProposal
+      summary: Create a draft proposal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalCreate' }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/proposals/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Commercial]
+      operationId: getProposal
+      summary: A proposal
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Commercial]
+      operationId: updateProposal
+      summary: Replace a draft proposal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalEdit' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Commercial]
+      operationId: deleteProposal
+      summary: Delete a draft proposal
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/proposals/{id}/send:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: sendProposal
+      summary: Number and freeze a draft (a proposal also sends its draft quotation)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/proposals/{id}/revise:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: reviseProposal
+      summary: Copy a sent one into a new draft and mark the old one superseded
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/proposals/{id}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: withdrawProposal
+      summary: Withdraw a sent proposal
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/proposals/{id}/record-outcome:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: recordOutcomeProposal
+      summary: Record that a sent one was accepted or rejected
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Outcome' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/contracts:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Commercial]
+      operationId: listContracts
+      summary: Contracts of a project or client, newest first. Owner and Admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Contract' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      parameters:
+        - { name: projectId, in: query, required: false, schema: { type: string } }
+        - { name: clientId, in: query, required: false, schema: { type: string } }
+    post:
+      tags: [Commercial]
+      operationId: createContract
+      summary: Create a draft contract for a linked project from an approved scope version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContractCreate' }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/contracts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Commercial]
+      operationId: getContract
+      summary: A contract with its milestones
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Commercial]
+      operationId: updateContract
+      summary: Replace a draft contract; milestones are replaced as a whole
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContractEdit' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Commercial]
+      operationId: deleteContract
+      summary: Delete a draft contract
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/contracts/{id}/send:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: sendContract
+      summary: Owner only. Number, freeze and send the contract to the client portal.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContractSent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/contracts/{id}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Commercial]
+      operationId: withdrawContract
+      summary: Owner only. Withdraw a sent contract.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/invoices:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Billing]
+      operationId: listInvoices
+      summary: Invoices, newest first, with optional filters. Owner and Admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Invoice' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+      parameters:
+        - { name: clientId, in: query, required: false, schema: { type: string } }
+        - { name: projectId, in: query, required: false, schema: { type: string } }
+        - { name: status, in: query, required: false, schema: { type: string } }
+        - { name: overdue, in: query, required: false, schema: { type: boolean } }
+    post:
+      tags: [Billing]
+      operationId: createInvoice
+      summary: Create a draft invoice for a linked project. With no tax given, the default tax is used.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InvoiceCreate' }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/contracts/{contractId}/milestones/{milestoneId}/invoice:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: contractId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: milestoneId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Billing]
+      operationId: createMilestoneInvoice
+      summary: Make a draft invoice from a milestone of an accepted contract (one live invoice per milestone)
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/invoices/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Billing]
+      operationId: getInvoice
+      summary: An invoice with lines and payments
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Billing]
+      operationId: updateInvoice
+      summary: Replace a draft invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InvoiceEdit' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Billing]
+      operationId: deleteInvoice
+      summary: Delete a draft invoice; its milestone can be invoiced again
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/invoices/{id}/send:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Billing]
+      operationId: sendInvoice
+      summary: Number (INV-year-0001), freeze and send the invoice to the client portal
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{orgId}/invoices/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Billing]
+      operationId: cancelInvoice
+      summary: Owner only. Cancel a sent invoice with no live payments.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/invoices/{id}/payments:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Billing]
+      operationId: recordPayment
+      summary: Record a payment received by hand (not more than the amount due). Owner and Admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManualPayment' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /organizations/{orgId}/payments/{paymentId}/void:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - { name: paymentId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Billing]
+      operationId: voidPayment
+      summary: Owner only. Void a wrong manual payment; the invoice's amount due goes back up.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /portal/clients/{clientId}/contracts:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Portal]
+      operationId: listPortalContracts
+      summary: Sent and decided contracts of this client's linked projects
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PortalContract' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      parameters:
+        - { name: projectId, in: query, required: false, schema: { type: string } }
+  /portal/clients/{clientId}/contracts/{contractId}:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: contractId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Portal]
+      operationId: getPortalContract
+      summary: A sent contract with its milestones
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalContract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /portal/clients/{clientId}/contracts/{contractId}/decision:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: contractId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: decidePortalContract
+      summary: Accept the contract, or ask for changes with a comment. Names the contract number seen.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContractDecision' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalContract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /portal/clients/{clientId}/invoices:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Portal]
+      operationId: listPortalInvoices
+      summary: Sent invoices of this client's linked projects
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PortalInvoice' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      parameters:
+        - { name: projectId, in: query, required: false, schema: { type: string } }
+  /portal/clients/{clientId}/invoices/{invoiceId}:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Portal]
+      operationId: getPortalInvoice
+      summary: A sent invoice with lines, payments that count and the amount due
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalInvoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{orgId}/payment-gateway:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [Billing]
+      operationId: getPaymentGateway
+      summary: Whether online payment is set up, and the gateway name (none until Razorpay keys are added)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentGatewayStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /portal/clients/{clientId}/invoices/{invoiceId}/payment-orders:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Portal]
+      operationId: createPortalPaymentOrder
+      summary: Start an online payment for the amount still due. 503 PAYMENTS_NOT_CONFIGURED while no gateway is set up.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrder' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /portal/clients/{clientId}/invoices/{invoiceId}/payment-orders/{orderId}/confirm:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, description: 'The gateway order id the checkout returned', schema: { type: string } }
+    post:
+      tags: [Portal]
+      operationId: confirmPortalPayment
+      summary: Send back what the checkout returned. Spring checks the signature, records the payment once and returns the invoice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentConfirm' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalInvoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /payments/webhooks/{gateway}:
+    parameters:
+      - { name: gateway, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Billing]
+      operationId: receivePaymentWebhook
+      summary: Called by the payment gateway with no sign-in. The gateway's signature is checked. 404 while that gateway is not set up.
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Received }
+        '400': { description: Not a verified captured payment }
         '404': { $ref: '#/components/responses/NotFound' }
 
 components:
@@ -5398,6 +6230,8 @@ components:
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
         notes: { type: [string, 'null'] }
         leadId: { type: [string, 'null'], format: uuid }
+        billingAddress: { type: [string, 'null'] }
+        taxId: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
@@ -5424,6 +6258,8 @@ components:
         name: { type: string, minLength: 1, maxLength: 200 }
         notes: { type: [string, 'null'], maxLength: 10000 }
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        billingAddress: { type: [string, 'null'], maxLength: 1000 }
+        taxId: { type: [string, 'null'], maxLength: 50 }
         version: { type: integer, format: int64 }
     ClientDetail:
       type: object
@@ -5522,3 +6358,400 @@ components:
         decidedAt: { type: [string, 'null'], format: date-time }
         decisionComment: { type: [string, 'null'] }
 
+    Money:
+      type: string
+      pattern: '^[0-9]+\.[0-9]{2}$'
+      description: An amount with 2 decimals, sent as a string so it never becomes a floating-point number
+    BillingSettings:
+      type: object
+      required: [defaultCurrency, paymentTermsDays, version]
+      properties:
+        legalName: { type: [string, 'null'], maxLength: 200 }
+        address: { type: [string, 'null'], maxLength: 1000 }
+        taxId: { type: [string, 'null'], maxLength: 50 }
+        paymentInstructions: { type: [string, 'null'], maxLength: 4000 }
+        defaultCurrency: { type: string, pattern: '^[A-Z]{3}$' }
+        defaultTaxLabel: { type: [string, 'null'], maxLength: 40 }
+        defaultTaxPercent: { type: [string, 'null'], description: 'Percent from 0 to 100, with 2 decimals' }
+        paymentTermsDays: { type: integer, minimum: 0, maximum: 365 }
+        version: { type: integer, format: int64 }
+    LineInput:
+      type: object
+      required: [description, quantity, unitPrice]
+      properties:
+        description: { type: string, minLength: 1, maxLength: 500 }
+        quantity: { type: string, description: 'More than 0, up to 2 decimals' }
+        unitPrice: { type: string, description: '0 or more, up to 2 decimals' }
+    Line:
+      type: object
+      required: [position, description, quantity, unitPrice, amount]
+      properties:
+        position: { type: integer }
+        description: { type: string }
+        quantity: { $ref: '#/components/schemas/Money' }
+        unitPrice: { $ref: '#/components/schemas/Money' }
+        amount: { $ref: '#/components/schemas/Money' }
+    Outcome:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [ACCEPTED, REJECTED] }
+    QuotationCreate:
+      type: object
+      required: [opportunityId, title, currency, lines]
+      properties:
+        opportunityId: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        validUntil: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+        taxLabel: { type: [string, 'null'], maxLength: 40 }
+        taxPercent: { type: [string, 'null'] }
+        lines: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/LineInput' } }
+    QuotationEdit:
+      type: object
+      required: [title, currency, lines, version]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        validUntil: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+        taxLabel: { type: [string, 'null'], maxLength: 40 }
+        taxPercent: { type: [string, 'null'] }
+        lines: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/LineInput' } }
+        version: { type: integer, format: int64 }
+    Quotation:
+      type: object
+      required: [id, opportunityId, title, currency, subtotal, taxAmount, total, status, expired, lines, version]
+      properties:
+        id: { type: string, format: uuid }
+        opportunityId: { type: string, format: uuid }
+        number: { type: [string, 'null'], description: 'QUO-year-0001, set when sent' }
+        title: { type: string }
+        currency: { type: string }
+        validUntil: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'] }
+        taxLabel: { type: [string, 'null'] }
+        taxPercent: { type: [string, 'null'] }
+        subtotal: { $ref: '#/components/schemas/Money' }
+        taxAmount: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+        status: { type: string, enum: [DRAFT, SENT, ACCEPTED, REJECTED, SUPERSEDED] }
+        expired: { type: boolean, description: 'Sent and past its valid-until date' }
+        revisedFromId: { type: [string, 'null'], format: uuid }
+        sentAt: { type: [string, 'null'], format: date-time }
+        outcomeAt: { type: [string, 'null'], format: date-time }
+        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }
+        version: { type: integer, format: int64 }
+    TimelinePhase:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        startsOn: { type: [string, 'null'], format: date }
+        endsOn: { type: [string, 'null'], format: date }
+        note: { type: [string, 'null'], maxLength: 1000 }
+    ProposalCreate:
+      type: object
+      required: [opportunityId, title]
+      properties:
+        opportunityId: { type: string, format: uuid }
+        quotationId: { type: [string, 'null'], format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        scopeSummary: { type: [string, 'null'], maxLength: 10000 }
+        deliverables: { type: array, maxItems: 50, items: { type: string, maxLength: 300 } }
+        timeline: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/TimelinePhase' } }
+        technicalApproach: { type: [string, 'null'], maxLength: 20000 }
+    ProposalEdit:
+      type: object
+      required: [title, version]
+      properties:
+        quotationId: { type: [string, 'null'], format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        scopeSummary: { type: [string, 'null'], maxLength: 10000 }
+        deliverables: { type: array, maxItems: 50, items: { type: string, maxLength: 300 } }
+        timeline: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/TimelinePhase' } }
+        technicalApproach: { type: [string, 'null'], maxLength: 20000 }
+        version: { type: integer, format: int64 }
+    Proposal:
+      type: object
+      required: [id, opportunityId, title, deliverables, timeline, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        opportunityId: { type: string, format: uuid }
+        quotationId: { type: [string, 'null'], format: uuid }
+        title: { type: string }
+        scopeSummary: { type: [string, 'null'] }
+        deliverables: { type: array, items: { type: string } }
+        timeline: { type: array, items: { $ref: '#/components/schemas/TimelinePhase' } }
+        technicalApproach: { type: [string, 'null'] }
+        status: { type: string, enum: [DRAFT, SENT, ACCEPTED, REJECTED, WITHDRAWN, SUPERSEDED] }
+        revisedFromId: { type: [string, 'null'], format: uuid }
+        sentAt: { type: [string, 'null'], format: date-time }
+        outcomeAt: { type: [string, 'null'], format: date-time }
+        quotation: { oneOf: [{ $ref: '#/components/schemas/Quotation' }, { type: 'null' }] }
+        version: { type: integer, format: int64 }
+    Party:
+      type: object
+      description: Seller or buyer details copied into a document when it was sent
+      properties:
+        name: { type: [string, 'null'] }
+        address: { type: [string, 'null'] }
+        taxId: { type: [string, 'null'] }
+        paymentInstructions: { type: [string, 'null'] }
+    MilestoneInput:
+      type: object
+      required: [title, amount]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        amount: { type: string, description: 'More than 0, up to 2 decimals, before tax' }
+        dueOn: { type: [string, 'null'], format: date }
+        dueNote: { type: [string, 'null'], maxLength: 200 }
+    Milestone:
+      type: object
+      required: [id, position, title, amount]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer }
+        title: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        dueOn: { type: [string, 'null'], format: date }
+        dueNote: { type: [string, 'null'] }
+        invoiceId: { type: [string, 'null'], format: uuid }
+    ContractCreate:
+      type: object
+      required: [projectId, scopeVersionId, title, currency, milestones]
+      properties:
+        projectId: { type: string, format: uuid }
+        scopeVersionId: { type: string, format: uuid }
+        proposalId: { type: [string, 'null'], format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        startsOn: { type: [string, 'null'], format: date }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        ownershipTerms: { type: [string, 'null'], maxLength: 20000 }
+        confidentialityTerms: { type: [string, 'null'], maxLength: 20000 }
+        paymentTerms: { type: [string, 'null'], maxLength: 20000 }
+        milestones: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/MilestoneInput' } }
+    ContractEdit:
+      type: object
+      required: [scopeVersionId, title, currency, milestones, version]
+      properties:
+        scopeVersionId: { type: string, format: uuid }
+        proposalId: { type: [string, 'null'], format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        startsOn: { type: [string, 'null'], format: date }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        ownershipTerms: { type: [string, 'null'], maxLength: 20000 }
+        confidentialityTerms: { type: [string, 'null'], maxLength: 20000 }
+        paymentTerms: { type: [string, 'null'], maxLength: 20000 }
+        milestones: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/MilestoneInput' } }
+        version: { type: integer, format: int64 }
+    Contract:
+      type: object
+      required: [id, clientId, projectId, scopeVersionId, title, currency, total, status, milestones, version]
+      properties:
+        id: { type: string, format: uuid }
+        clientId: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        scopeVersionId: { type: string, format: uuid }
+        proposalId: { type: [string, 'null'], format: uuid }
+        number: { type: [integer, 'null'], description: '1, 2, 3 per project, set when sent' }
+        title: { type: string }
+        startsOn: { type: [string, 'null'], format: date }
+        currency: { type: string }
+        ownershipTerms: { type: [string, 'null'] }
+        confidentialityTerms: { type: [string, 'null'] }
+        paymentTerms: { type: [string, 'null'] }
+        total: { $ref: '#/components/schemas/Money' }
+        seller: { oneOf: [{ $ref: '#/components/schemas/Party' }, { type: 'null' }] }
+        buyer: { oneOf: [{ $ref: '#/components/schemas/Party' }, { type: 'null' }] }
+        status: { type: string, enum: [DRAFT, SENT, ACCEPTED, CHANGES_REQUESTED, WITHDRAWN] }
+        sentAt: { type: [string, 'null'], format: date-time }
+        withdrawnAt: { type: [string, 'null'], format: date-time }
+        decidedByName: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decisionComment: { type: [string, 'null'] }
+        milestones: { type: array, items: { $ref: '#/components/schemas/Milestone' } }
+        version: { type: integer, format: int64 }
+    ContractSent:
+      allOf:
+        - $ref: '#/components/schemas/Contract'
+        - type: object
+          required: [hasPortalAccess]
+          properties:
+            hasPortalAccess: { type: boolean, description: 'Whether any client contact can see it in the portal yet' }
+    Reason:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 4000 }
+    InvoiceCreate:
+      type: object
+      required: [projectId, currency, lines]
+      properties:
+        projectId: { type: string, format: uuid }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        dueDate: { type: [string, 'null'], format: date, description: 'Defaults to today plus the payment terms' }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+        taxLabel: { type: [string, 'null'], maxLength: 40 }
+        taxPercent: { type: [string, 'null'] }
+        lines: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/LineInput' } }
+    InvoiceEdit:
+      type: object
+      required: [currency, lines, version]
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        dueDate: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], maxLength: 10000 }
+        taxLabel: { type: [string, 'null'], maxLength: 40 }
+        taxPercent: { type: [string, 'null'] }
+        lines: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/LineInput' } }
+        version: { type: integer, format: int64 }
+    Payment:
+      type: object
+      required: [id, amount, method, receivedOn, voided, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        amount: { $ref: '#/components/schemas/Money' }
+        method: { type: string, enum: [BANK_TRANSFER, UPI, CASH, CHEQUE, OTHER, GATEWAY] }
+        receivedOn: { type: string, format: date }
+        reference: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
+        gateway: { type: [string, 'null'] }
+        voided: { type: boolean }
+        voidReason: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    Invoice:
+      type: object
+      required: [id, clientId, projectId, currency, subtotal, taxAmount, total, amountPaid, amountDue, overdue, overpaid, status, lines, payments, version]
+      properties:
+        id: { type: string, format: uuid }
+        clientId: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        contractId: { type: [string, 'null'], format: uuid }
+        milestoneId: { type: [string, 'null'], format: uuid }
+        number: { type: [string, 'null'], description: 'INV-year-0001, set when sent' }
+        currency: { type: string }
+        issueDate: { type: [string, 'null'], format: date }
+        dueDate: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'] }
+        taxLabel: { type: [string, 'null'] }
+        taxPercent: { type: [string, 'null'] }
+        subtotal: { $ref: '#/components/schemas/Money' }
+        taxAmount: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+        amountPaid: { $ref: '#/components/schemas/Money' }
+        amountDue: { $ref: '#/components/schemas/Money' }
+        overdue: { type: boolean, description: 'Sent or partly paid and past the due date' }
+        overpaid: { type: boolean, description: 'More was paid than the total; refund by hand' }
+        seller: { oneOf: [{ $ref: '#/components/schemas/Party' }, { type: 'null' }] }
+        buyer: { oneOf: [{ $ref: '#/components/schemas/Party' }, { type: 'null' }] }
+        status: { type: string, enum: [DRAFT, SENT, PARTLY_PAID, PAID, CANCELLED] }
+        sentAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        cancelReason: { type: [string, 'null'] }
+        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }
+        payments: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+        version: { type: integer, format: int64 }
+    ManualPayment:
+      type: object
+      required: [amount, method, receivedOn]
+      properties:
+        amount: { type: string, description: 'More than 0, up to 2 decimals' }
+        method: { type: string, enum: [BANK_TRANSFER, UPI, CASH, CHEQUE, OTHER] }
+        receivedOn: { type: string, format: date }
+        reference: { type: [string, 'null'], maxLength: 100 }
+        note: { type: [string, 'null'], maxLength: 4000 }
+    ContractDecision:
+      type: object
+      required: [decision, number]
+      properties:
+        decision: { type: string, enum: [ACCEPT, REQUEST_CHANGES] }
+        number: { type: integer, description: 'The contract number the contact saw' }
+        comment: { type: [string, 'null'], maxLength: 4000, description: 'Required to ask for changes' }
+    PortalContract:
+      type: object
+      required: [id, projectId, title, currency, total, status, milestones]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        number: { type: [integer, 'null'] }
+        title: { type: string }
+        startsOn: { type: [string, 'null'], format: date }
+        currency: { type: string }
+        ownershipTerms: { type: [string, 'null'] }
+        confidentialityTerms: { type: [string, 'null'] }
+        paymentTerms: { type: [string, 'null'] }
+        total: { $ref: '#/components/schemas/Money' }
+        seller: { oneOf: [{ $ref: '#/components/schemas/Party' }, { type: 'null' }] }
+        buyer: { oneOf: [{ $ref: '#/components/schemas/Party' }, { type: 'null' }] }
+        status: { type: string, enum: [SENT, ACCEPTED, CHANGES_REQUESTED, WITHDRAWN] }
+        sentAt: { type: [string, 'null'], format: date-time }
+        decidedByName: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decisionComment: { type: [string, 'null'] }
+        milestones:
+          type: array
+          items:
+            type: object
+            required: [position, title, amount]
+            properties:
+              position: { type: integer }
+              title: { type: string }
+              amount: { $ref: '#/components/schemas/Money' }
+              dueOn: { type: [string, 'null'], format: date }
+              dueNote: { type: [string, 'null'] }
+    PortalInvoice:
+      type: object
+      required: [id, projectId, number, currency, subtotal, taxAmount, total, amountPaid, amountDue, overdue, status, lines, payments]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        number: { type: string }
+        currency: { type: string }
+        issueDate: { type: [string, 'null'], format: date }
+        dueDate: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'] }
+        taxLabel: { type: [string, 'null'] }
+        taxPercent: { type: [string, 'null'] }
+        subtotal: { $ref: '#/components/schemas/Money' }
+        taxAmount: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+        amountPaid: { $ref: '#/components/schemas/Money' }
+        amountDue: { $ref: '#/components/schemas/Money' }
+        overdue: { type: boolean }
+        seller: { oneOf: [{ $ref: '#/components/schemas/Party' }, { type: 'null' }] }
+        buyer: { oneOf: [{ $ref: '#/components/schemas/Party' }, { type: 'null' }] }
+        status: { type: string, enum: [SENT, PARTLY_PAID, PAID, CANCELLED] }
+        lines: { type: array, items: { $ref: '#/components/schemas/Line' } }
+        payments:
+          type: array
+          items:
+            type: object
+            required: [amount, method, receivedOn]
+            properties:
+              amount: { $ref: '#/components/schemas/Money' }
+              method: { type: string }
+              receivedOn: { type: string, format: date }
+              reference: { type: [string, 'null'] }
+    PaymentGatewayStatus:
+      type: object
+      required: [configured, name]
+      properties:
+        configured: { type: boolean }
+        name: { type: string }
+    PaymentOrder:
+      type: object
+      required: [orderId, gatewayOrderId, publicKeyId, amount, currency]
+      properties:
+        orderId: { type: string, format: uuid }
+        gatewayOrderId: { type: string }
+        publicKeyId: { type: string, description: 'The gateway public key id the checkout needs; never a secret' }
+        amount: { $ref: '#/components/schemas/Money' }
+        currency: { type: string }
+    PaymentConfirm:
+      type: object
+      required: [gatewayPaymentId, signature]
+      properties:
+        gatewayPaymentId: { type: string, maxLength: 100 }
+        signature: { type: string, maxLength: 500 }

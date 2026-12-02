@@ -15,10 +15,15 @@ public interface ClientDirectory {
 
 	Optional<ContactRef> contact(UUID orgId, UUID contactId);
 
-	record ClientRef(UUID id, String name, boolean active) {
+	Optional<OpportunityRef> opportunity(UUID orgId, UUID opportunityId);
+
+	record ClientRef(UUID id, String name, boolean active, String billingAddress, String taxId) {
 	}
 
 	record ContactRef(UUID id, UUID clientId, String name, String email) {
+	}
+
+	record OpportunityRef(UUID id, UUID leadId, UUID clientId, String title, String currency) {
 	}
 
 }

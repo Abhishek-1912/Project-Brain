@@ -8,6 +8,7 @@ import { primaryButton, quietButton } from '../requirements/TestModeBanner'
 import { FollowUpLog, OpportunityList } from './CrmParts'
 import { fieldClass, labelClass } from './crmFormat'
 import { PortalAccessPanel } from './PortalAccessPanel'
+import { ClientInvoices } from '../billing/ClientInvoices'
 import {
   errorText,
   useAddContact,
@@ -20,7 +21,7 @@ import {
 } from './useCrm'
 
 export function ClientDetailPage() {
-  const { org } = useCurrentOrg()
+  const { org, can } = useCurrentOrg()
   const { clientId = '' } = useParams()
   const client = useClient(org.id, clientId)
 
@@ -37,6 +38,7 @@ export function ClientDetailPage() {
       <Projects orgId={org.id} detail={detail} />
       <OpportunityList orgId={org.id} owner={{ clientId }} opportunities={detail.opportunities} />
       <FollowUpLog orgId={org.id} owner={{ clientId }} followUps={detail.followUps} />
+      {can('MANAGE_COMMERCIAL') && <ClientInvoices orgId={org.id} clientId={clientId} />}
     </section>
   )
 }
@@ -46,9 +48,11 @@ function ClientHeader({ orgId, detail }: { orgId: string; detail: ClientDetail }
   const update = useUpdateClient(orgId, client.id)
   const [name, setName] = useState(client.name)
   const [notes, setNotes] = useState(client.notes ?? '')
+  const [billingAddress, setBillingAddress] = useState(client.billingAddress ?? '')
+  const [taxId, setTaxId] = useState(client.taxId ?? '')
   const archived = client.status === 'ARCHIVED'
   const save = (status: typeof client.status) =>
-    update.mutate({ name: name.trim(), notes, status, version: client.version })
+    update.mutate({ name: name.trim(), notes, status, billingAddress: billingAddress || null, taxId: taxId || null, version: client.version })
 
   return (
     <div className="mt-3">
@@ -67,6 +71,14 @@ function ClientHeader({ orgId, detail }: { orgId: string; detail: ClientDetail }
         <label className="flex flex-col gap-1">
           <span className={labelClass}>Name</span>
           <input className={fieldClass} maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className={labelClass}>Tax id (for invoices)</span>
+          <input className={fieldClass} maxLength={50} value={taxId} onChange={(e) => setTaxId(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1 sm:col-span-2">
+          <span className={labelClass}>Billing address (for invoices)</span>
+          <textarea className={fieldClass} rows={2} maxLength={1000} value={billingAddress} onChange={(e) => setBillingAddress(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1 sm:col-span-2">
           <span className={labelClass}>Notes</span>

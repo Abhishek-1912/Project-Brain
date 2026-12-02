@@ -39,11 +39,19 @@ import { ClientDetailPage } from './features/crm/ClientDetail'
 import { ClientsPage } from './features/crm/ClientsPage'
 import { LeadDetailPage } from './features/crm/LeadDetail'
 import { LeadsPage } from './features/crm/LeadsPage'
+import { CommercialPage } from './features/commercial/CommercialPage'
+import { ProposalPrint, QuotationPrint } from './features/commercial/CommercialPrint'
+import { BillingSettingsPage } from './features/billing/BillingSettingsPage'
+import { InvoiceDetailPage } from './features/billing/InvoiceDetail'
+import { InvoicePrint } from './features/billing/InvoicePrint'
+import { InvoicesPage } from './features/billing/InvoicesPage'
 import { ProjectClientPage } from './features/portalTeam/ProjectClientPage'
 import { PortalClientPage } from './features/portal/PortalClientPage'
 import { PortalInviteAccept } from './features/portal/PortalInviteAccept'
 import { PortalHome, PortalLayout } from './features/portal/PortalLayout'
 import { PortalProjectPage } from './features/portal/PortalProject'
+import { PortalInvoiceDetailPage } from './features/portal/PortalInvoiceDetail'
+import { PortalInvoicesPage } from './features/portal/PortalInvoices'
 import { readPendingPortalInvite } from './features/portal/pendingPortalInvite'
 import { usePortalClients } from './features/portal/usePortal'
 function createQueryClient() {
@@ -135,6 +143,8 @@ export function AppRoutes() {
           <Route index element={<PortalHome />} />
           <Route path="clients/:clientId" element={<PortalClientPage />} />
           <Route path="clients/:clientId/projects/:projectId" element={<PortalProjectPage />} />
+          <Route path="clients/:clientId/invoices" element={<PortalInvoicesPage />} />
+          <Route path="clients/:clientId/invoices/:invoiceId" element={<PortalInvoiceDetailPage />} />
         </Route>
         <Route path="orgs/:orgId" element={<AppLayout />}>
           <Route index element={<ProjectListPage />} />
@@ -154,6 +164,13 @@ export function AppRoutes() {
           <Route path="crm/leads/:leadId" element={<LeadDetailPage />} />
           <Route path="crm/clients" element={<ClientsPage />} />
           <Route path="crm/clients/:clientId" element={<ClientDetailPage />} />
+          <Route path="crm/opportunities/:opportunityId/commercial" element={<CommercialPage />} />
+          <Route path="print/quotations/:id" element={<QuotationPrint />} />
+          <Route path="print/proposals/:id" element={<ProposalPrint />} />
+          <Route path="print/invoices/:id" element={<InvoicePrint />} />
+          <Route path="billing/invoices" element={<InvoicesPage />} />
+          <Route path="billing/invoices/:invoiceId" element={<InvoiceDetailPage />} />
+          <Route path="billing/settings" element={<BillingSettingsPage />} />
           <Route path="reviews" element={<MyReviewsPage />} />
           <Route path="team" element={<TeamPage />} />
           <Route path="audit" element={<AuditLogPage />} />
