@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
+import { problemCode } from '../plans/usePlans'
 import {
   useCreateProject,
   useUpdateProject,
@@ -25,7 +26,8 @@ function toFormErrors(error: unknown): FormErrors {
         : { form: detail ?? 'The project changed. Close this form and try again.' }
     }
     if (error.status === 403) {
-      return { form: 'Your role can’t manage projects.' }
+      // A read-only organization explains itself; a missing permission does not.
+      return { form: problemCode(error) === 'ORGANIZATION_READ_ONLY' && detail ? detail : 'Your role can’t manage projects.' }
     }
     const name = error.problem.errors?.name?.[0]
     const description = error.problem.errors?.description?.[0]

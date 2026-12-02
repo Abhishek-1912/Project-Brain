@@ -3595,6 +3595,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{orgId}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** The plan, its status and the usage against each limit, readable by any member */
+        get: operations["getSubscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the signed-in user is a platform operator (404 when not) */
+        get: operations["getPlatformMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every organization with its plan and usage, optionally filtered by status and plan */
+        get: operations["listPlatformOrganizations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/organizations/{orgId}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change an organization's plan, status, trial end, limit overrides and note */
+        put: operations["updatePlatformSubscription"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every plan with its limits and display prices */
+        get: operations["listPlatformPlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/plans/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a plan's limits, display prices and active flag */
+        put: operations["updatePlatformPlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether new organizations are open, the trial length and trials per person */
+        get: operations["getPlatformSettings"];
+        /** Change the platform settings */
+        put: operations["updatePlatformSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest platform audit events, at most 200 */
+        get: operations["listPlatformAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5865,6 +6010,131 @@ export interface components {
             receivedInclTax: components["schemas"]["Money"];
             /** @description Invoices in another currency left out of this month */
             otherCurrencyInvoices: number;
+        };
+        LimitView: {
+            /** @enum {string} */
+            limit: "members" | "projects" | "agentRunsPerMonth" | "storageMb" | "integrations" | "concurrentCodingRuns" | "aiMonthlyUsd" | "aiMonthlyTokens";
+            label: string;
+            /** @description A number, a string of dollars for aiMonthlyUsd, or null when unlimited */
+            max: unknown;
+            /** @description Null for the AI ceilings, which are used on the usage page */
+            used: number | null;
+        };
+        SubscriptionView: {
+            planKey: string;
+            planName: string;
+            /** @enum {string} */
+            status: "TRIAL" | "ACTIVE" | "SUSPENDED" | "CANCELLED";
+            /** @enum {string} */
+            effectiveStatus: "TRIAL" | "ACTIVE" | "SUSPENDED" | "CANCELLED" | "TRIAL_ENDED";
+            /** Format: date-time */
+            trialEndsAt?: string | null;
+            readOnly: boolean;
+            limits: components["schemas"]["LimitView"][];
+        };
+        PlatformMe: {
+            operator: boolean;
+        };
+        PlatformUsage: {
+            members: number;
+            pendingInvites: number;
+            projects: number;
+            agentRunsThisMonth: number;
+            storageMb: number | string;
+            integrations: number;
+            aiCostUsdThisMonth: number | string;
+        };
+        PlatformOrganization: {
+            /** Format: uuid */
+            organizationId: string;
+            name: string;
+            slug: string;
+            /** Format: date-time */
+            createdAt: string;
+            owners: {
+                name?: string | null;
+                email?: string;
+            }[];
+            planKey: string;
+            status: string;
+            /** Format: date-time */
+            trialEndsAt?: string | null;
+            limitOverrides: Record<string, never>;
+            /** Format: int64 */
+            version: number;
+            usage: components["schemas"]["PlatformUsage"];
+        };
+        PlatformSubscriptionChange: {
+            planKey: string;
+            /** @enum {string} */
+            status: "TRIAL" | "ACTIVE" | "SUSPENDED" | "CANCELLED";
+            /** Format: date-time */
+            trialEndsAt?: string | null;
+            /** @description Keys members, projects, aiMonthlyUsd, aiMonthlyTokens, agentRunsPerMonth, storageMb, integrations, concurrentCodingRuns. A key that is present wins over the plan, and null means unlimited */
+            overrides?: Record<string, never> | null;
+            note?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        PlatformPlan: {
+            key: string;
+            name: string;
+            active: boolean;
+            priceMonthly?: number | string | null;
+            priceYearly?: number | string | null;
+            members?: number | null;
+            projects?: number | null;
+            aiMonthlyUsd?: number | string | null;
+            aiMonthlyTokens?: number | null;
+            agentRunsPerMonth?: number | null;
+            storageMb?: number | null;
+            integrations?: number | null;
+            concurrentCodingRuns?: number | null;
+            /** Format: int64 */
+            version: number;
+        };
+        PlatformPlanChange: {
+            name: string;
+            active: boolean;
+            priceMonthly?: number | string | null;
+            priceYearly?: number | string | null;
+            members?: number | null;
+            projects?: number | null;
+            aiMonthlyUsd?: number | string | null;
+            aiMonthlyTokens?: number | null;
+            agentRunsPerMonth?: number | null;
+            storageMb?: number | null;
+            integrations?: number | null;
+            concurrentCodingRuns?: number | null;
+            /** Format: int64 */
+            version: number;
+        };
+        PlatformSettings: {
+            organizationsOpen: boolean;
+            trialDays: number;
+            maxTrialOrgsPerUser: number;
+            /** Format: int64 */
+            version: number;
+        };
+        PlatformSettingsChange: {
+            organizationsOpen: boolean;
+            trialDays: number;
+            maxTrialOrgsPerUser: number;
+            /** Format: int64 */
+            version: number;
+        };
+        PlatformAuditEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            actorId: string;
+            actorEmail: string;
+            action: string;
+            /** Format: uuid */
+            targetOrganizationId?: string | null;
+            metadata: Record<string, never>;
+            /** Format: date-time */
+            createdAt: string;
         };
     };
     responses: {
@@ -12711,6 +12981,229 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPlatformMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformMe"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listPlatformOrganizations: {
+        parameters: {
+            query?: {
+                status?: string;
+                plan?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformOrganization"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updatePlatformSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformSubscriptionChange"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listPlatformPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPlan"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updatePlatformPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformPlanChange"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getPlatformSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updatePlatformSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformSettingsChange"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listPlatformAudit: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAuditEvent"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

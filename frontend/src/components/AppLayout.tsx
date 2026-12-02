@@ -2,6 +2,7 @@ import { Link, Outlet, useLocation, useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { OrganizationSwitcher } from '../features/organizations/OrganizationSwitcher'
+import { PlanBanner } from '../features/plans/PlanBanner'
 import { useTestingQueue } from '../features/quality/useTesting'
 import { useMyReviews } from '../features/reviews/useReviews'
 import {
@@ -38,6 +39,7 @@ function OrganizationNav() {
   const crmPath = `/orgs/${org.id}/crm/leads`
   const billingPath = `/orgs/${org.id}/billing/invoices`
   const reportsPath = `/orgs/${org.id}/reports`
+  const planPath = `/orgs/${org.id}/plan`
   const section =
     pathname === auditPath
       ? 'audit'
@@ -51,6 +53,8 @@ function OrganizationNav() {
         ? 'usage'
       : pathname === integrationsPath
         ? 'integrations'
+      : pathname === planPath
+        ? 'plan'
       : pathname.startsWith(`/orgs/${org.id}/crm/`)
         ? 'crm'
       : pathname.startsWith(`/orgs/${org.id}/billing/`)
@@ -114,6 +118,11 @@ function OrganizationNav() {
       {can('MANAGE_PROJECTS') && (
         <Link to={agentsPath} {...itemProps('agents')}>
           Agents
+        </Link>
+      )}
+      {can('MANAGE_PROJECTS') && (
+        <Link to={planPath} {...itemProps('plan')}>
+          Plan
         </Link>
       )}
       {can('VIEW_AUDIT') && (
@@ -213,6 +222,7 @@ export function AppLayout() {
               Your role: {ROLE_LABELS[org.role]}
             </span>
           </header>
+          <PlanBanner orgId={org.id} />
           <Outlet />
         </main>
       </div>
