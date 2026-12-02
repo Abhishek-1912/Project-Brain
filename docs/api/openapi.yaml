@@ -1417,6 +1417,36 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organizations/{orgId}/requirement-items/{itemId}/repair:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: itemId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Requirements]
+      operationId: repairRequirementItem
+      summary: Confirm a repair the inventory proposes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, version]
+              properties:
+                kind: { type: string, enum: [USE_LINE, RESTORE_WORDING, CONFIRM_SOURCE, SUPERSEDE] }
+                version: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Requirement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequirementItem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /organizations/{orgId}/requirements/{documentId}/text:
     parameters:
       - $ref: '#/components/parameters/OrgId'
@@ -6508,15 +6538,23 @@ components:
       properties:
         sourceChanged: { type: boolean }
         notFound: { type: boolean, description: The latest extraction did not find this requirement again }
+        sourceState:
+          type: [string, 'null']
+          enum: [VERIFIED, NOT_IN_LATEST, SOURCE_CHANGED, REMOVED, NEEDS_REVIEW, SUPERSEDED, DISMISSED, null]
+        supersededBy: { type: array, items: { type: string } }
+        quoteUnverified: { type: boolean }
+        sourceConfirmed: { type: boolean }
         history:
           type: array
           description: Earlier wording, oldest first
           items:
             type: object
-            required: [at, runId, before]
+            required: [at, before]
             properties:
               at: { type: string, format: date-time }
-              runId: { type: string, format: uuid }
+              runId: { type: string, format: uuid, description: Set when an extraction made the change }
+              by: { type: string, format: uuid, description: Set when a person confirmed a repair }
+              repair: { type: string }
               before:
                 type: object
                 additionalProperties: true
@@ -6579,6 +6617,24 @@ components:
               text: { type: string }
               section: { type: string }
         checkedLines: { type: integer }
+        coverage:
+          type: object
+          required: [statements, verified, toValidate]
+          properties:
+            statements: { type: integer }
+            verified: { type: integer }
+            toValidate: { type: integer }
+        repairs:
+          type: array
+          items:
+            type: object
+            required: [itemId, code, kind, version, message]
+            properties:
+              itemId: { type: string, format: uuid }
+              code: { type: string }
+              kind: { type: string, enum: [USE_LINE, RESTORE_WORDING, CONFIRM_SOURCE, SUPERSEDE] }
+              version: { type: integer, format: int64 }
+              message: { type: string }
         lineCounts:
           type: object
           required: [total, toCheck, inRequirements, headings, leadIns, dividers, toReview, everyLine]

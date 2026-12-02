@@ -44,4 +44,10 @@ class RequirementInventoryController {
 		return inventory.update(orgId, itemId, update);
 	}
 
+	@PostMapping("/requirement-items/{itemId}/repair")
+	RequirementInventoryService.ItemView repair(@PathVariable UUID orgId, @PathVariable UUID itemId,
+			@RequestBody RequirementInventoryService.RepairRequest request) {
+		return inventory.repair(orgId, itemId, request);
+	}
+
 }

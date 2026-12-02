@@ -165,6 +165,82 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 	}
 
 	@Test
+	void aWrongSourceIsProposedForRepairAndChangesOnlyWhenConfirmed() throws Exception {
+		Fixture f = fixture();
+		// "Contact form" cites the login line; one more quotes the right words but gives the wrong number.
+		ai.answers = new ArrayList<>(List.of("{\"requirements\":[" + item("Contact form", "2") + "]}",
+				"{\"requirements\":[" + quoted("Deploy to Render", "2", "- Deploy to Render") + "]}"));
+		extract(f);
+		String body = mvc.perform(get(url(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.items[0].sourceState").value("NEEDS_REVIEW"))
+			.andExpect(jsonPath("$.items[1].sourceState").value("VERIFIED"))
+			.andExpect(jsonPath("$.items[1].lineRefs[0]").value(4))
+			.andExpect(jsonPath("$.coverage.statements").value(3))
+			.andExpect(jsonPath("$.coverage.verified").value(1))
+			.andExpect(jsonPath("$.repairs.length()").value(1))
+			.andExpect(jsonPath("$.repairs[0].kind").value("USE_LINE"))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		String id = JsonPath.read(body, "$.items[0].id");
+		String repair = "/api/v1/organizations/" + f.org + "/requirement-items/" + id + "/repair";
+		String use = "{\"kind\":\"USE_LINE\",\"version\":0}";
+		mvc.perform(post(repair).with(as(f.viewer)).contentType(MediaType.APPLICATION_JSON).content(use))
+			.andExpect(status().isForbidden());
+		mvc.perform(post(repair).with(as(f.owner)).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"kind\":\"SUPERSEDE\",\"version\":0}"))
+			.andExpect(status().isUnprocessableContent());
+
+		mvc.perform(post(repair).with(as(f.owner)).contentType(MediaType.APPLICATION_JSON).content(use))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("REQ-001"))
+			.andExpect(jsonPath("$.sourceText").value("- Contact form"))
+			.andExpect(jsonPath("$.sourceState").value("VERIFIED"))
+			.andExpect(jsonPath("$.history[0].before.sourceText").value("- POST /auth/login"))
+			.andExpect(jsonPath("$.history[0].repair").value("USE_LINE"));
+		mvc.perform(post(repair).with(as(f.owner)).contentType(MediaType.APPLICATION_JSON).content(use))
+			.andExpect(status().isConflict());
+		mvc.perform(get(url(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.coverage.verified").value(2))
+			.andExpect(jsonPath("$.repairs.length()").value(0));
+	}
+
+	@Test
+	void aRequirementSaidTwiceIsSetAsideOnlyWhenConfirmedAndCanBeRestored() throws Exception {
+		Fixture f = fixture();
+		extract(f);
+		ai.answers = new ArrayList<>(List.of(found("Admin login session tokens", 2, 3), found("Deployment", 4)));
+		ai.calls.clear();
+		extractFresh(f);
+		String body = mvc.perform(get(url(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.items.length()").value(3))
+			.andExpect(jsonPath("$.items[0].sourceState").value("NOT_IN_LATEST"))
+			.andExpect(jsonPath("$.repairs[0].kind").value("SUPERSEDE"))
+			.andExpect(jsonPath("$.repairs[0].code").value("REQ-003"))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		String id = JsonPath.read(body, "$.repairs[0].itemId");
+		String item = "/api/v1/organizations/" + f.org + "/requirement-items/" + id;
+
+		mvc.perform(post(item + "/repair").with(as(f.owner)).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"kind\":\"SUPERSEDE\",\"version\":0}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("DISMISSED"))
+			.andExpect(jsonPath("$.sourceState").value("SUPERSEDED"))
+			.andExpect(jsonPath("$.supersededBy[0]").value("REQ-001"));
+		mvc.perform(get(url(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.items.length()").value(3))
+			.andExpect(jsonPath("$.items[0].sourceState").value("VERIFIED"));
+
+		mvc.perform(patch(item).with(as(f.owner)).contentType(MediaType.APPLICATION_JSON).content("""
+				{"title":"Sign in screen","description":"Sign in","category":"AUTH","priority":"HIGH","status":"EXTRACTED","version":1}
+				"""))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.supersededBy.length()").value(0));
+	}
+
+	@Test
 	void theStoredFileIsReadAgainOnlyWhenItsWordsAreTheSame() throws Exception {
 		Fixture f = fixture();
 		execute("INSERT INTO brain.requirement_document_files (document_id, organization_id, content) VALUES (?, ?, ?)",
@@ -379,6 +455,10 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 	private static String item(String title, String refs) {
 		return "{\"title\":\"" + title + "\",\"description\":\"Sign in\",\"category\":\"AUTH\",\"module\":\"Auth\","
 				+ "\"priority\":\"HIGH\",\"lineRefs\":[" + refs + "],\"ambiguous\":false,\"question\":null}";
+	}
+
+	private static String quoted(String title, String refs, String quote) {
+		return item(title, refs).replace("\"ambiguous\"", "\"quote\":\"" + quote + "\",\"ambiguous\"");
 	}
 
 	private static String found(String title, int... refs) {

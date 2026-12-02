@@ -435,3 +435,17 @@ Needs a restarted backend and AI service, which applies migration `V21`. **Extra
 | 216 | Look for requirements marked **Not found in the latest extraction**. | Each still shows its source. Note any that appears twice under new wording. |
 | 217 | Open a requirement whose wording changed. | **Earlier wording** shows the old text. |
 | 218 | Open **Lines to review**. | Lines such as the technology and database lines are listed unless a requirement claims them. |
+
+## Part 23: Source integrity (consistency plan, step A)
+
+Needs a restarted backend and AI service, which applies migration `V22`. Steps 219 to 223 use no AI tokens. Do not extract again before step 223.
+
+| # | Do | Expect |
+|---|---|---|
+| 219 | Open the portfolio document's inventory. | **Verified source coverage** is shown (89 of 116, 76% on the 112-requirement copy). **Repairs to confirm** lists doubted sources and repeated requirements. |
+| 220 | Read each source repair and check it against the document before confirming. | REQ-051, 052, 065 and 066 are offered the right line; REQ-054 is offered its earlier wording. |
+| 221 | Confirm the source repairs. | Each requirement shows **Source verified** and keeps its number. **Earlier wording** shows what it was. |
+| 222 | Confirm the superseded repairs. | The replaced requirements show **Superseded by** the kept number. All 112 rows remain; coverage reaches 94 of 116. |
+| 223 | Click **Restore** on one superseded requirement. | It is active again. |
+| 224 | Only if you accept the token cost: **Extract again**. | No number changes to a different requirement. Doubtful sources are marked **Source needs review**. |
+

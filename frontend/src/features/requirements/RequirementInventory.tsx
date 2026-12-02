@@ -3,6 +3,7 @@ import { ApiError } from '../../api/client'
 import { InlineAlert } from '../../components/InlineAlert'
 import { LoadingState } from '../../components/LoadingState'
 import { ReusedNotice } from './ReusedNotice'
+import { SourceRepairs } from './SourceRepairs'
 import { primaryButton, quietButton } from './TestModeBanner'
 import { useExtractRequirements, useInventory, useUpdateRequirement, type RequirementItem } from './useInventory'
 import { isActiveRun, runErrorMessage } from './useRequirements'
@@ -31,6 +32,15 @@ const STATUSES: Record<RequirementItem['status'], string> = {
   EXTRACTED: 'Extracted',
   NEEDS_CLARIFICATION: 'Needs clarification',
   DISMISSED: 'Dismissed',
+}
+const SOURCE_STATES: Record<NonNullable<RequirementItem['sourceState']>, string> = {
+  VERIFIED: 'Source verified',
+  NOT_IN_LATEST: 'Still in the document, not in the latest extraction',
+  SOURCE_CHANGED: 'Source changed',
+  REMOVED: 'Removed in the latest version',
+  NEEDS_REVIEW: 'Source needs review',
+  SUPERSEDED: 'Superseded',
+  DISMISSED: '',
 }
 const field = 'w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary'
 
@@ -70,13 +80,14 @@ export function RequirementInventory({
     )
   }
 
-  const { items, unclaimed, checkedLines, lineCounts, latestRun } = inventory.data
+  const { items, unclaimed, checkedLines, lineCounts, coverage, repairs = [], latestRun } = inventory.data
   const running = extract.isPending || isActiveRun(latestRun)
   const reused = !running && Boolean(extract.data?.reused)
   const failed = !running && !reused && latestRun?.status === 'FAILED'
   const active = items.filter((item) => item.status !== 'DISMISSED')
   const unclear = active.filter((item) => item.status === 'NEEDS_CLARIFICATION').length
   const notFound = active.filter((item) => item.notFound).length
+  const superseded = items.filter((item) => item.sourceState === 'SUPERSEDED').length
 
   const allOpen = items.length > 0 && items.every((item) => openIds.has(item.id))
 
@@ -155,6 +166,13 @@ export function RequirementInventory({
               {active.length} requirements · {unclear} need clarification · {unclaimed.length} of {checkedLines} lines
               to check not claimed
             </p>
+            {coverage && coverage.statements > 0 && (
+              <p>
+                Verified source coverage: {coverage.verified} of {coverage.statements} statements (
+                {Math.floor((100 * coverage.verified) / coverage.statements)}%) · {coverage.toValidate} to validate ·{' '}
+                {superseded} superseded
+              </p>
+            )}
             {lineCounts?.everyLine && (
               <p>
                 All {lineCounts.total} lines: {lineCounts.inRequirements} in requirements · {lineCounts.headings}{' '}
@@ -178,6 +196,15 @@ export function RequirementInventory({
               </p>
             )}
           </div>
+          {repairs.length > 0 && (
+            <SourceRepairs
+              orgId={orgId}
+              documentId={documentId}
+              repairs={repairs}
+              canEdit={canEdit}
+              busy={running}
+            />
+          )}
           <div className="mb-2 flex justify-end">
             <button
               type="button"
@@ -224,9 +251,11 @@ export function RequirementInventory({
                       <span className="block text-xs text-text-meta">
                         {item.edited ? 'Edited by a person' : item.sourceText ? 'From document' : 'AI suggestion'}
                       </span>
-                      {item.sourceChanged && <span className="block text-xs text-info">Source changed</span>}
-                      {item.notFound && item.status !== 'DISMISSED' && (
-                        <span className="block text-xs text-info">Not found in the latest extraction</span>
+                      {item.sourceState && item.sourceState !== 'DISMISSED' && (
+                        <span className={`block text-xs ${item.sourceState === 'VERIFIED' ? 'text-text-meta' : 'text-info'}`}>
+                          {SOURCE_STATES[item.sourceState]}
+                          {item.sourceState === 'SUPERSEDED' && ` by ${item.supersededBy?.join(', ')}`}
+                        </span>
                       )}
                       {canEdit && (
                         <button
@@ -352,7 +381,7 @@ function Details({
           <p>Earlier wording</p>
           <ul className="mt-1 space-y-1">
             {item.history.map((entry) => (
-              <li key={entry.runId}>
+              <li key={entry.at}>
                 {String(entry.before.title)}: {String(entry.before.description)}
               </li>
             ))}

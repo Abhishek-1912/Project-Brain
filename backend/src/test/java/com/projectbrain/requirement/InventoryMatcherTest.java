@@ -25,6 +25,13 @@ class InventoryMatcherTest {
 	}
 
 	@Test
+	void aNumberNeverMovesToAnUnrelatedTitleJustBecauseTheLinesMatch() {
+		assertThat(InventoryMatcher.match(List.of(of("Create basic folder structure", "97:- Create basic folder structure")),
+				List.of(of("Connect database", "97:- Create basic folder structure"))))
+			.isEmpty();
+	}
+
+	@Test
 	void requirementsSharingOneLineAreNotSwapped() {
 		List<Candidate> stored = List.of(of("Manage blog content", "- Content: blog, project"));
 		List<Candidate> found = List.of(of("Manage project content", "- Content: blog, project"),
