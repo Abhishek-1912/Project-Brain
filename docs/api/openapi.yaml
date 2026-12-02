@@ -16,6 +16,8 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: Platform
+    description: The platform console for operators
   - name: Plans
     description: Plans, subscriptions and usage limits
   - name: Reports
@@ -4573,6 +4575,128 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /platform/me:
+    get:
+      tags: [Platform]
+      operationId: getPlatformMe
+      summary: Whether the signed-in user is a platform operator (404 when not)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlatformMe' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /platform/organizations:
+    get:
+      tags: [Platform]
+      operationId: listPlatformOrganizations
+      summary: Every organization with its plan and usage, optionally filtered by status and plan
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string } }
+        - { name: plan, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PlatformOrganization' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /platform/organizations/{orgId}/subscription:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    put:
+      tags: [Platform]
+      operationId: updatePlatformSubscription
+      summary: Change an organization's plan, status, trial end, limit overrides and note
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlatformSubscriptionChange' }
+      responses:
+        '204': { description: Changed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /platform/plans:
+    get:
+      tags: [Platform]
+      operationId: listPlatformPlans
+      summary: Every plan with its limits and display prices
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PlatformPlan' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /platform/plans/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Platform]
+      operationId: updatePlatformPlan
+      summary: Change a plan's limits, display prices and active flag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlatformPlanChange' }
+      responses:
+        '204': { description: Changed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /platform/settings:
+    get:
+      tags: [Platform]
+      operationId: getPlatformSettings
+      summary: Whether new organizations are open, the trial length and trials per person
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlatformSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Platform]
+      operationId: updatePlatformSettings
+      summary: Change the platform settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlatformSettingsChange' }
+      responses:
+        '204': { description: Changed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /platform/audit:
+    get:
+      tags: [Platform]
+      operationId: listPlatformAudit
+      summary: The newest platform audit events, at most 200
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PlatformAuditEvent' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -7115,3 +7239,106 @@ components:
         trialEndsAt: { type: [string, 'null'], format: date-time }
         readOnly: { type: boolean }
         limits: { type: array, items: { $ref: '#/components/schemas/LimitView' } }
+    PlatformMe:
+      type: object
+      required: [operator]
+      properties:
+        operator: { type: boolean }
+    PlatformUsage:
+      type: object
+      required: [members, pendingInvites, projects, agentRunsThisMonth, storageMb, integrations, aiCostUsdThisMonth]
+      properties:
+        members: { type: integer }
+        pendingInvites: { type: integer }
+        projects: { type: integer }
+        agentRunsThisMonth: { type: integer }
+        storageMb: { type: [number, string] }
+        integrations: { type: integer }
+        aiCostUsdThisMonth: { type: [number, string] }
+    PlatformOrganization:
+      type: object
+      required: [organizationId, name, slug, createdAt, owners, planKey, status, limitOverrides, version, usage]
+      properties:
+        organizationId: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        createdAt: { type: string, format: date-time }
+        owners: { type: array, items: { type: object, properties: { name: { type: [string, 'null'] }, email: { type: string } } } }
+        planKey: { type: string }
+        status: { type: string }
+        trialEndsAt: { type: [string, 'null'], format: date-time }
+        limitOverrides: { type: object }
+        version: { type: integer, format: int64 }
+        usage: { $ref: '#/components/schemas/PlatformUsage' }
+    PlatformSubscriptionChange:
+      type: object
+      required: [planKey, status, version]
+      properties:
+        planKey: { type: string }
+        status: { type: string, enum: [TRIAL, ACTIVE, SUSPENDED, CANCELLED] }
+        trialEndsAt: { type: [string, 'null'], format: date-time }
+        overrides: { type: [object, 'null'], description: 'Keys members, projects, aiMonthlyUsd, aiMonthlyTokens, agentRunsPerMonth, storageMb, integrations, concurrentCodingRuns. A key that is present wins over the plan, and null means unlimited' }
+        note: { type: [string, 'null'], maxLength: 500 }
+        version: { type: integer, format: int64 }
+    PlatformPlan:
+      type: object
+      required: [key, name, active, version]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        active: { type: boolean }
+        priceMonthly: { type: [number, string, 'null'] }
+        priceYearly: { type: [number, string, 'null'] }
+        members: { type: [integer, 'null'] }
+        projects: { type: [integer, 'null'] }
+        aiMonthlyUsd: { type: [number, string, 'null'] }
+        aiMonthlyTokens: { type: [integer, 'null'] }
+        agentRunsPerMonth: { type: [integer, 'null'] }
+        storageMb: { type: [integer, 'null'] }
+        integrations: { type: [integer, 'null'] }
+        concurrentCodingRuns: { type: [integer, 'null'] }
+        version: { type: integer, format: int64 }
+    PlatformPlanChange:
+      type: object
+      required: [name, active, version]
+      properties:
+        name: { type: string, maxLength: 60 }
+        active: { type: boolean }
+        priceMonthly: { type: [number, string, 'null'] }
+        priceYearly: { type: [number, string, 'null'] }
+        members: { type: [integer, 'null'] }
+        projects: { type: [integer, 'null'] }
+        aiMonthlyUsd: { type: [number, string, 'null'] }
+        aiMonthlyTokens: { type: [integer, 'null'] }
+        agentRunsPerMonth: { type: [integer, 'null'] }
+        storageMb: { type: [integer, 'null'] }
+        integrations: { type: [integer, 'null'] }
+        concurrentCodingRuns: { type: [integer, 'null'] }
+        version: { type: integer, format: int64 }
+    PlatformSettings:
+      type: object
+      required: [organizationsOpen, trialDays, maxTrialOrgsPerUser, version]
+      properties:
+        organizationsOpen: { type: boolean }
+        trialDays: { type: integer }
+        maxTrialOrgsPerUser: { type: integer }
+        version: { type: integer, format: int64 }
+    PlatformSettingsChange:
+      type: object
+      required: [organizationsOpen, trialDays, maxTrialOrgsPerUser, version]
+      properties:
+        organizationsOpen: { type: boolean }
+        trialDays: { type: integer, minimum: 1, maximum: 365 }
+        maxTrialOrgsPerUser: { type: integer, minimum: 1 }
+        version: { type: integer, format: int64 }
+    PlatformAuditEvent:
+      type: object
+      required: [id, actorId, actorEmail, action, metadata, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        actorEmail: { type: string }
+        action: { type: string }
+        targetOrganizationId: { type: [string, 'null'], format: uuid }
+        metadata: { type: object }
+        createdAt: { type: string, format: date-time }
