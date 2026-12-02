@@ -5,7 +5,13 @@ import { LoadingState } from '../../components/LoadingState'
 import { ReusedNotice } from './ReusedNotice'
 import { SourceRepairs } from './SourceRepairs'
 import { primaryButton, quietButton } from './TestModeBanner'
-import { useExtractRequirements, useInventory, useUpdateRequirement, type RequirementItem } from './useInventory'
+import {
+  useExtractRequirements,
+  useInventory,
+  useUpdateRequirement,
+  type RequirementItem,
+  type UnclaimedReason,
+} from './useInventory'
 import { isActiveRun, runErrorMessage } from './useRequirements'
 
 const CATEGORIES: Record<RequirementItem['category'], string> = {
@@ -42,6 +48,12 @@ const SOURCE_STATES: Record<NonNullable<RequirementItem['sourceState']>, string>
   SUPERSEDED: 'Superseded',
   DISMISSED: '',
 }
+const REASONS: { reason: UnclaimedReason; label: string; note: string }[] = [
+  { reason: 'TO_CHECK', label: 'To check', note: 'Anything here that must be built is missing above.' },
+  { reason: 'SUMMARY', label: 'In a summary section', note: 'A timeline or list that may only repeat other lines.' },
+  { reason: 'TABLE_HEADER', label: 'Table headings', note: 'Column names.' },
+  { reason: 'NOTE', label: 'Notes', note: 'Who depends on whom.' },
+]
 const field = 'w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary'
 
 function errorText(error: unknown, fallback: string) {
@@ -88,6 +100,14 @@ export function RequirementInventory({
   const unclear = active.filter((item) => item.status === 'NEEDS_CLARIFICATION').length
   const notFound = active.filter((item) => item.notFound).length
   const superseded = items.filter((item) => item.sourceState === 'SUPERSEDED').length
+  const duplicates = repairs.filter((repair) => repair.kind === 'MARK_DUPLICATE').length
+  const placeholders = repairs.filter((repair) => repair.kind === 'DISMISS_PLACEHOLDER').length
+  const unverified = active.filter((item) => item.sourceState === 'NEEDS_REVIEW').length
+  const noSource = active.filter((item) => item.lineRefs.length === 0).length
+  const groups = REASONS.map((group) => ({
+    ...group,
+    lines: unclaimed.filter((line) => (line.reason ?? 'TO_CHECK') === group.reason),
+  })).filter((group) => group.lines.length > 0)
 
   const allOpen = items.length > 0 && items.every((item) => openIds.has(item.id))
 
@@ -173,6 +193,10 @@ export function RequirementInventory({
                 {superseded} superseded
               </p>
             )}
+            <p>
+              {active.length - duplicates - placeholders} unique · {duplicates} possible duplicates · {placeholders}{' '}
+              placeholders · {unverified} sources not verified · {noSource} without a source
+            </p>
             {lineCounts?.everyLine && (
               <p>
                 All {lineCounts.total} lines: {lineCounts.inRequirements} in requirements · {lineCounts.headings}{' '}
@@ -279,15 +303,22 @@ export function RequirementInventory({
               <summary className="cursor-pointer text-sm font-medium text-text-primary">
                 Lines to review ({unclaimed.length})
               </summary>
-              <p className="mt-2 text-sm text-text-meta">Check these. Anything that must be built is missing above.</p>
-              <ul className="mt-2 space-y-1 text-sm break-words">
-                {unclaimed.map((line) => (
-                  <li key={line.number}>
-                    {line.text}
-                    {line.section && <span className="text-text-meta"> ({line.section})</span>}
-                  </li>
-                ))}
-              </ul>
+              {groups.map((group) => (
+                <div key={group.reason} className="mt-3">
+                  <h4 className="text-sm font-medium text-text-primary">
+                    {group.label} ({group.lines.length})
+                  </h4>
+                  <p className="text-xs text-text-meta">{group.note}</p>
+                  <ul className="mt-1 space-y-1 text-sm break-words">
+                    {group.lines.map((line) => (
+                      <li key={line.number}>
+                        {line.text}
+                        {line.section && <span className="text-text-meta"> ({line.section})</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </details>
           )}
         </>

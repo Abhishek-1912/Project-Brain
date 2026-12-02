@@ -5316,6 +5316,8 @@ export interface components {
                 number: number;
                 text: string;
                 section: string;
+                /** @enum {string} */
+                reason?: "TO_CHECK" | "TABLE_HEADER" | "SUMMARY" | "NOTE";
             }[];
             checkedLines: number;
             coverage?: {
@@ -5328,7 +5330,7 @@ export interface components {
                 itemId: string;
                 code: string;
                 /** @enum {string} */
-                kind: "USE_LINE" | "RESTORE_WORDING" | "CONFIRM_SOURCE" | "SUPERSEDE";
+                kind: "USE_LINE" | "RESTORE_WORDING" | "CONFIRM_SOURCE" | "SUPERSEDE" | "MARK_DUPLICATE" | "DISMISS_PLACEHOLDER";
                 /** Format: int64 */
                 version: number;
                 message: string;
@@ -8657,7 +8659,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "USE_LINE" | "RESTORE_WORDING" | "CONFIRM_SOURCE" | "SUPERSEDE";
+                    kind: "USE_LINE" | "RESTORE_WORDING" | "CONFIRM_SOURCE" | "SUPERSEDE" | "MARK_DUPLICATE" | "DISMISS_PLACEHOLDER";
                     /** Format: int64 */
                     version: number;
                 };

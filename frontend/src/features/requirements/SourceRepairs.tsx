@@ -7,6 +7,16 @@ const ACTIONS: Record<RequirementRepair['kind'], string> = {
   RESTORE_WORDING: 'Restore the earlier wording',
   SUPERSEDE: 'Mark as superseded',
   CONFIRM_SOURCE: 'The source is right',
+  MARK_DUPLICATE: 'Mark as superseded',
+  DISMISS_PLACEHOLDER: 'Dismiss placeholder',
+}
+
+/** What else a person may answer: that the requirement stands as it is. */
+const KEEP: Partial<Record<RequirementRepair['kind'], string>> = {
+  USE_LINE: ACTIONS.CONFIRM_SOURCE,
+  RESTORE_WORDING: ACTIONS.CONFIRM_SOURCE,
+  MARK_DUPLICATE: 'Keep both',
+  DISMISS_PLACEHOLDER: 'Keep it',
 }
 
 export function SourceRepairs({
@@ -28,16 +38,16 @@ export function SourceRepairs({
     repair.mutate({ itemId, version, kind })
   }
 
-  function button(proposal: RequirementRepair, kind: RequirementRepair['kind']) {
+  function button(proposal: RequirementRepair, kind: RequirementRepair['kind'], label = ACTIONS[kind]) {
     return (
       <button
         type="button"
         className={quietButton}
         disabled={busy || repair.isPending}
-        aria-label={`${ACTIONS[kind]}: ${proposal.code}`}
+        aria-label={`${label}: ${proposal.code}`}
         onClick={() => apply(proposal, kind)}
       >
-        {ACTIONS[kind]}
+        {label}
       </button>
     )
   }
@@ -62,8 +72,7 @@ export function SourceRepairs({
             {canEdit && (
               <span className="flex flex-wrap gap-2">
                 {button(proposal, proposal.kind)}
-                {(proposal.kind === 'USE_LINE' || proposal.kind === 'RESTORE_WORDING') &&
-                  button(proposal, 'CONFIRM_SOURCE')}
+                {KEEP[proposal.kind] && button(proposal, 'CONFIRM_SOURCE', KEEP[proposal.kind])}
               </span>
             )}
           </li>

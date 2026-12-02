@@ -7,6 +7,8 @@ export type RequirementItem = components['schemas']['RequirementItem']
 export type RequirementItemUpdate = components['schemas']['RequirementItemUpdate']
 export type RequirementRepair = NonNullable<components['schemas']['RequirementInventory']['repairs']>[number]
 
+export type UnclaimedReason = NonNullable<components['schemas']['RequirementInventory']['unclaimed'][number]['reason']>
+
 const inventoryKey = (orgId: string, documentId: string) => ['requirement-inventory', orgId, documentId] as const
 
 export function useInventory(orgId: string, documentId: string) {

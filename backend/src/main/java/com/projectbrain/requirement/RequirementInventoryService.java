@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.projectbrain.audit.api.AuditLog;
@@ -50,6 +51,8 @@ class RequirementInventoryService {
 	private static final int MAX_SOURCE = 2000;
 
 	private static final int MAX_HISTORY = 20;
+
+	private static final Pattern NOTE = Pattern.compile("(?i)^(depends on|hands off|reports to)\\b");
 
 	private static final String COLUMNS = """
 			id, document_id, code_number, title, description, category, module, priority, section, source_text,
@@ -145,10 +148,23 @@ class RequirementInventoryService {
 				.param("documentId", documentId)
 				.query(Boolean.class)
 				.single();
-			return new InventoryView(checked, unclaimed, documentChanged, counts.toCheck(), counts, coverage, repairs,
+			List<LineView> toReview = unclaimed.stream().map(line -> line.because(reason(line.number(), lines))).toList();
+			return new InventoryView(checked, toReview, documentChanged, counts.toCheck(), counts, coverage, repairs,
 					checklist == null ? null : checklist.createdAt(),
 					runs.latest(orgId, documentId, "REQUIREMENTS").orElse(null));
 		});
+	}
+
+	/** Why an unclaimed line may be harmless. Anything not recognised is left to be checked. */
+	private static String reason(int number, NavigableMap<Integer, Line> lines) {
+		Line line = lines.get(number);
+		if (SourceCheck.tableHeader(number, lines)) {
+			return "TABLE_HEADER";
+		}
+		if (line.summarises()) {
+			return "SUMMARY";
+		}
+		return NOTE.matcher(line.text()).find() ? "NOTE" : "TO_CHECK";
 	}
 
 	/** Where every line of the document went. A line no requirement claims is a heading, an introduction or to review. */
@@ -177,7 +193,7 @@ class RequirementInventoryService {
 			}
 			else if (claimable) {
 				unclaimed.add(new LineView(line.get("number").asInt(), line.get("text").asString(),
-						line.path("section").asString("")));
+						line.path("section").asString(""), "TO_CHECK"));
 			}
 			else if ("HEADING".equals(kind)) {
 				headings++;
@@ -235,9 +251,14 @@ class RequirementInventoryService {
 				.filter(proposed -> proposed.item().id().equals(itemId) && proposed.kind().name().equals(request.kind()))
 				.findFirst()
 				.orElse(null);
-			// A person may always say that a doubted source is right.
+			// A person may always say that a doubted source is right, or that a proposed repeat is to be kept.
 			boolean confirming = "CONFIRM_SOURCE".equals(request.kind())
-					&& SourceRepairs.state(item, lines) == SourceRepairs.State.NEEDS_REVIEW;
+					&& (SourceRepairs.state(item, lines) == SourceRepairs.State.NEEDS_REVIEW || SourceRepairs
+						.propose(items, lines)
+						.stream()
+						.anyMatch(proposed -> proposed.item().id().equals(itemId)
+								&& (proposed.kind() == SourceRepairs.Kind.MARK_DUPLICATE
+										|| proposed.kind() == SourceRepairs.Kind.DISMISS_PLACEHOLDER)));
 			if (repair == null && !confirming) {
 				throw new UnprocessableException("This repair is no longer proposed. Reload and check again.");
 			}
@@ -249,7 +270,8 @@ class RequirementInventoryService {
 				switch (repair.kind()) {
 					case USE_LINE -> useLine(orgId, item, repair.line(), lines, history);
 					case RESTORE_WORDING -> restore(orgId, item, repair.wording(), history);
-					case SUPERSEDE -> supersede(orgId, documentId, itemId, repair.supersededBy(), history);
+					case SUPERSEDE, MARK_DUPLICATE -> supersede(orgId, documentId, itemId, repair.supersededBy(), history);
+					case DISMISS_PLACEHOLDER -> dismiss(orgId, itemId, history);
 					case CONFIRM_SOURCE -> confirmSource(orgId, itemId, history);
 				}
 			}
@@ -267,6 +289,17 @@ class RequirementInventoryService {
 		jdbc.sql("""
 				UPDATE brain.requirement_items
 				SET source_confirmed = true, quote_unverified = false, history = CAST(:history AS jsonb)
+				WHERE organization_id = :orgId AND id = :id
+				""")
+			.param("history", json.writeValueAsString(history))
+			.param("orgId", orgId)
+			.param("id", itemId)
+			.update();
+	}
+
+	private void dismiss(UUID orgId, UUID itemId, ArrayNode history) {
+		jdbc.sql("""
+				UPDATE brain.requirement_items SET status = 'DISMISSED', history = CAST(:history AS jsonb)
 				WHERE organization_id = :orgId AND id = :id
 				""")
 			.param("history", json.writeValueAsString(history))
@@ -852,7 +885,12 @@ class RequirementInventoryService {
 
 	}
 
-	record LineView(int number, String text, String section) {
+	record LineView(int number, String text, String section, String reason) {
+
+		LineView because(String why) {
+			return new LineView(number, text, section, why);
+		}
+
 	}
 
 	record InventoryView(List<ItemView> items, List<LineView> unclaimed, boolean documentChanged, int checkedLines,

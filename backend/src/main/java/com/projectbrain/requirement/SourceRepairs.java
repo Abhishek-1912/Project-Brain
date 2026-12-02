@@ -1,13 +1,17 @@
 package com.projectbrain.requirement;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.projectbrain.requirement.RequirementInventoryService.ItemView;
@@ -23,6 +27,17 @@ final class SourceRepairs {
 	/** Share of meaningful title words two requirements from one line need to be taken for the same thing. */
 	private static final double REPEATS = 0.3;
 
+	/** Share of a summary's title words a detailed requirement must hold to be offered as what it repeats. */
+	private static final double RESTATES = 0.5;
+
+	private static final int MAX_REPLACEMENTS = 3;
+
+	/** Fewer numbered titles than this from one line may well be real names. */
+	private static final int PLACEHOLDERS = 3;
+
+	private static final Pattern PLACEHOLDER = Pattern
+		.compile("(?i)^(.*\\b(?:type|item|resource|entity|module|feature))\\s*#?\\s*\\d{1,3}$");
+
 	private SourceRepairs() {
 	}
 
@@ -34,7 +49,7 @@ final class SourceRepairs {
 
 	enum Kind {
 
-		USE_LINE, RESTORE_WORDING, CONFIRM_SOURCE, SUPERSEDE
+		USE_LINE, RESTORE_WORDING, CONFIRM_SOURCE, SUPERSEDE, MARK_DUPLICATE, DISMISS_PLACEHOLDER
 
 	}
 
@@ -57,8 +72,8 @@ final class SourceRepairs {
 				return still == 0 ? State.REMOVED : State.SOURCE_CHANGED;
 			}
 		}
-		if (item.lineRefs().isEmpty() || !item.sourceConfirmed()
-				&& (item.quoteUnverified() || likelierLine(item, lines).isPresent())) {
+		if (item.lineRefs().isEmpty() || !item.sourceConfirmed() && (item.quoteUnverified()
+				|| !item.edited() && SourceCheck.headingsOnly(refs(item), lines) || likelierLine(item, lines).isPresent())) {
 			return State.NEEDS_REVIEW;
 		}
 		return item.notFound() ? State.NOT_IN_LATEST : State.VERIFIED;
@@ -88,6 +103,17 @@ final class SourceRepairs {
 			}
 		});
 		repairs.addAll(repeats(states, lines));
+		Set<ItemView> proposed = repairs.stream().map(Repair::item).collect(Collectors.toCollection(HashSet::new));
+		List<ItemView> open = states.entrySet()
+			.stream()
+			.filter(entry -> entry.getValue() == State.VERIFIED || entry.getValue() == State.NOT_IN_LATEST)
+			.map(Map.Entry::getKey)
+			.filter(item -> !item.sourceConfirmed() && !item.edited() && !proposed.contains(item))
+			.toList();
+		List<Repair> placeholders = placeholders(open);
+		repairs.addAll(placeholders);
+		placeholders.forEach(repair -> proposed.add(repair.item()));
+		repairs.addAll(restatements(open.stream().filter(item -> !proposed.contains(item)).toList(), states, lines));
 		return repairs;
 	}
 
@@ -110,8 +136,10 @@ final class SourceRepairs {
 			return new Repair(item, Kind.USE_LINE, "%s “%s” quotes “%s”. Line %d, “%s”, matches it."
 				.formatted(item.code(), item.title(), quoted, line.number(), line.text()), line.number(), null, List.of());
 		}
-		return new Repair(item, Kind.CONFIRM_SOURCE, "%s “%s”: the words the AI quoted are not in the document."
-			.formatted(item.code(), item.title()), null, null, List.of());
+		String doubt = SourceCheck.headingsOnly(refs(item), lines) ? "it cites only a heading."
+				: "the words the AI quoted were not found where it points.";
+		return new Repair(item, Kind.CONFIRM_SOURCE, "%s “%s”: %s".formatted(item.code(), item.title(), doubt), null,
+				null, List.of());
 	}
 
 	/** A requirement that was not found, and found ones from the same line that say the same thing. */
@@ -147,6 +175,78 @@ final class SourceRepairs {
 		return repairs;
 	}
 
+	/** "Content Type 1" to "Content Type 7" from one line: a count was read, and no names. */
+	private static List<Repair> placeholders(List<ItemView> items) {
+		Map<String, List<ItemView>> groups = new LinkedHashMap<>();
+		items.forEach(item -> {
+			Matcher numbered = PLACEHOLDER.matcher(item.title().strip());
+			if (numbered.matches()) {
+				groups.computeIfAbsent(numbered.group(1).toLowerCase(Locale.ROOT) + refs(item), key -> new ArrayList<>())
+					.add(item);
+			}
+		});
+		return groups.values()
+			.stream()
+			.filter(group -> group.size() >= PLACEHOLDERS)
+			.flatMap(List::stream)
+			.map(item -> new Repair(item, Kind.DISMISS_PLACEHOLDER,
+					"%s “%s” is a numbered placeholder: its line gives a count, not names. Check that the named requirements exist."
+						.formatted(item.code(), item.title()),
+					null, null, List.of()))
+			.toList();
+	}
+
+	/**
+	 * Requirements that come only from a timeline, a list of deliverables or the like, with the detailed requirements
+	 * they seem to repeat. One that matches nothing is left alone: it may be the only place something is said.
+	 */
+	private static List<Repair> restatements(List<ItemView> open, Map<ItemView, State> states,
+			NavigableMap<Integer, Line> lines) {
+		List<ItemView> detailed = states.entrySet()
+			.stream()
+			.filter(entry -> entry.getValue() != State.DISMISSED && entry.getValue() != State.SUPERSEDED)
+			.map(Map.Entry::getKey)
+			.filter(item -> !summaryOnly(item, lines) && !PLACEHOLDER.matcher(item.title().strip()).matches())
+			.toList();
+		List<Repair> repairs = new ArrayList<>();
+		for (ItemView item : open) {
+			Set<String> wanted = SourceCheck.words(item.title());
+			if (wanted.isEmpty() || !summaryOnly(item, lines)) {
+				continue;
+			}
+			Map<ItemView, Double> shares = new LinkedHashMap<>();
+			detailed.forEach(other -> {
+				double share = (double) SourceCheck.score(wanted, other.title() + " " + other.sourceText())
+						/ wanted.size();
+				if (share >= RESTATES) {
+					shares.put(other, share);
+				}
+			});
+			if (shares.isEmpty()) {
+				continue;
+			}
+			List<String> by = shares.entrySet()
+				.stream()
+				.sorted(Comparator.<Map.Entry<ItemView, Double>>comparingDouble(entry -> -entry.getValue())
+					.thenComparingDouble(entry -> -similarity(item.title(), entry.getKey().title())))
+				.limit(MAX_REPLACEMENTS)
+				.map(entry -> entry.getKey().code())
+				.toList();
+			String section = lines.get(statements(item, lines).iterator().next()).section();
+			repairs.add(new Repair(item, Kind.MARK_DUPLICATE,
+					"%s “%s” is listed under “%s” and may repeat %s. Keep it if it says anything they don’t.".formatted(
+							item.code(), item.title(), section.substring(section.lastIndexOf('>') + 1).strip(),
+							String.join(", ", by)),
+					null, null, by));
+		}
+		return repairs;
+	}
+
+	private static boolean summaryOnly(ItemView item, NavigableMap<Integer, Line> lines) {
+		Set<Integer> own = statements(item, lines);
+		return !own.isEmpty() && own.stream().allMatch(ref -> lines.get(ref).summarises());
+	}
+
 	private static Repair supersede(ItemView replaced, List<ItemView> by) {
 		List<String> codes = by.stream().map(ItemView::code).toList();
 		return new Repair(replaced, Kind.SUPERSEDE, "%s “%s” repeats %s from the same line."
@@ -155,7 +255,8 @@ final class SourceRepairs {
 
 	private static Optional<Integer> likelierLine(ItemView item, NavigableMap<Integer, Line> lines) {
 		// A person's own wording need not repeat the document's.
-		return item.edited() ? Optional.empty() : SourceCheck.likelierLine(item.title(), refs(item), lines);
+		return item.edited() ? Optional.empty()
+				: SourceCheck.likelierLine(item.title(), item.description(), refs(item), lines);
 	}
 
 	private static String quoted(ItemView item, NavigableMap<Integer, Line> lines) {
