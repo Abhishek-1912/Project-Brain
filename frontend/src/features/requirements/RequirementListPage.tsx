@@ -6,15 +6,10 @@ import { InlineAlert } from '../../components/InlineAlert'
 import { LoadingState } from '../../components/LoadingState'
 import { useCurrentOrg } from '../organizations/useOrganizations'
 import { useProject } from '../projects/useProjects'
+import { formatSize } from './formatSize'
 import { primaryButton, quietButton, TestModeBanner } from './TestModeBanner'
 import { UploadRequirementDialog } from './UploadRequirementDialog'
 import { useRequirements } from './useRequirements'
-
-function formatSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
 
 export function RequirementListPage() {
   const { org } = useCurrentOrg()

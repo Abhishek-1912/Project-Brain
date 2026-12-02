@@ -10,6 +10,7 @@ import { useProject } from '../projects/useProjects'
 import { useProjectTeam } from '../team/useProjectTeam'
 import { AnalysisView } from './AnalysisView'
 import { ClarificationList } from './ClarificationList'
+import { DocumentFile } from './DocumentFile'
 import { StoryList } from './StoryList'
 import { primaryButton, TestModeBanner } from './TestModeBanner'
 import {
@@ -121,6 +122,7 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
           </button>
         )}
       </div>
+      <DocumentFile document={document.data} />
       <TestModeBanner />
       <div aria-live="polite" className="mb-5">
         {running && (

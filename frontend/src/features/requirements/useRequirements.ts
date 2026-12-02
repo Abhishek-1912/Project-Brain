@@ -72,6 +72,32 @@ export function useRequirement(orgId: string, documentId: string) {
   })
 }
 
+export function useRequirementText(orgId: string, documentId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['requirement-text', orgId, documentId],
+    enabled,
+    queryFn: async () => {
+      const { data } = await api.GET('/organizations/{orgId}/requirements/{documentId}/text', {
+        params: { path: { orgId, documentId } },
+      })
+      return data!
+    },
+  })
+}
+
+export async function downloadRequirementFile(orgId: string, documentId: string, name: string) {
+  const { data } = await api.GET('/organizations/{orgId}/requirements/{documentId}/file', {
+    params: { path: { orgId, documentId } },
+    parseAs: 'blob',
+  })
+  const url = URL.createObjectURL(data as unknown as Blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 export function useAnalysis(orgId: string, documentId: string) {
   return useQuery({
     queryKey: analysisKey(orgId, documentId),
