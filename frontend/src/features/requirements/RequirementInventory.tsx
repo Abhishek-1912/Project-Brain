@@ -70,12 +70,13 @@ export function RequirementInventory({
     )
   }
 
-  const { items, unclaimed, checkedLines, latestRun } = inventory.data
+  const { items, unclaimed, checkedLines, lineCounts, latestRun } = inventory.data
   const running = extract.isPending || isActiveRun(latestRun)
   const reused = !running && Boolean(extract.data?.reused)
   const failed = !running && !reused && latestRun?.status === 'FAILED'
   const active = items.filter((item) => item.status !== 'DISMISSED')
   const unclear = active.filter((item) => item.status === 'NEEDS_CLARIFICATION').length
+  const notFound = active.filter((item) => item.notFound).length
 
   function setStatus(item: RequirementItem, status: 'EXTRACTED' | 'DISMISSED') {
     const { id, title, description, category, priority, version } = item
@@ -110,7 +111,7 @@ export function RequirementInventory({
           <ReusedNotice
             message="Existing requirements reused. The document hasn’t changed."
             action="Re-extract from scratch"
-            explanation="The AI reads the document again and uses tokens. Your edited and dismissed requirements are kept."
+            explanation="The AI reads the document again and uses tokens. Requirements keep their numbers, your edits stay, and any not found again are marked, not removed."
             canRun={canRun}
             onConfirm={() => extract.mutate(true)}
           />
@@ -139,10 +140,34 @@ export function RequirementInventory({
         )
       ) : (
         <>
-          <p className="mb-3 text-sm text-text-meta">
-            {active.length} requirements · {unclear} need clarification · {unclaimed.length} of {checkedLines} listed
-            lines not claimed
-          </p>
+          <div className="mb-3 space-y-1 text-sm text-text-meta">
+            <p>
+              {active.length} requirements · {unclear} need clarification · {unclaimed.length} of {checkedLines} lines
+              to check not claimed
+            </p>
+            {lineCounts?.everyLine && (
+              <p>
+                All {lineCounts.total} lines: {lineCounts.inRequirements} in requirements · {lineCounts.headings}{' '}
+                headings · {lineCounts.leadIns} list introductions · {lineCounts.dividers} dividers ·{' '}
+                {lineCounts.toReview} to review
+              </p>
+            )}
+            {lineCounts && !lineCounts.everyLine && (
+              <p className="text-info">
+                This list was made before every line was counted. Extract again to account for all of them.
+              </p>
+            )}
+            {unclaimed.length > 0 && (
+              <p className="text-info">
+                Not complete: {unclaimed.length} {unclaimed.length === 1 ? 'line still needs' : 'lines still need'} review.
+              </p>
+            )}
+            {notFound > 0 && (
+              <p className="text-info">
+                {notFound} requirements were not found in the latest extraction. They are kept until you dismiss them.
+              </p>
+            )}
+          </div>
           <div className="overflow-x-auto rounded-lg border border-border bg-surface">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border text-xs text-text-meta">
@@ -181,6 +206,9 @@ export function RequirementInventory({
                         {item.edited ? 'Edited by a person' : item.sourceText ? 'From document' : 'AI suggestion'}
                       </span>
                       {item.sourceChanged && <span className="block text-xs text-info">Source changed</span>}
+                      {item.notFound && item.status !== 'DISMISSED' && (
+                        <span className="block text-xs text-info">Not found in the latest extraction</span>
+                      )}
                       {canEdit && (
                         <button
                           type="button"
@@ -201,7 +229,7 @@ export function RequirementInventory({
           {unclaimed.length > 0 && (
             <details className="mt-3 rounded-lg border border-border bg-surface px-4 py-3">
               <summary className="cursor-pointer text-sm font-medium text-text-primary">
-                Lines no requirement claims ({unclaimed.length})
+                Lines to review ({unclaimed.length})
               </summary>
               <p className="mt-2 text-sm text-text-meta">Check these. Anything that must be built is missing above.</p>
               <ul className="mt-2 space-y-1 text-sm break-words">
@@ -299,6 +327,18 @@ function Details({
         </blockquote>
       ) : (
         <p className="text-xs text-error-text">No source line in the document.</p>
+      )}
+      {item.history && item.history.length > 0 && (
+        <div className="text-xs text-text-meta">
+          <p>Earlier wording</p>
+          <ul className="mt-1 space-y-1">
+            {item.history.map((entry) => (
+              <li key={entry.runId}>
+                {String(entry.before.title)}: {String(entry.before.description)}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {canEdit && item.status !== 'DISMISSED' && (
         <button type="button" className={quietButton} onClick={() => setEditing(true)}>Edit</button>

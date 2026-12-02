@@ -72,10 +72,34 @@ describe('requirement inventory', () => {
     show()
 
     expect(await screen.findByText('REQ-001')).toBeInTheDocument()
-    expect(screen.getByText(/1 requirements · 0 need clarification · 1 of 2 listed lines not claimed/)).toBeInTheDocument()
+    expect(screen.getByText(/1 requirements · 0 need clarification · 1 of 2 lines to check not claimed/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Admin login' }))
     expect(screen.getByText('- POST /auth/login')).toBeInTheDocument()
     expect(screen.getByText('- Contact form')).toBeInTheDocument()
+  })
+
+  it('accounts for every line and keeps a requirement that was not found again', async () => {
+    const user = userEvent.setup()
+    serve({
+      ...full,
+      items: [
+        {
+          ...item,
+          notFound: true,
+          history: [{ at: item.updatedAt, runId: DOC, before: { title: 'Admin sign in', description: 'Old.' } }],
+        },
+      ],
+      lineCounts: {
+        total: 5, toCheck: 2, inRequirements: 1, headings: 2, leadIns: 1, dividers: 0, toReview: 1, everyLine: true,
+      },
+    })
+    show()
+
+    expect(await screen.findByText(/All 5 lines: 1 in requirements · 2 headings · 1 list introductions/)).toBeInTheDocument()
+    expect(screen.getByText('Not complete: 1 line still needs review.')).toBeInTheDocument()
+    expect(screen.getByText('Not found in the latest extraction')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Admin login' }))
+    expect(screen.getByText('Admin sign in: Old.')).toBeInTheDocument()
   })
 
   it('starts an extraction and dismisses a requirement', async () => {

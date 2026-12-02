@@ -132,7 +132,7 @@ def _collect_blocks(blocks, parts: list[str]) -> None:
                     inner: list[str] = []
                     _collect_blocks(cell.iter_inner_content(), inner)
                     if inner:
-                        cells.append(" ".join(inner))
+                        cells.append(" ".join(part.strip() for part in inner))
                 if cells:
                     parts.append("| " + " | ".join(cells) + " |")
         elif block.text:
@@ -145,6 +145,18 @@ def _marked(paragraph) -> str:
     if style.startswith("Heading ") and style[8:].isdigit():
         return "#" * min(int(style[8:]), 6) + " " + paragraph.text
     properties = paragraph._p.pPr
-    if style.startswith("List") or (properties is not None and properties.numPr is not None):
-        return "- " + paragraph.text
+    numbering = properties.numPr if properties is not None else None
+    if style.startswith("List") or numbering is not None:
+        # Two spaces per level, so a sub-item keeps the line it belongs to.
+        return "  " * _list_level(style, numbering) + "- " + paragraph.text
     return paragraph.text
+
+
+def _list_level(style: str, numbering) -> int:
+    if numbering is not None and numbering.ilvl is not None:
+        level = numbering.ilvl.val
+    else:
+        # "List Bullet 2" is the second level.
+        suffix = style.rsplit(" ", 1)[-1]
+        level = int(suffix) - 1 if suffix.isdigit() else 0
+    return max(0, min(level, 8))

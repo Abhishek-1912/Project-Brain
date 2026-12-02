@@ -7,10 +7,11 @@ from .schemas import DocumentChunk, DocumentLine
 MAX_CHUNK_CHARACTERS = 3000
 MAX_LINE_CHARACTERS = 1000
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
-# Lines that almost always state something to build.
-_STRUCTURED = re.compile(r"^(?:[-*+•●▪◦○]\s+|\d{1,3}[.)]\s+|\|)|\b(?:GET|POST|PUT|PATCH|DELETE)\s+/")
+_LIST_ITEM = re.compile(r"^(?:[-*+•●▪◦○]\s+|\d{1,3}[.)]\s+)")
 _PAGE = re.compile(r"^\[Page (\d{1,5})\]$")
-_TABLE_RULE = re.compile(r"^\|[\s:|-]*$")
+MAX_LEVEL = 8
+# A list item this short that has sub-items only names them.
+_LABEL_WORDS = 3
 
 
 def _pieces(text: str) -> list[str]:
@@ -23,9 +24,34 @@ def _pieces(text: str) -> list[str]:
     return [*parts, text] if text else parts
 
 
+def _level(raw: str) -> int:
+    expanded = raw.expandtabs(4)
+    return min((len(expanded) - len(expanded.lstrip())) // 2, MAX_LEVEL)
+
+
+def _kind(index: int, found: list[tuple[str, str, bool, int]]) -> str:
+    text, _, heading, level = found[index]
+    if heading:
+        return "HEADING"
+    if not any(character.isalnum() for character in text):
+        return "DIVIDER"
+    if index + 1 < len(found):
+        following, _, next_heading, next_level = found[index + 1]
+        item = _LIST_ITEM.match(following) is not None
+        deeper = next_level > level
+        if not next_heading:
+            if text.endswith(":") and (item or deeper):
+                return "LEAD_IN"
+            own = _LIST_ITEM.sub("", text)
+            if _LIST_ITEM.match(text) and item and deeper and len(own.split()) <= _LABEL_WORDS:
+                return "LEAD_IN"
+    return "TEXT"
+
+
 def _lines(text: str) -> list[DocumentLine]:
+    """Every line gets a place: a heading, a list lead-in, a divider, or text that a requirement should claim."""
     headings: list[tuple[int, str]] = []
-    found: list[tuple[str, str, bool]] = []
+    found: list[tuple[str, str, bool, int]] = []
     page = ""
     for raw in text.splitlines():
         stripped = raw.strip()
@@ -37,19 +63,16 @@ def _lines(text: str) -> list[DocumentLine]:
             continue
         heading = _HEADING.match(stripped)
         if heading:
-            level = len(heading.group(1))
-            headings = [item for item in headings if item[0] < level] + [(level, heading.group(2).strip())]
+            depth = len(heading.group(1))
+            headings = [item for item in headings if item[0] < depth] + [(depth, heading.group(2).strip())]
         path = " > ".join(title for _, title in headings)[:280]
         section = f"{path} ({page})" if path and page else path or page
         for piece in _pieces(stripped):
-            found.append((piece, section, heading is not None))
-    structured = [not head and bool(_STRUCTURED.search(piece)) and not _TABLE_RULE.match(piece) for piece, _, head in found]
-    if not any(structured):
-        # A document written as prose: treat every sentence-like line as something to account for.
-        structured = [not head and len(piece.split()) >= 4 for piece, _, head in found]
+            found.append((piece, section, heading is not None, _level(raw)))
+    kinds = [_kind(index, found) for index in range(len(found))]
     return [
-        DocumentLine(number=number, text=piece, section=section, claimable=claimable)
-        for number, ((piece, section, _), claimable) in enumerate(zip(found, structured), start=1)
+        DocumentLine(number=number, text=piece, section=section, level=level, kind=kind, claimable=kind == "TEXT")
+        for number, ((piece, section, _, level), kind) in enumerate(zip(found, kinds), start=1)
     ]
 
 

@@ -6507,6 +6507,19 @@ components:
       required: [id, documentId, code, title, description, category, module, priority, section, sourceText, lineRefs, status, question, edited, updatedAt, version]
       properties:
         sourceChanged: { type: boolean }
+        notFound: { type: boolean, description: The latest extraction did not find this requirement again }
+        history:
+          type: array
+          description: Earlier wording, oldest first
+          items:
+            type: object
+            required: [at, runId, before]
+            properties:
+              at: { type: string, format: date-time }
+              runId: { type: string, format: uuid }
+              before:
+                type: object
+                additionalProperties: true
         id: { type: string, format: uuid }
         documentId: { type: string, format: uuid }
         code: { type: string }
@@ -6566,6 +6579,18 @@ components:
               text: { type: string }
               section: { type: string }
         checkedLines: { type: integer }
+        lineCounts:
+          type: object
+          required: [total, toCheck, inRequirements, headings, leadIns, dividers, toReview, everyLine]
+          properties:
+            total: { type: integer }
+            toCheck: { type: integer }
+            inRequirements: { type: integer }
+            headings: { type: integer }
+            leadIns: { type: integer }
+            dividers: { type: integer }
+            toReview: { type: integer }
+            everyLine: { type: boolean, description: False for an extraction made before every line was kept }
         extractedAt: { type: [string, 'null'], format: date-time }
         latestRun:
           oneOf:

@@ -40,10 +40,10 @@ import tools.jackson.databind.json.JsonMapper;
 class RequirementInventoryApiTest extends TeamApiTestBase {
 
 	private static final String CHUNKS = """
-			[{"index":0,"lines":[{"number":1,"text":"## Backend","section":"Backend","claimable":false},
-			  {"number":2,"text":"- POST /auth/login","section":"Backend","claimable":true},
-			  {"number":3,"text":"- Contact form","section":"Backend","claimable":true}]},
-			 {"index":1,"lines":[{"number":4,"text":"- Deploy to Render","section":"Deployment","claimable":true}]}]
+			[{"index":0,"lines":[{"number":1,"text":"## Backend","section":"Backend","claimable":false,"kind":"HEADING"},
+			  {"number":2,"text":"- POST /auth/login","section":"Backend","claimable":true,"kind":"TEXT"},
+			  {"number":3,"text":"- Contact form","section":"Backend","claimable":true,"kind":"TEXT"}]},
+			 {"index":1,"lines":[{"number":4,"text":"- Deploy to Render","section":"Deployment","claimable":true,"kind":"TEXT"}]}]
 			""";
 
 	@Autowired
@@ -57,6 +57,8 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 		ai.calls.clear();
 		ai.answers = new ArrayList<>(List.of(found("Admin login", 2), found("Deployment", 4)));
 		ai.failOnCall = 0;
+		ai.fileText = null;
+		ai.chunkedText = null;
 	}
 
 	@Test
@@ -75,6 +77,11 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 			.andExpect(jsonPath("$.checkedLines").value(3))
 			.andExpect(jsonPath("$.unclaimed.length()").value(1))
 			.andExpect(jsonPath("$.unclaimed[0].text").value("- Contact form"))
+			.andExpect(jsonPath("$.lineCounts.total").value(4))
+			.andExpect(jsonPath("$.lineCounts.inRequirements").value(2))
+			.andExpect(jsonPath("$.lineCounts.headings").value(1))
+			.andExpect(jsonPath("$.lineCounts.toReview").value(1))
+			.andExpect(jsonPath("$.lineCounts.everyLine").value(true))
 			.andExpect(jsonPath("$.latestRun.status").value("SUCCEEDED"))
 			.andExpect(jsonPath("$.latestRun.inputTokens").value(20));
 		assertThat(countRows("SELECT count(*) FROM brain.requirement_part_results WHERE organization_id = ?", f.org))
@@ -126,6 +133,61 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 			.andExpect(jsonPath("$.items.length()").value(2))
 			.andExpect(jsonPath("$.items[0].status").value("DISMISSED"))
 			.andExpect(jsonPath("$.items[1].code").value("REQ-002"));
+	}
+
+	@Test
+	void extractingAgainKeepsNumbersRemembersWordingAndNeverDeletes() throws Exception {
+		Fixture f = fixture();
+		extract(f);
+		String before = mvc.perform(get(url(f)).with(as(f.owner))).andReturn().getResponse().getContentAsString();
+		String login = JsonPath.read(before, "$.items[0].id");
+		String deployment = JsonPath.read(before, "$.items[1].id");
+		// The first is reworded on the same line; the second is not reported again; a third is new.
+		ai.answers = new ArrayList<>(List.of(found("Authenticate administrators", 2), found("Contact form", 3)));
+		ai.calls.clear();
+
+		extractFresh(f);
+
+		mvc.perform(get(url(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.items.length()").value(3))
+			.andExpect(jsonPath("$.items[0].id").value(login))
+			.andExpect(jsonPath("$.items[0].code").value("REQ-001"))
+			.andExpect(jsonPath("$.items[0].title").value("Authenticate administrators"))
+			.andExpect(jsonPath("$.items[0].history[0].before.title").value("Admin login"))
+			.andExpect(jsonPath("$.items[0].history[0].before.sourceText").value("- POST /auth/login"))
+			.andExpect(jsonPath("$.items[0].notFound").value(false))
+			.andExpect(jsonPath("$.items[1].id").value(deployment))
+			.andExpect(jsonPath("$.items[1].notFound").value(true))
+			.andExpect(jsonPath("$.items[1].sourceText").value("- Deploy to Render"))
+			.andExpect(jsonPath("$.items[1].lineRefs[0]").value(4))
+			.andExpect(jsonPath("$.items[2].code").value("REQ-003"))
+			.andExpect(jsonPath("$.unclaimed.length()").value(0));
+	}
+
+	@Test
+	void theStoredFileIsReadAgainOnlyWhenItsWordsAreTheSame() throws Exception {
+		Fixture f = fixture();
+		execute("INSERT INTO brain.requirement_document_files (document_id, organization_id, content) VALUES (?, ?, ?)",
+				f.document, f.org, new byte[] { 1 });
+		ai.fileText = "Something else entirely";
+
+		extract(f);
+
+		assertThat(ai.chunkedText).isEqualTo("Dummy text");
+		assertThat(storedTexts(f, "Dummy text")).isOne();
+		ai.answers = new ArrayList<>(List.of(found("Admin login", 2), found("Deployment", 4)));
+		ai.calls.clear();
+		ai.fileText = "  Dummy text";
+
+		extractFresh(f);
+
+		assertThat(ai.chunkedText).isEqualTo("  Dummy text");
+		assertThat(storedTexts(f, "  Dummy text")).isOne();
+	}
+
+	private static long storedTexts(Fixture f, String text) throws Exception {
+		return countRows("SELECT count(*) FROM brain.requirement_documents WHERE id = ? AND extracted_text = ?",
+				f.document, text);
 	}
 
 	@Test
@@ -402,9 +464,16 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 
 		private final JsonMapper json = JsonMapper.builder().build();
 
+		volatile String fileText;
+
+		volatile String chunkedText;
+
 		@Override
 		public ExtractedText extract(String filename, String contentType, byte[] content) {
-			throw new UnsupportedOperationException();
+			if (fileText == null) {
+				throw new AiServiceException("UNAVAILABLE");
+			}
+			return new ExtractedText(fileText, fileText.length());
 		}
 
 		final List<ModuleStoriesRequest> storyCalls = new CopyOnWriteArrayList<>();
@@ -430,6 +499,7 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 
 		@Override
 		public RequirementChunks requirementChunks(String text) {
+			chunkedText = text;
 			return new RequirementChunks(json.readTree(CHUNKS), "requirements-v1");
 		}
 

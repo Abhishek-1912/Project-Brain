@@ -5220,6 +5220,18 @@ export interface components {
         RequirementCategory: "FUNCTIONAL" | "NON_FUNCTIONAL" | "FRONTEND" | "BACKEND" | "DATABASE" | "AUTH" | "API" | "INTEGRATION" | "MEDIA" | "DEPLOYMENT" | "TESTING" | "CONSTRAINT";
         RequirementItem: {
             sourceChanged?: boolean;
+            /** @description The latest extraction did not find this requirement again */
+            notFound?: boolean;
+            /** @description Earlier wording, oldest first */
+            history?: {
+                /** Format: date-time */
+                at: string;
+                /** Format: uuid */
+                runId: string;
+                before: {
+                    [key: string]: unknown;
+                };
+            }[];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -5271,6 +5283,17 @@ export interface components {
                 section: string;
             }[];
             checkedLines: number;
+            lineCounts?: {
+                total: number;
+                toCheck: number;
+                inRequirements: number;
+                headings: number;
+                leadIns: number;
+                dividers: number;
+                toReview: number;
+                /** @description False for an extraction made before every line was kept */
+                everyLine: boolean;
+            };
             /** Format: date-time */
             extractedAt: string | null;
             latestRun: components["schemas"]["AiRun"] | null;

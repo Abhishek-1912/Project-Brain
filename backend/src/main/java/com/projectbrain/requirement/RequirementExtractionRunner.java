@@ -3,6 +3,7 @@ package com.projectbrain.requirement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import com.projectbrain.audit.api.AuditLog;
@@ -49,12 +50,14 @@ class RequirementExtractionRunner {
 	}
 
 	void run(AiRunWorker.Job job) {
-		String text = write(job, () -> {
+		Source source = write(job, () -> {
 			if (!runs.markRunning(job.orgId(), job.runId())) {
 				throw new IllegalStateException("Run is no longer queued");
 			}
-			return inventory.documentText(job.orgId(), job.documentId());
+			return new Source(inventory.documentText(job.orgId(), job.documentId()),
+					inventory.documentFile(job.orgId(), job.documentId()));
 		});
+		String text = reread(source);
 		RequirementChunks chunks = ai.requirementChunks(text);
 		if (!chunks.chunks().isArray() || chunks.chunks().isEmpty()) {
 			throw new InvalidAiOutputException();
@@ -90,6 +93,9 @@ class RequirementExtractionRunner {
 			results.add(generated.result());
 		}
 		write(job, () -> {
+			if (!text.equals(source.text())) {
+				inventory.replaceText(job.orgId(), job.documentId(), source.text(), text);
+			}
 			int count = inventory.save(job.orgId(), job.projectId(), job.documentId(), job.runId(), chunks.chunks(),
 					results);
 			runs.setFingerprint(job.orgId(), job.runId(), inputs.requirements(job.orgId(), job.documentId()));
@@ -100,6 +106,31 @@ class RequirementExtractionRunner {
 					Map.of("runType", "REQUIREMENTS", "requirements", count, "parts", total));
 			return null;
 		});
+	}
+
+	/**
+	 * Reads the stored file again, so a document uploaded earlier gains what the reader keeps now, such as list levels.
+	 * Used only when the words are the same; otherwise the stored text stays.
+	 */
+	private String reread(Source source) {
+		if (source.file().isEmpty()) {
+			return source.text();
+		}
+		var file = source.file().get();
+		try {
+			String fresh = ai.extract(file.name(), file.mediaType(), file.content()).text();
+			return words(fresh).equals(words(source.text())) ? fresh : source.text();
+		}
+		catch (AiServiceException ex) {
+			return source.text();
+		}
+	}
+
+	private static List<String> words(String text) {
+		return text.lines().map(String::strip).filter(line -> !line.isEmpty()).toList();
+	}
+
+	private record Source(String text, Optional<RequirementService.OriginalFile> file) {
 	}
 
 	private <T> T write(AiRunWorker.Job job, Supplier<T> work) {
