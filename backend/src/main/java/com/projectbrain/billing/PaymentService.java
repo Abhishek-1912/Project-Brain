@@ -96,8 +96,10 @@ class PaymentService {
 			throw new UnprocessableException("Give a reason.");
 		}
 		return orgTx.inOrg(orgId, Permission.APPROVE_COMMERCIAL, () -> {
+			PaymentRow first = find(orgId, paymentId).orElseThrow(() -> new NotFoundException("Payment not found."));
+			Invoice i = invoices.lock(orgId, first.invoiceId()).orElseThrow();
+			// Read again after the invoice lock, so a void that finished while this one waited is seen.
 			PaymentRow p = find(orgId, paymentId).orElseThrow(() -> new NotFoundException("Payment not found."));
-			Invoice i = invoices.lock(orgId, p.invoiceId()).orElseThrow();
 			if ("GATEWAY".equals(p.method())) {
 				throw new ConflictException("Online payments cannot be voided.");
 			}
@@ -109,7 +111,7 @@ class PaymentService {
 			}
 			jdbc.sql("""
 					UPDATE brain.payments SET voided_at = now(), voided_by = :by, void_reason = :reason
-					WHERE organization_id = :orgId AND id = :id
+					WHERE organization_id = :orgId AND id = :id AND voided_at IS NULL
 					""").param("orgId", orgId).param("id", paymentId).param("by", actor).param("reason", cleanReason).update();
 			BigDecimal paid = i.amountPaid().subtract(p.amount()).max(BigDecimal.ZERO);
 			invoices.setPaid(orgId, i.id(), paid, statusFor(paid, i.total()));

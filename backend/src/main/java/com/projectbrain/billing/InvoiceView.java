@@ -23,13 +23,22 @@ record InvoiceView(UUID id, UUID clientId, UUID projectId, UUID contractId, UUID
 				i.currency(), i.issueDate(), i.dueDate(), i.notes(), i.taxLabel(), BillingText.money(i.taxPercent()),
 				BillingText.money(i.subtotal()), BillingText.money(i.taxAmount()), BillingText.money(i.total()),
 				BillingText.money(i.amountPaid()), BillingText.money(amountDue(i)), overdue(i, today),
-				i.amountPaid().compareTo(i.total()) > 0, i.seller(), i.buyer(), i.status(), i.sentAt(), i.cancelledAt(),
+				overpaid(i), i.seller(), i.buyer(), i.status(), i.sentAt(), i.cancelledAt(),
 				i.cancelReason(), lines.stream().map(LineView::of).toList(),
 				payments.stream().map(PaymentView::of).toList(), i.version());
 	}
 
+	/** A cancelled invoice owes nothing. */
 	static BigDecimal amountDue(Invoice i) {
+		if ("CANCELLED".equals(i.status())) {
+			return BigDecimal.ZERO;
+		}
 		return i.total().subtract(i.amountPaid()).max(BigDecimal.ZERO);
+	}
+
+	/** More was paid than the total, or anything was paid on a cancelled invoice (it arrived after the cancel). */
+	static boolean overpaid(Invoice i) {
+		return "CANCELLED".equals(i.status()) ? i.amountPaid().signum() > 0 : i.amountPaid().compareTo(i.total()) > 0;
 	}
 
 	static boolean overdue(Invoice i, LocalDate today) {

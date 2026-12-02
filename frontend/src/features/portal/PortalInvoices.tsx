@@ -23,7 +23,9 @@ export function PortalInvoiceList({ clientId, projectId }: { clientId: string; p
               {i.overdue && <span className="ml-2 rounded bg-warning-tint px-1.5 text-xs">Overdue</span>}
             </span>
             <span className="text-text-meta">
-              {formatMoney(i.amountDue, i.currency)} due{i.dueDate && ` by ${formatDate(i.dueDate)}`}
+              {i.status === 'CANCELLED'
+                ? 'Cancelled'
+                : `${formatMoney(i.amountDue, i.currency)} due${i.dueDate ? ` by ${formatDate(i.dueDate)}` : ''}`}
             </span>
           </li>
         ))}

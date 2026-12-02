@@ -119,7 +119,7 @@ function Payments({ orgId, invoice, owner }: { orgId: string; invoice: Invoice; 
             {voiding === p.id && (
               <span className="flex gap-2">
                 <input aria-label="Why void this payment" className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} />
-                <button type="button" className={primaryButton} disabled={!reason.trim()}
+                <button type="button" className={primaryButton} disabled={!reason.trim() || voidPayment.isPending}
                   onClick={() => voidPayment.mutate({ paymentId: p.id, reason: reason.trim() }, { onSuccess: () => setVoiding(null) })}>
                   Confirm void
                 </button>

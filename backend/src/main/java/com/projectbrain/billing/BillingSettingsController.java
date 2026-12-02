@@ -7,6 +7,7 @@ import com.projectbrain.billing.BillingSettingsStore.Settings;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -42,7 +43,7 @@ class BillingSettingsController {
 	record SettingsRequest(@Size(max = 200) String legalName, @Size(max = 1000) String address,
 			@Size(max = 50) String taxId, @Size(max = 4000) String paymentInstructions,
 			@NotNull @Pattern(regexp = "[A-Z]{3}") String defaultCurrency, @Size(min = 1, max = 40) String defaultTaxLabel,
-			@DecimalMin("0") @DecimalMax("100") BigDecimal defaultTaxPercent, @NotNull @Min(0) @Max(365) Integer paymentTermsDays,
+			@DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal defaultTaxPercent, @NotNull @Min(0) @Max(365) Integer paymentTermsDays,
 			@NotNull Long version) {
 
 		Settings settings() {

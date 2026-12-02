@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.projectbrain.audit.api.AuditLog;
+import com.projectbrain.billing.api.Money;
 import com.projectbrain.billing.api.BillingParties;
 import com.projectbrain.commercial.ContractStore.Contract;
 import com.projectbrain.commercial.ContractStore.Fields;
@@ -64,6 +65,7 @@ class ContractService {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.MANAGE_COMMERCIAL, () -> {
 			ClientRef client = linkedClient(orgId, projectId);
+			Money.requireInRange(fields.total());
 			requireApprovedScope(orgId, projectId, fields.scopeVersionId());
 			UUID id = UUID.randomUUID();
 			store.insert(orgId, id, client.id(), projectId, fields, actor);
@@ -78,6 +80,7 @@ class ContractService {
 			if (c.version() != version) {
 				throw new ConflictException("The contract was changed by someone else. Reload and try again.");
 			}
+			Money.requireInRange(fields.total());
 			requireApprovedScope(orgId, c.projectId(), fields.scopeVersionId());
 			store.update(orgId, id, c.clientId(), fields);
 			auditLog.record(orgId, "CONTRACT_UPDATED", "CONTRACT", id, Map.of());

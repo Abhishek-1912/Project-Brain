@@ -132,4 +132,26 @@ class PaymentApiTest extends CommercialApiTestBase {
 		return Map.of("amount", amount, "method", method, "receivedOn", "2026-12-01", "reference", "UTR-1");
 	}
 
+	@Test
+	void voidingTheSamePaymentTwiceAtOnceRemovesItOnce() throws Exception {
+		Org o = org();
+		String invoice = sentInvoice(o);
+		post(o.owner(), o.path("/invoices/" + invoice + "/payments"), payment("600.00", "UPI")).andExpect(status().isOk());
+		post(o.owner(), o.path("/invoices/" + invoice + "/payments"), payment("400.00", "UPI")).andExpect(status().isOk());
+		String second = body(get(o.owner(), o.path("/invoices/" + invoice))).get("payments").get(1).get("id").asString();
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			Callable<Integer> voidIt = () -> post(o.owner(), o.path("/payments/" + second + "/void"), Map.of("reason", "Typo"))
+				.andReturn().getResponse().getStatus();
+			List<Integer> statuses = pool.invokeAll(List.of(voidIt, voidIt)).stream().map(PaymentApiTest::get).sorted().toList();
+			assertThat(statuses).containsExactly(200, 409);
+		}
+		finally {
+			pool.shutdownNow();
+		}
+		get(o.owner(), o.path("/invoices/" + invoice)).andExpect(jsonPath("$.amountPaid").value("600.00"))
+			.andExpect(jsonPath("$.status").value("PARTLY_PAID"))
+			.andExpect(jsonPath("$.amountDue").value("400.00"));
+	}
+
 }

@@ -191,4 +191,45 @@ class InvoiceApiTest extends CommercialApiTestBase {
 		return body;
 	}
 
+	@Test
+	void aCancelledInvoiceOwesNothing() throws Exception {
+		Org o = org();
+		UUID client = seedClient(o, "Acme");
+		UUID project = seedProject(o.id(), o.owner(), "ACTIVE");
+		linkProject(o, client, project);
+		UUID contact = seedPortalUser(o, client, "Asha");
+		String id = idOf(post(o.owner(), o.path("/invoices"), invoice(project)));
+		post(o.owner(), o.path("/invoices/" + id + "/send"), Map.of());
+		post(o.owner(), o.path("/invoices/" + id + "/cancel"), Map.of("reason", "Duplicate"));
+		get(o.owner(), o.path("/invoices/" + id)).andExpect(jsonPath("$.amountDue").value("0.00"));
+		get(contact, "/api/v1/portal/clients/" + client + "/invoices/" + id).andExpect(jsonPath("$.amountDue").value("0.00"))
+			.andExpect(jsonPath("$.status").value("CANCELLED"));
+	}
+
+	@Test
+	void amountsTooLargeForTheDatabaseAreRefusedNotAServerError() throws Exception {
+		Org o = org();
+		UUID client = seedClient(o, "Acme");
+		UUID project = seedProject(o.id(), o.owner(), "ACTIVE");
+		linkProject(o, client, project);
+		Map<String, Object> huge = invoice(project);
+		huge.put("lines", List.of(line("Big", "99999999.99", "999999999999.99")));
+		post(o.owner(), o.path("/invoices"), huge).andExpect(status().isUnprocessableContent());
+		Map<String, Object> manyBig = invoice(project);
+		manyBig.put("lines", java.util.Collections.nCopies(3, line("Big", "1", "500000000000.00")));
+		post(o.owner(), o.path("/invoices"), manyBig).andExpect(status().isUnprocessableContent());
+	}
+
+	@Test
+	void aTaxPercentHasAtMostTwoDecimals() throws Exception {
+		Org o = org();
+		UUID client = seedClient(o, "Acme");
+		UUID project = seedProject(o.id(), o.owner(), "ACTIVE");
+		linkProject(o, client, project);
+		Map<String, Object> body = invoice(project);
+		body.put("taxLabel", "GST");
+		body.put("taxPercent", "18.555");
+		post(o.owner(), o.path("/invoices"), body).andExpect(status().isUnprocessableContent());
+	}
+
 }

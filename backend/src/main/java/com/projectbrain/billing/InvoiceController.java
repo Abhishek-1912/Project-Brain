@@ -99,7 +99,7 @@ class InvoiceController {
 
 	record CreateRequest(@NotNull UUID projectId, @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
 			LocalDate dueDate, @Size(max = 10000) String notes, @Size(min = 1, max = 40) String taxLabel,
-			@DecimalMin("0") @DecimalMax("100") BigDecimal taxPercent,
+			@DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal taxPercent,
 			@NotNull @Size(min = 1, max = 100) List<@Valid @NotNull LineRequest> lines) {
 
 		Fields fields() {
@@ -110,7 +110,7 @@ class InvoiceController {
 
 	record EditRequest(@NotNull @Pattern(regexp = "[A-Z]{3}") String currency, LocalDate dueDate,
 			@Size(max = 10000) String notes, @Size(min = 1, max = 40) String taxLabel,
-			@DecimalMin("0") @DecimalMax("100") BigDecimal taxPercent,
+			@DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal taxPercent,
 			@NotNull @Size(min = 1, max = 100) List<@Valid @NotNull LineRequest> lines, @NotNull Long version) {
 
 		Fields fields() {

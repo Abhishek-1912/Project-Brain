@@ -132,4 +132,34 @@ class GatewayPaymentApiTest extends CommercialApiTestBase {
 			.content(json.writeValueAsString(Map.of("orderId", gatewayOrder, "paymentId", payment, "amount", amount))));
 	}
 
+	@Test
+	void aPaymentAfterTheInvoiceWasCancelledIsFlaggedToTheTeam() throws Exception {
+		Setup s = setup();
+		String gatewayOrder = gatewayOrder(s);
+		post(s.o().owner(), s.o().path("/invoices/" + s.invoice() + "/cancel"), Map.of("reason", "Sent twice"))
+			.andExpect(status().isOk());
+		String payment = "pay_" + UUID.randomUUID();
+		confirm(s, gatewayOrder, payment, "ok:" + gatewayOrder + ":" + payment).andExpect(status().isOk());
+		get(s.o().owner(), s.o().path("/invoices/" + s.invoice())).andExpect(jsonPath("$.status").value("CANCELLED"))
+			.andExpect(jsonPath("$.overpaid").value(true))
+			.andExpect(jsonPath("$.amountDue").value("0.00"));
+	}
+
+	@Test
+	void aWebhookWithTheWrongAmountRecordsNothing() throws Exception {
+		Setup s = setup();
+		String gatewayOrder = gatewayOrder(s);
+		String payment = "pay_" + UUID.randomUUID();
+		webhook(gatewayOrder, payment, "999.00", "ok").andExpect(status().isOk());
+		assertThat(countRows("SELECT count(*) FROM brain.payments WHERE gateway_payment_id = ?", payment)).isZero();
+		get(s.o().owner(), s.o().path("/invoices/" + s.invoice())).andExpect(jsonPath("$.status").value("SENT"));
+	}
+
+	@Test
+	void aPaymentOrderForAnUnlinkedProjectIsRefused() throws Exception {
+		Setup s = setup();
+		execute("DELETE FROM brain.client_projects WHERE client_id = ?", s.client());
+		order(s).andExpect(status().isNotFound());
+	}
+
 }
