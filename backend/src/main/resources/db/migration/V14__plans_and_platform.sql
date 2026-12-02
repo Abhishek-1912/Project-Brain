@@ -120,7 +120,7 @@ CREATE FUNCTION brain.trial_organizations_created_by(p_user uuid) RETURNS intege
     SELECT count(*)::integer
     FROM brain.organization_subscriptions s
     JOIN brain.organizations o ON o.id = s.organization_id
-    WHERE o.created_by = p_user AND s.status = 'TRIAL'
+    WHERE o.created_by = p_user AND s.status IN ('TRIAL', 'SUSPENDED', 'CANCELLED')
 $$;
 
 REVOKE ALL ON FUNCTION brain.organization_writable(uuid) FROM PUBLIC;
@@ -236,15 +236,17 @@ DECLARE
     allowed text[] := ARRAY['members', 'projects', 'aiMonthlyUsd', 'aiMonthlyTokens', 'agentRunsPerMonth', 'storageMb',
         'integrations', 'concurrentCodingRuns'];
     k text;
+    top numeric;
 BEGIN
     PERFORM brain.platform_require_operator();
     IF NOT EXISTS (SELECT 1 FROM brain.organizations o WHERE o.id = p_org) THEN
         RETURN 'NOT_FOUND';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM brain.plans p WHERE p.key = p_plan_key) THEN
+    IF NOT EXISTS (SELECT 1 FROM brain.plans p WHERE p.key = p_plan_key AND p.active) THEN
         RETURN 'INVALID_PLAN';
     END IF;
-    IF p_status IS NULL OR p_status NOT IN ('TRIAL', 'ACTIVE', 'SUSPENDED', 'CANCELLED') THEN
+    IF p_status IS NULL OR p_status NOT IN ('TRIAL', 'ACTIVE', 'SUSPENDED', 'CANCELLED')
+            OR (p_status = 'TRIAL' AND p_trial_ends_at IS NULL) THEN
         RETURN 'INVALID_STATUS';
     END IF;
     IF p_overrides IS NULL OR jsonb_typeof(p_overrides) <> 'object' THEN
@@ -258,6 +260,17 @@ BEGIN
             IF (p_overrides ->> k)::numeric < 0 THEN
                 RETURN 'INVALID_OVERRIDES';
             END IF;
+            IF k = 'aiMonthlyUsd' THEN
+                IF (p_overrides ->> k)::numeric > 99999999.99 THEN
+                    RETURN 'INVALID_OVERRIDES';
+                END IF;
+            ELSE
+                top := CASE WHEN k = 'aiMonthlyTokens' THEN 9000000000000000000::numeric ELSE 2000000000::numeric END;
+                IF (p_overrides ->> k)::numeric <> trunc((p_overrides ->> k)::numeric)
+                        OR (p_overrides ->> k)::numeric > top THEN
+                    RETURN 'INVALID_OVERRIDES';
+                END IF;
+            END IF;
         ELSIF jsonb_typeof(p_overrides -> k) <> 'null' THEN
             RETURN 'INVALID_OVERRIDES';
         END IF;
@@ -267,7 +280,12 @@ BEGIN
         INSERT INTO brain.organization_subscriptions (organization_id, plan_key, status, trial_ends_at, limit_overrides,
             note, updated_by, version)
         VALUES (p_org, p_plan_key, p_status, p_trial_ends_at, p_overrides, NULLIF(btrim(p_note), ''),
-            brain.current_user_id(), 1);
+            brain.current_user_id(), 1)
+        ON CONFLICT (organization_id) DO NOTHING;
+        GET DIAGNOSTICS rows = ROW_COUNT;
+        IF rows = 0 THEN
+            RETURN 'STALE';
+        END IF;
     ELSE
         UPDATE brain.organization_subscriptions s
         SET plan_key = p_plan_key, status = p_status, trial_ends_at = p_trial_ends_at, limit_overrides = p_overrides,

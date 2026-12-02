@@ -18,6 +18,7 @@ import com.projectbrain.shared.web.ForbiddenException;
 import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.PageResponse;
+import com.projectbrain.plans.api.OrganizationAccess;
 import com.projectbrain.plans.api.PlanLimits;
 import com.projectbrain.plans.api.PlanLimits.Limit;
 import org.springframework.dao.DuplicateKeyException;
@@ -45,8 +46,11 @@ class InviteService {
 
 	private final PlanLimits limits;
 
+	private final OrganizationAccess orgAccess;
+
 	InviteService(OrgTx orgTx, JdbcClient jdbc, CurrentUserProvider currentUser, ProfileProvisioner profiles,
-			AuditLog auditLog, PlanLimits limits) {
+			AuditLog auditLog, PlanLimits limits, OrganizationAccess orgAccess) {
+		this.orgAccess = orgAccess;
 		this.limits = limits;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
@@ -210,6 +214,8 @@ class InviteService {
 			if (!invite.email().equalsIgnoreCase(user.email()) || isMember(invite.organizationId(), user.id())) {
 				throw invalidInvite();
 			}
+			// Joining adds a member, so a read-only organization cannot take new people.
+			orgAccess.requireWritable(invite.organizationId());
 			jdbc.sql("""
 					INSERT INTO brain.organization_members (organization_id, user_id, role)
 					VALUES (:orgId, :userId, :role)

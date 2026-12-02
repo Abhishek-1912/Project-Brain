@@ -47,6 +47,34 @@ class OnboardingApiTest extends PlansApiTestBase {
 	}
 
 	@Test
+	void aSuspendedOrCancelledTrialStillCounts() throws Exception {
+		UUID user = seedProfile();
+		String id = createOk(user);
+		execute("UPDATE brain.organization_subscriptions SET status = 'CANCELLED' WHERE organization_id = ?::uuid", id);
+		create(user).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TRIAL_LIMIT"));
+	}
+
+	@Test
+	void twoCreationsAtOnceMakeOnlyOneTrial() throws Exception {
+		UUID user = seedProfile();
+		java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+		try {
+			java.util.List<java.util.concurrent.Callable<Integer>> calls = new java.util.ArrayList<>();
+			for (int i = 0; i < 2; i++) {
+				calls.add(() -> create(user).andReturn().getResponse().getStatus());
+			}
+			java.util.List<Integer> codes = new java.util.ArrayList<>();
+			for (java.util.concurrent.Future<Integer> f : pool.invokeAll(calls)) {
+				codes.add(f.get());
+			}
+			assertThat(codes).containsExactlyInAnyOrder(201, 409);
+		}
+		finally {
+			pool.shutdownNow();
+		}
+	}
+
+	@Test
 	void anEndedTrialStillCountsButAnActiveOrganizationDoesNot() throws Exception {
 		UUID user = seedProfile();
 		String id = createOk(user);

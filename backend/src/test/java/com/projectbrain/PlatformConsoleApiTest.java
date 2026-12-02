@@ -122,6 +122,10 @@ class PlatformConsoleApiTest extends PlansApiTestBase {
 				change("TEAM", "ACTIVE", null, Map.of("unknown", 1), null, 0)).andExpect(status().isUnprocessableContent());
 		put(op, BASE + "/organizations/" + o.id() + "/subscription",
 				change("TEAM", "ACTIVE", null, Map.of("projects", -1), null, 0)).andExpect(status().isUnprocessableContent());
+		put(op, BASE + "/organizations/" + o.id() + "/subscription", change("TEAM", "TRIAL", null, Map.of(), null, 0))
+			.andExpect(status().isUnprocessableContent());
+		put(op, BASE + "/organizations/" + o.id() + "/subscription",
+				change("TEAM", "ACTIVE", null, Map.of("projects", 0.5), null, 0)).andExpect(status().isUnprocessableContent());
 		put(op, BASE + "/organizations/" + UUID.randomUUID() + "/subscription", change("TEAM", "ACTIVE", null, Map.of(), null, 0))
 			.andExpect(status().isNotFound());
 	}

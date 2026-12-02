@@ -25,6 +25,11 @@ class OrganizationCreationCheck implements OrganizationCreation {
 	@Override
 	public void requireAllowed(UUID userId) {
 		orgTx.asUser(() -> {
+			// Two creations by one person at once take turns: the lock lasts until the creating transaction commits.
+			jdbc.sql("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(:user))) locked")
+				.param("user", userId.toString())
+				.query(Integer.class)
+				.single();
 			boolean operator = Boolean.TRUE.equals(jdbc.sql("SELECT brain.platform_is_operator()").query(Boolean.class).single());
 			if (operator) {
 				return null;

@@ -93,8 +93,8 @@ class OrganizationService implements ApprovalSettings {
 
 	Organization create(String name, String slug) {
 		CurrentUser user = currentUser.get();
-		creation.requireAllowed(user.id());
 		return orgTx.asUser(() -> {
+			creation.requireAllowed(user.id());
 			profiles.ensureExists(user);
 			UUID orgId = UUID.randomUUID();
 			jdbc.sql("SELECT set_config('app.current_org_id', :orgId, true)")
