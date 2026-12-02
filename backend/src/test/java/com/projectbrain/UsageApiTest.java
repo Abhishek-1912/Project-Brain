@@ -129,6 +129,40 @@ class UsageApiTest extends TeamApiTestBase {
 		usage(f, f.owner).andExpect(jsonPath("$.warning").value(true)).andExpect(jsonPath("$.blocked").value(false));
 	}
 
+	private static void plan(Fixture f, String planKey) throws Exception {
+		execute("INSERT INTO brain.organization_subscriptions (organization_id, plan_key, status) VALUES (?, ?, 'ACTIVE') "
+				+ "ON CONFLICT (organization_id) DO UPDATE SET plan_key = ?", f.org, planKey, planKey);
+	}
+
+	@Test
+	void thePlanCeilingHoldsTheBudgetDownWithoutRewritingTheSavedSetting() throws Exception {
+		Fixture f = fixture();
+		execute("INSERT INTO brain.organization_budgets (organization_id, monthly_limit_usd, monthly_token_limit, warn_percent) "
+				+ "VALUES (?, 10, 5000000, 80)", f.org);
+		plan(f, "STARTER");
+		usage(f, f.owner).andExpect(jsonPath("$.budget.monthlyLimitUsd").value(5.0))
+			.andExpect(jsonPath("$.budget.monthlyTokenLimit").value(2_000_000));
+		run(f, "CONTRACT_DRAFT", 10, 10, "5.00", THIS_MONTH);
+		usage(f, f.owner).andExpect(jsonPath("$.blocked").value(true));
+		plan(f, "TEAM");
+		usage(f, f.owner).andExpect(jsonPath("$.budget.monthlyLimitUsd").value(10.0))
+			.andExpect(jsonPath("$.budget.monthlyTokenLimit").value(5_000_000))
+			.andExpect(jsonPath("$.blocked").value(false));
+		assertThat(countRows("SELECT count(*) FROM brain.organization_budgets WHERE organization_id = ? "
+				+ "AND monthly_limit_usd = 10 AND monthly_token_limit = 5000000", f.org)).isEqualTo(1);
+	}
+
+	@Test
+	void savingABudgetAboveThePlanCeilingIsRefused() throws Exception {
+		Fixture f = fixture();
+		plan(f, "STARTER");
+		setBudget(f, f.owner, "50", 1000, 80).andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.detail").value("Your plan allows an AI budget of up to $5.00."));
+		setBudget(f, f.owner, "3", 1000, 80).andExpect(status().isOk());
+		setBudget(f, f.owner, "3", 3_000_000, 80).andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.detail").value("Your plan allows an AI budget of up to 2,000,000 tokens."));
+	}
+
 	@Test
 	void blocksAtTheTokenLimit() throws Exception {
 		Fixture f = fixture();

@@ -25,6 +25,7 @@ import com.projectbrain.shared.web.PageResponse;
 import com.projectbrain.shared.web.ServiceUnavailableException;
 import com.projectbrain.shared.web.UnprocessableException;
 import com.projectbrain.team.api.JobRoleLookup;
+import com.projectbrain.plans.api.PlanLimits;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -76,9 +77,12 @@ class RequirementService {
 
 	private final ApplicationEventPublisher events;
 
+	private final PlanLimits limits;
+
 	RequirementService(OrgTx orgTx, JdbcClient jdbc, ProjectLookup projects, JobRoleLookup jobRoles, AiServiceClient ai,
 			CurrentUserProvider currentUser, AuditLog auditLog,
-			ApplicationEventPublisher events) {
+			ApplicationEventPublisher events, PlanLimits limits) {
+		this.limits = limits;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.projects = projects;
@@ -136,6 +140,7 @@ class RequirementService {
 			if (mediaType == null) {
 				throw new UnprocessableException(FILE_ERRORS.get("UNSUPPORTED_TYPE"));
 			}
+			limits.requireStorage(orgId, file.getSize());
 			return resolveApprover(orgId, requestedApprover);
 		});
 
@@ -148,6 +153,7 @@ class RequirementService {
 
 		return orgTx.inOrg(orgId, Permission.MANAGE_PROJECTS, () -> {
 			requireWritable(orgId, projectId);
+			limits.requireStorage(orgId, file.getSize());
 			UUID approver = resolveApprover(orgId, requestedApprover);
 			UUID id = UUID.randomUUID();
 			jdbc.sql("""
