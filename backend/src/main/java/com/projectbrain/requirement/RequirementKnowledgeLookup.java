@@ -59,7 +59,7 @@ class RequirementKnowledgeLookup implements KnowledgeSourceLookup {
 				SELECT q.id FROM brain.clarification_questions q
 				JOIN brain.requirement_analyses a ON a.organization_id = q.organization_id AND a.id = q.analysis_id
 				JOIN brain.requirement_documents d ON d.organization_id = a.organization_id AND d.id = a.document_id
-				WHERE q.organization_id = :orgId AND d.project_id = :projectId AND q.status = 'ANSWERED'
+				WHERE q.organization_id = :orgId AND d.project_id = :projectId AND q.status = 'ANSWERED' AND NOT q.superseded
 				""", orgId, projectId).forEach(id -> refs.add(new KnowledgeRef(KnowledgeSourceType.CLARIFICATION, id)));
 		ids("""
 				SELECT id FROM brain.story_drafts
@@ -88,7 +88,7 @@ class RequirementKnowledgeLookup implements KnowledgeSourceLookup {
 				SELECT q.question, q.answer FROM brain.clarification_questions q
 				JOIN brain.requirement_analyses a ON a.organization_id = q.organization_id AND a.id = q.analysis_id
 				JOIN brain.requirement_documents d ON d.organization_id = a.organization_id AND d.id = a.document_id
-				WHERE q.organization_id = :orgId AND d.project_id = :projectId AND q.id = :id AND q.status = 'ANSWERED'
+				WHERE q.organization_id = :orgId AND d.project_id = :projectId AND q.id = :id AND q.status = 'ANSWERED' AND NOT q.superseded
 				""")
 			.param("orgId", orgId)
 			.param("projectId", projectId)

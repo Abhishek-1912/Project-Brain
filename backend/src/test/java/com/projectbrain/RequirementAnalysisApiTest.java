@@ -1,5 +1,6 @@
 package com.projectbrain;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -27,6 +28,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
@@ -274,6 +276,93 @@ class RequirementAnalysisApiTest extends TeamApiTestBase {
 				VALUES (?, ?, ?, 'dummy.md', 'text/markdown', 23, ?, ?, true, ?)
 				""", document, org, project, "a".repeat(64), DOCUMENT_TEXT, owner);
 		return new Fixture(owner, org, viewer, project, document);
+	}
+
+	@Test
+	void analyzingAnUnchangedDocumentFiveTimesCallsTheModelOnce() throws Exception {
+		Fixture f = fixture();
+		ai.calls.clear();
+		ai.result = questions("Which database should be used?", "Which email service sends messages?");
+		awaitRun(f, analyze(f, f.owner), "SUCCEEDED");
+		ai.result = questions("Is accessibility required?");
+
+		for (int click = 0; click < 4; click++) {
+			mvc.perform(post(analyzeUrl(f)).with(as(f.owner)))
+				.andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.reused").value(true));
+		}
+
+		assertThat(ai.calls).hasSize(1);
+		mvc.perform(get(analysisUrl(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.analysis.version").value(1))
+			.andExpect(jsonPath("$.questions.length()").value(2))
+			.andExpect(jsonPath("$.newQuestions").value(2));
+	}
+
+	@Test
+	void aNewAnalysisKeepsDecisionsAndAddsOnlyNewQuestions() throws Exception {
+		Fixture f = fixture();
+		ai.result = questions("Which database should be used?", "Which email service sends messages?");
+		awaitRun(f, analyze(f, f.owner), "SUCCEEDED");
+		String first = mvc.perform(get(analysisUrl(f)).with(as(f.owner))).andReturn().getResponse().getContentAsString();
+		decide(f, JsonPath.read(first, "$.questions[0].id"), "{\"status\":\"ANSWERED\",\"answer\":\"PostgreSQL\",\"version\":0}");
+		decide(f, JsonPath.read(first, "$.questions[1].id"), "{\"status\":\"DISMISSED\",\"version\":0}");
+		ai.result = questions("Which database will the project use?", "Which email service sends messages", "Are backups needed?");
+
+		mvc.perform(post(analyzeUrl(f)).with(as(f.owner))).andExpect(jsonPath("$.reused").value(false));
+		awaitLatest(f, 2);
+
+		mvc.perform(get(analysisUrl(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.questions.length()").value(3))
+			.andExpect(jsonPath("$.questions[0].status").value("ANSWERED"))
+			.andExpect(jsonPath("$.questions[0].answer").value("PostgreSQL"))
+			.andExpect(jsonPath("$.questions[1].status").value("DISMISSED"))
+			.andExpect(jsonPath("$.questions[2].question").value("Are backups needed?"))
+			.andExpect(jsonPath("$.newQuestions").value(1));
+		// A question from the first analysis can still be answered.
+		decide(f, JsonPath.read(first, "$.questions[1].id"), "{\"status\":\"ANSWERED\",\"answer\":\"Resend\",\"version\":1}");
+	}
+
+	@Test
+	void reanalyzingFromScratchCallsTheModelAndKeepsQuestions() throws Exception {
+		Fixture f = fixture();
+		ai.calls.clear();
+		ai.result = questions("Which database should be used?");
+		awaitRun(f, analyze(f, f.owner), "SUCCEEDED");
+
+		mvc.perform(post(analyzeUrl(f) + "?fresh=true").with(as(f.owner))).andExpect(jsonPath("$.reused").value(false));
+		awaitLatest(f, 2);
+
+		assertThat(ai.calls).hasSize(2);
+		mvc.perform(get(analysisUrl(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.questions.length()").value(1))
+			.andExpect(jsonPath("$.newQuestions").value(0));
+	}
+
+	private static String questions(String... texts) {
+		StringBuilder list = new StringBuilder();
+		for (String text : texts) {
+			list.append(list.isEmpty() ? "" : ",").append("{\"question\":\"").append(text).append("\",\"reason\":\"Not stated.\"}");
+		}
+		return "{\"summary\":\"Dummy\",\"features\":[],\"users\":[],\"gaps\":[],\"risks\":[],\"questions\":[" + list + "]}";
+	}
+
+	private void decide(Fixture f, String question, String body) throws Exception {
+		mvc.perform(patch(ORGS + "/" + f.org + "/clarifications/" + question)
+				.with(as(f.owner)).contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isOk());
+	}
+
+	private void awaitLatest(Fixture f, int version) throws Exception {
+		for (int i = 0; i < 250; i++) {
+			String body = mvc.perform(get(analysisUrl(f)).with(as(f.owner))).andReturn().getResponse().getContentAsString();
+			if (Integer.valueOf(version).equals(JsonPath.read(body, "$.analysis.version"))
+					&& "SUCCEEDED".equals(JsonPath.read(body, "$.latestRun.status"))) {
+				return;
+			}
+			Thread.sleep(20);
+		}
+		throw new AssertionError("Analysis " + version + " did not finish");
 	}
 
 	private UUID analyze(Fixture f, UUID user) throws Exception {

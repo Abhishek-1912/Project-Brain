@@ -1,0 +1,283 @@
+package com.projectbrain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import com.jayway.jsonpath.JsonPath;
+import com.projectbrain.requirement.AiServiceClient;
+import com.projectbrain.requirement.AiServiceException;
+import com.projectbrain.support.TeamApiTestBase;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(RequirementInventoryApiTest.FakeAiConfig.class)
+@TestPropertySource(properties = { "SUPABASE_URL=http://127.0.0.1:1", "APP_CORS_ALLOWED_ORIGINS=http://localhost:5173" })
+class RequirementInventoryApiTest extends TeamApiTestBase {
+
+	private static final String CHUNKS = """
+			[{"index":0,"lines":[{"number":1,"text":"## Backend","section":"Backend","claimable":false},
+			  {"number":2,"text":"- POST /auth/login","section":"Backend","claimable":true},
+			  {"number":3,"text":"- Contact form","section":"Backend","claimable":true}]},
+			 {"index":1,"lines":[{"number":4,"text":"- Deploy to Render","section":"Deployment","claimable":true}]}]
+			""";
+
+	@Autowired
+	private MockMvc mvc;
+
+	@Autowired
+	private FakeAi ai;
+
+	@BeforeEach
+	void reset() {
+		ai.calls.clear();
+		ai.answers = new ArrayList<>(List.of(found("Admin login", 2), found("Deployment", 4)));
+		ai.failOnCall = 0;
+	}
+
+	@Test
+	void extractionListsNumberedRequirementsAndUnclaimedLines() throws Exception {
+		Fixture f = fixture();
+
+		extract(f);
+
+		mvc.perform(get(url(f)).with(as(f.viewer)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items.length()").value(2))
+			.andExpect(jsonPath("$.items[0].code").value("REQ-001"))
+			.andExpect(jsonPath("$.items[0].section").value("Backend"))
+			.andExpect(jsonPath("$.items[0].sourceText").value("- POST /auth/login"))
+			.andExpect(jsonPath("$.items[0].status").value("EXTRACTED"))
+			.andExpect(jsonPath("$.checkedLines").value(3))
+			.andExpect(jsonPath("$.unclaimed.length()").value(1))
+			.andExpect(jsonPath("$.unclaimed[0].text").value("- Contact form"))
+			.andExpect(jsonPath("$.latestRun.status").value("SUCCEEDED"))
+			.andExpect(jsonPath("$.latestRun.inputTokens").value(20));
+		assertThat(countRows("SELECT count(*) FROM brain.requirement_part_results WHERE organization_id = ?", f.org))
+			.isZero();
+	}
+
+	@Test
+	void aRetryAfterAFailureReusesFinishedParts() throws Exception {
+		Fixture f = fixture();
+		ai.failOnCall = 2;
+		extract(f);
+		mvc.perform(get(url(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.latestRun.status").value("FAILED"))
+			.andExpect(jsonPath("$.latestRun.errorCode").value("RATE_LIMITED"))
+			.andExpect(jsonPath("$.items.length()").value(0));
+		ai.calls.clear();
+		ai.failOnCall = 0;
+		ai.answers = new ArrayList<>(List.of(found("Deployment", 4)));
+
+		extract(f);
+
+		assertThat(ai.calls).hasSize(1);
+		mvc.perform(get(url(f)).with(as(f.owner))).andExpect(jsonPath("$.items.length()").value(2));
+	}
+
+	@Test
+	void dismissedRequirementsSurviveANewExtractionAndNumbersStay() throws Exception {
+		Fixture f = fixture();
+		extract(f);
+		String body = mvc.perform(get(url(f)).with(as(f.owner))).andReturn().getResponse().getContentAsString();
+		String id = JsonPath.read(body, "$.items[0].id");
+		String update = """
+				{"title":"Admin login","description":"Sign in","category":"AUTH","priority":"HIGH","status":"DISMISSED","version":0}
+				""";
+		String item = "/api/v1/organizations/" + f.org + "/requirement-items/" + id;
+		mvc.perform(patch(item).with(as(f.viewer)).contentType(MediaType.APPLICATION_JSON).content(update))
+			.andExpect(status().isForbidden());
+		mvc.perform(patch(item).with(as(f.owner)).contentType(MediaType.APPLICATION_JSON).content(update))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("DISMISSED"));
+		mvc.perform(patch(item).with(as(f.owner)).contentType(MediaType.APPLICATION_JSON).content(update))
+			.andExpect(status().isConflict());
+		ai.answers = new ArrayList<>(List.of(found("Admin Login", 2), found("Deployment", 4)));
+		ai.calls.clear();
+
+		extractFresh(f);
+
+		mvc.perform(get(url(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.items.length()").value(2))
+			.andExpect(jsonPath("$.items[0].status").value("DISMISSED"))
+			.andExpect(jsonPath("$.items[1].code").value("REQ-002"));
+	}
+
+	@Test
+	void aRequirementWithoutASourceLineNeedsClarificationAndDuplicatesMerge() throws Exception {
+		Fixture f = fixture();
+		ai.answers = new ArrayList<>(List.of(found("Admin login", 2), ""));
+		ai.answers.set(1, "{\"requirements\":[" + item("admin  LOGIN!", "3,99") + "," + item("Mystery", "99") + "]}");
+
+		extract(f);
+
+		mvc.perform(get(url(f)).with(as(f.owner)))
+			.andExpect(jsonPath("$.items.length()").value(2))
+			.andExpect(jsonPath("$.items[0].lineRefs.length()").value(2))
+			.andExpect(jsonPath("$.items[1].status").value("NEEDS_CLARIFICATION"));
+	}
+
+	@Test
+	void onlyOwnersAndAdminsExtractAndOtherOrganizationsSeeNothing() throws Exception {
+		Fixture f = fixture();
+		UUID outsider = seedProfile();
+		UUID other = seedOrg(outsider);
+
+		mvc.perform(post(url(f) + "/extract").with(as(f.viewer))).andExpect(status().isForbidden());
+		mvc.perform(get(url(f)).with(as(outsider))).andExpect(status().isNotFound());
+		mvc.perform(get("/api/v1/organizations/" + other + "/requirements/" + f.document + "/inventory").with(as(outsider)))
+			.andExpect(status().isNotFound());
+	}
+
+	private static String item(String title, String refs) {
+		return "{\"title\":\"" + title + "\",\"description\":\"Sign in\",\"category\":\"AUTH\",\"module\":\"Auth\","
+				+ "\"priority\":\"HIGH\",\"lineRefs\":[" + refs + "],\"ambiguous\":false,\"question\":null}";
+	}
+
+	private static String found(String title, int... refs) {
+		StringBuilder list = new StringBuilder();
+		for (int ref : refs) {
+			list.append(list.isEmpty() ? "" : ",").append(ref);
+		}
+		return "{\"requirements\":[" + item(title, list.toString()) + "]}";
+	}
+
+	private static String url(Fixture f) {
+		return "/api/v1/organizations/" + f.org + "/requirements/" + f.document + "/inventory";
+	}
+
+	@Test
+	void extractingAnUnchangedDocumentAgainCallsNoModel() throws Exception {
+		Fixture f = fixture();
+		extract(f);
+		ai.calls.clear();
+
+		for (int click = 0; click < 4; click++) {
+			mvc.perform(post(url(f) + "/extract").with(as(f.owner)))
+				.andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.reused").value(true));
+		}
+
+		assertThat(ai.calls).isEmpty();
+		assertThat(countRows("SELECT count(*) FROM brain.ai_runs WHERE organization_id = ?", f.org)).isEqualTo(1);
+	}
+
+	private void extractFresh(Fixture f) throws Exception {
+		run(f, url(f) + "/extract?fresh=true");
+	}
+
+	private void extract(Fixture f) throws Exception {
+		run(f, url(f) + "/extract");
+	}
+
+	private void run(Fixture f, String target) throws Exception {
+		String body = mvc.perform(post(target).with(as(f.owner)))
+			.andExpect(status().isAccepted())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		UUID run = UUID.fromString(JsonPath.read(body, "$.runId"));
+		for (int attempt = 0; attempt < 200; attempt++) {
+			if (countRows("SELECT count(*) FROM brain.ai_runs WHERE id = ? AND status IN ('SUCCEEDED', 'FAILED')", run) == 1) {
+				return;
+			}
+			Thread.sleep(25);
+		}
+		throw new AssertionError("The run did not finish");
+	}
+
+	private Fixture fixture() throws Exception {
+		UUID owner = seedProfile();
+		UUID org = seedOrg(owner);
+		UUID viewer = seedMember(org, "VIEWER");
+		UUID project = seedProject(org, owner, "ACTIVE");
+		UUID document = UUID.randomUUID();
+		execute("""
+				INSERT INTO brain.requirement_documents
+				    (id, organization_id, project_id, name, media_type, size_bytes, sha256, extracted_text,
+				     dummy_data_confirmed, uploaded_by)
+				VALUES (?, ?, ?, 'dummy.md', 'text/markdown', 23, ?, 'Dummy text', true, ?)
+				""", document, org, project, "a".repeat(64), owner);
+		return new Fixture(owner, org, viewer, document);
+	}
+
+	private record Fixture(UUID owner, UUID org, UUID viewer, UUID document) {
+	}
+
+	static class FakeAi implements AiServiceClient {
+
+		final List<JsonNode> calls = new CopyOnWriteArrayList<>();
+
+		volatile List<String> answers;
+
+		volatile int failOnCall;
+
+		private final JsonMapper json = JsonMapper.builder().build();
+
+		@Override
+		public ExtractedText extract(String filename, String contentType, byte[] content) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public GeneratedResult analyze(String text, List<ClarificationAnswer> given) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public GeneratedResult generateStories(StoriesRequest request) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public RequirementChunks requirementChunks(String text) {
+			return new RequirementChunks(json.readTree(CHUNKS), "requirements-v1");
+		}
+
+		@Override
+		public GeneratedResult extractRequirements(JsonNode lines) {
+			calls.add(lines);
+			if (calls.size() == failOnCall) {
+				throw new AiServiceException("RATE_LIMITED");
+			}
+			return new GeneratedResult(json.readTree(answers.get(calls.size() - 1)),
+					new AiUsage("groq", "openai/gpt-oss-120b", "requirements-v1", 10, 5));
+		}
+
+	}
+
+	@TestConfiguration
+	static class FakeAiConfig {
+
+		@Bean
+		@Primary
+		FakeAi fakeAi() {
+			return new FakeAi();
+		}
+
+	}
+
+}

@@ -1,0 +1,299 @@
+import { useState, type FormEvent } from 'react'
+import { ApiError } from '../../api/client'
+import { InlineAlert } from '../../components/InlineAlert'
+import { LoadingState } from '../../components/LoadingState'
+import { ReusedNotice } from './ReusedNotice'
+import { primaryButton, quietButton } from './TestModeBanner'
+import { useExtractRequirements, useInventory, useUpdateRequirement, type RequirementItem } from './useInventory'
+import { isActiveRun, runErrorMessage } from './useRequirements'
+
+const CATEGORIES: Record<RequirementItem['category'], string> = {
+  FUNCTIONAL: 'Functional',
+  NON_FUNCTIONAL: 'Non-functional',
+  FRONTEND: 'Frontend',
+  BACKEND: 'Backend',
+  DATABASE: 'Database',
+  AUTH: 'Authentication',
+  API: 'API',
+  INTEGRATION: 'Integration',
+  MEDIA: 'Files and media',
+  DEPLOYMENT: 'Deployment',
+  TESTING: 'Testing',
+  CONSTRAINT: 'Constraint',
+}
+const PRIORITIES: Record<RequirementItem['priority'], string> = {
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+  URGENT: 'Urgent',
+}
+const STATUSES: Record<RequirementItem['status'], string> = {
+  EXTRACTED: 'Extracted',
+  NEEDS_CLARIFICATION: 'Needs clarification',
+  DISMISSED: 'Dismissed',
+}
+const field = 'w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary'
+
+function errorText(error: unknown, fallback: string) {
+  return error instanceof ApiError ? error.message : fallback
+}
+
+function progress(step: string | null | undefined) {
+  const part = /^PART_(\d+)_OF_(\d+)$/.exec(step ?? '')
+  return part ? `Reading part ${part[1]} of ${part[2]}` : 'Reading the document'
+}
+
+export function RequirementInventory({
+  orgId,
+  documentId,
+  canRun,
+  canEdit,
+}: {
+  orgId: string
+  documentId: string
+  canRun: boolean
+  canEdit: boolean
+}) {
+  const inventory = useInventory(orgId, documentId)
+  const extract = useExtractRequirements(orgId, documentId)
+  const update = useUpdateRequirement(orgId, documentId)
+  const [openId, setOpenId] = useState<string | null>(null)
+
+  if (inventory.isPending) return <LoadingState label="Loading requirements" />
+  if (!inventory.data?.items) {
+    return (
+      <InlineAlert title="Requirements didn’t load" description="Check your connection, then try again.">
+        <button type="button" className={primaryButton} onClick={() => void inventory.refetch()}>
+          Try again
+        </button>
+      </InlineAlert>
+    )
+  }
+
+  const { items, unclaimed, checkedLines, latestRun } = inventory.data
+  const running = extract.isPending || isActiveRun(latestRun)
+  const reused = !running && Boolean(extract.data?.reused)
+  const failed = !running && !reused && latestRun?.status === 'FAILED'
+  const active = items.filter((item) => item.status !== 'DISMISSED')
+  const unclear = active.filter((item) => item.status === 'NEEDS_CLARIFICATION').length
+
+  function setStatus(item: RequirementItem, status: 'EXTRACTED' | 'DISMISSED') {
+    const { id, title, description, category, priority, version } = item
+    update.mutate({ itemId: id, body: { title, description, category, priority, status, version } })
+  }
+
+  return (
+    <section aria-labelledby="inventory-heading" className="mb-8">
+      <div className="mb-2 flex min-h-9 flex-wrap items-center justify-between gap-3">
+        <h3 id="inventory-heading" className="text-base font-semibold text-text-primary">
+          Requirement inventory
+        </h3>
+        {canRun && (
+          <button type="button" className={quietButton} disabled={running} onClick={() => extract.mutate(false)}>
+            {items.length > 0 ? 'Extract again' : failed ? 'Try again' : 'Extract requirements'}
+          </button>
+        )}
+      </div>
+      <div aria-live="polite">
+        {running && (
+          <p role="status" className="text-sm text-info">
+            {latestRun?.status === 'QUEUED' ? 'Waiting to start' : progress(latestRun?.currentStep)}
+          </p>
+        )}
+        {failed && (
+          <InlineAlert
+            title="Extraction stopped"
+            description={`${runErrorMessage(latestRun!.errorCode)} Parts already read are kept for the next try.`}
+          />
+        )}
+        {reused && (
+          <ReusedNotice
+            message="Existing requirements reused. The document hasn’t changed."
+            action="Re-extract from scratch"
+            explanation="The AI reads the document again and uses tokens. Your edited and dismissed requirements are kept."
+            canRun={canRun}
+            onConfirm={() => extract.mutate(true)}
+          />
+        )}
+        {extract.error && (
+          <p role="alert" className="mt-2 text-sm text-error-text">
+            {errorText(extract.error, 'The extraction didn’t start. Check your connection, then try again.')}
+          </p>
+        )}
+        {update.error && (
+          <p role="alert" className="mt-2 text-sm text-error-text">
+            {errorText(update.error, 'The change wasn’t saved. Check your connection, then try again.')}
+          </p>
+        )}
+      </div>
+      {items.length === 0 ? (
+        !running && (
+          <p className="max-w-prose text-sm leading-6">
+            Extract requirements to list everything the document asks for, each traced to its lines.
+          </p>
+        )
+      ) : (
+        <>
+          <p className="mb-3 text-sm text-text-meta">
+            {active.length} requirements · {unclear} need clarification · {unclaimed.length} of {checkedLines} listed
+            lines not claimed
+          </p>
+          <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border text-xs text-text-meta">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-medium">ID</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Requirement</th>
+                  <th scope="col" className="hidden px-3 py-2 font-medium md:table-cell">Category</th>
+                  <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">Source section</th>
+                  <th scope="col" className="hidden px-3 py-2 font-medium sm:table-cell">Priority</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr key={item.id} className="border-b border-hairline align-top last:border-b-0">
+                    <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap text-text-meta">{item.code}</td>
+                    <td className="max-w-md px-3 py-2.5 break-words">
+                      <button
+                        type="button"
+                        aria-expanded={openId === item.id}
+                        className="text-left font-medium text-text-primary hover:underline"
+                        onClick={() => setOpenId(openId === item.id ? null : item.id)}
+                      >
+                        {item.title}
+                      </button>
+                      {openId === item.id && (
+                        <Details item={item} canEdit={canEdit} orgId={orgId} documentId={documentId} />
+                      )}
+                    </td>
+                    <td className="hidden px-3 py-2.5 md:table-cell">{CATEGORIES[item.category]}</td>
+                    <td className="hidden px-3 py-2.5 text-text-meta lg:table-cell">{item.section || '—'}</td>
+                    <td className="hidden px-3 py-2.5 sm:table-cell">{PRIORITIES[item.priority]}</td>
+                    <td className="px-3 py-2.5">
+                      <span className="block">{STATUSES[item.status]}</span>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="text-xs text-info hover:underline disabled:opacity-50"
+                          disabled={update.isPending || running}
+                          aria-label={`${item.status === 'DISMISSED' ? 'Restore' : 'Dismiss'} ${item.code}`}
+                          onClick={() => setStatus(item, item.status === 'DISMISSED' ? 'EXTRACTED' : 'DISMISSED')}
+                        >
+                          {item.status === 'DISMISSED' ? 'Restore' : 'Dismiss'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {unclaimed.length > 0 && (
+            <details className="mt-3 rounded-lg border border-border bg-surface px-4 py-3">
+              <summary className="cursor-pointer text-sm font-medium text-text-primary">
+                Lines no requirement claims ({unclaimed.length})
+              </summary>
+              <p className="mt-2 text-sm text-text-meta">Check these. Anything that must be built is missing above.</p>
+              <ul className="mt-2 space-y-1 text-sm break-words">
+                {unclaimed.map((line) => (
+                  <li key={line.number}>
+                    {line.text}
+                    {line.section && <span className="text-text-meta"> ({line.section})</span>}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+function Details({
+  item,
+  canEdit,
+  orgId,
+  documentId,
+}: {
+  item: RequirementItem
+  canEdit: boolean
+  orgId: string
+  documentId: string
+}) {
+  const update = useUpdateRequirement(orgId, documentId)
+  const [editing, setEditing] = useState(false)
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    update.mutate(
+      {
+        itemId: item.id,
+        body: {
+          title: String(form.get('title')),
+          description: String(form.get('description')),
+          category: form.get('category') as RequirementItem['category'],
+          priority: form.get('priority') as RequirementItem['priority'],
+          status: 'EXTRACTED',
+          version: item.version,
+        },
+      },
+      { onSuccess: () => setEditing(false) },
+    )
+  }
+
+  if (editing) {
+    return (
+      <form className="mt-2 space-y-2" onSubmit={save}>
+        <input name="title" aria-label="Title" required maxLength={200} defaultValue={item.title} className={field} />
+        <textarea
+          name="description"
+          aria-label="Description"
+          required
+          maxLength={2000}
+          rows={4}
+          defaultValue={item.description}
+          className={field}
+        />
+        <select name="category" aria-label="Category" defaultValue={item.category} className={field}>
+          {Object.entries(CATEGORIES).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        <select name="priority" aria-label="Priority" defaultValue={item.priority} className={field}>
+          {Object.entries(PRIORITIES).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        {update.error && (
+          <p role="alert" className="text-sm text-error-text">
+            {errorText(update.error, 'The change wasn’t saved.')}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <button type="submit" className={primaryButton} disabled={update.isPending}>Save</button>
+          <button type="button" className={quietButton} onClick={() => setEditing(false)}>Cancel</button>
+        </div>
+      </form>
+    )
+  }
+  return (
+    <div className="mt-2 space-y-2 font-normal">
+      <p className="leading-6">{item.description}</p>
+      <p className="text-xs text-text-meta">Module: {item.module}</p>
+      {item.question && <p className="text-sm text-info">{item.question}</p>}
+      {item.sourceText ? (
+        <blockquote className="border-l-2 border-border pl-3 text-xs whitespace-pre-wrap text-text-meta">
+          {item.sourceText}
+        </blockquote>
+      ) : (
+        <p className="text-xs text-error-text">No source line in the document.</p>
+      )}
+      {canEdit && item.status !== 'DISMISSED' && (
+        <button type="button" className={quietButton} onClick={() => setEditing(true)}>Edit</button>
+      )}
+    </div>
+  )
+}

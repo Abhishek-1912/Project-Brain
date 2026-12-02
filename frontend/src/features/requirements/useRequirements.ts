@@ -114,11 +114,11 @@ export function useUploadRequirement(orgId: string, projectId: string) {
 
 export function useStartAnalysis(orgId: string, documentId: string) {
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (fresh: boolean) => {
       const { data } = await api.POST('/organizations/{orgId}/requirements/{documentId}/analyze', {
-        params: { path: { orgId, documentId } },
+        params: { path: { orgId, documentId }, query: { fresh } },
       })
-      return data!.runId
+      return { runId: data!.runId, reused: Boolean(data!.reused) }
     },
   })
 }

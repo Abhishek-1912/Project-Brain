@@ -105,6 +105,33 @@ class AiRunStore {
 			.single();
 	}
 
+	void setFingerprint(UUID orgId, UUID id, String fingerprint) {
+		jdbc.sql("UPDATE brain.ai_runs SET input_fingerprint = :value WHERE organization_id = :orgId AND id = :id")
+			.param("value", fingerprint)
+			.param("orgId", orgId)
+			.param("id", id)
+			.update();
+	}
+
+	/** The document's last successful run of this type, when it had exactly these inputs. */
+	Optional<UUID> reusable(UUID orgId, UUID documentId, String runType, String fingerprint) {
+		return jdbc.sql("""
+				SELECT id, input_fingerprint FROM brain.ai_runs
+				WHERE organization_id = :orgId AND document_id = :documentId AND run_type = :runType
+				  AND status = 'SUCCEEDED'
+				ORDER BY created_at DESC, id
+				LIMIT 1
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.param("runType", runType)
+			.query((row, rowNumber) -> fingerprint.equals(row.getString("input_fingerprint"))
+					? Optional.of(row.getObject("id", UUID.class))
+					: Optional.<UUID>empty())
+			.optional()
+			.flatMap(found -> found);
+	}
+
 	void setStep(UUID orgId, UUID id, String step) {
 		jdbc.sql("UPDATE brain.ai_runs SET current_step = :step WHERE organization_id = :orgId AND id = :id")
 			.param("step", step)

@@ -139,3 +139,18 @@ def test_rejects_docx_that_expands_beyond_safe_limit(client, auth_headers):
 
     assert response.status_code == 422
     assert response.json() == {"code": "CORRUPT_FILE"}
+
+
+def test_word_headings_lists_and_table_rows_keep_their_structure(client, auth_headers):
+    document = Document()
+    document.add_heading("Backend", level=2)
+    document.add_paragraph("Spring Boot service", style="List Bullet")
+    table = document.add_table(rows=1, cols=2)
+    table.cell(0, 0).text = "POST /auth/login"
+    table.cell(0, 1).text = "Sign in"
+    output = io.BytesIO()
+    document.save(output)
+
+    text = extract(client, auth_headers, "prd.docx", output.getvalue()).json()["text"]
+
+    assert text.splitlines() == ["## Backend", "- Spring Boot service", "| POST /auth/login | Sign in |"]

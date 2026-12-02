@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 from .schemas import AnalyzeRequest, AnswerRequest, StoriesRequest
 
-ANALYSIS_VERSION = "analysis-v1"
+ANALYSIS_VERSION = "analysis-v2"
 STORIES_VERSION = "stories-v1"
 ARCHITECTURE_OVERVIEW_VERSION = "architecture-overview-v1"
 ARCHITECTURE_DATA_MODEL_VERSION = "architecture-data-model-v1"
@@ -27,7 +27,9 @@ Identify the summary, features, users, gaps, risks, and clarification questions.
 Do not invent requirements. A gap or risk may describe something the document does not state.
 For features and users, set sourceQuote to a short exact quote from the document when it supports the item.
 Use null for sourceQuote when no exact quote exists.
-Use clarificationAnswers as decisions from the project team, and do not ask those questions again.
+Use clarificationAnswers as decisions from the project team.
+alreadyAsked lists questions the team already has. Never ask any of them again, even in other words.
+Never ask about something the document already states. Return no questions when nothing else is missing.
 Ask only questions that would change what gets built.
 """.strip()
 
@@ -70,6 +72,7 @@ def analysis_payload(request: AnalyzeRequest) -> str:
         {
             "document": request.text,
             "clarificationAnswers": [item.model_dump(by_alias=True) for item in request.answers],
+            "alreadyAsked": request.already_asked,
         },
         ensure_ascii=False,
     )

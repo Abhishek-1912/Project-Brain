@@ -54,8 +54,9 @@ class RequirementController {
 
 	@PostMapping("/requirements/{documentId}/analyze")
 	@ResponseStatus(HttpStatus.ACCEPTED)
-	AiRunService.RunAccepted analyze(@PathVariable UUID orgId, @PathVariable UUID documentId) {
-		return runs.startAnalysis(orgId, documentId);
+	AiRunService.RunAccepted analyze(@PathVariable UUID orgId, @PathVariable UUID documentId,
+			@RequestParam(defaultValue = "false") boolean fresh) {
+		return runs.startAnalysis(orgId, documentId, fresh);
 	}
 
 	@GetMapping("/requirements/{documentId}/analysis")

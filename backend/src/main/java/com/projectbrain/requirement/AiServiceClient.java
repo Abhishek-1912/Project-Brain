@@ -11,11 +11,28 @@ public interface AiServiceClient {
 
 	GeneratedResult analyze(String text, List<ClarificationAnswer> answers);
 
+	/** Analysis that is told which questions the document already has, so they are not asked again. */
+	default GeneratedResult analyze(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked) {
+		return analyze(text, answers);
+	}
+
 	GeneratedResult generateStories(StoriesRequest request);
 
 	/** Runs one architecture step. Null fields are left out of the request, because the service rejects extras. */
 	default GeneratedResult architectureStep(String step, ArchitectureStepRequest request) {
 		throw new UnsupportedOperationException("Architecture steps are not available in this client");
+	}
+
+	/** Splits a document into ordered parts of numbered lines. No model is called. */
+	default RequirementChunks requirementChunks(String text) {
+		throw new UnsupportedOperationException("Requirement extraction is not available in this client");
+	}
+
+	default GeneratedResult extractRequirements(JsonNode lines) {
+		throw new UnsupportedOperationException("Requirement extraction is not available in this client");
+	}
+
+	record RequirementChunks(JsonNode chunks, String promptVersion) {
 	}
 
 	record ArchitectureStoryInput(String key, String title, String asA, String iWant, String soThat,

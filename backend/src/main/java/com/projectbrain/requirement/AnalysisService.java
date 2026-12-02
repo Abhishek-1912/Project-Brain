@@ -25,6 +25,8 @@ class AnalysisService {
 
 	private static final int MAX_ANSWERS = 30;
 
+	private static final int MAX_ASKED = 200;
+
 	private static final int MAX_QUESTION_CHARS = 1000;
 
 	private static final List<String> SOURCED_SECTIONS = List.of("features", "users");
@@ -39,7 +41,10 @@ class AnalysisService {
 
 	private final JsonMapper json;
 
-	AnalysisService(OrgTx orgTx, JdbcClient jdbc, AiRunStore runStore, JsonMapper json) {
+	private final RunInputs inputs;
+
+	AnalysisService(OrgTx orgTx, JdbcClient jdbc, AiRunStore runStore, JsonMapper json, RunInputs inputs) {
+		this.inputs = inputs;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.runStore = runStore;
@@ -62,8 +67,9 @@ class AnalysisService {
 						row.getInt("analysis_version"), json.readTree(row.getString("result")),
 						row.getObject("created_at", OffsetDateTime.class)))
 				.optional();
-			List<QuestionView> questions = analysis.map(found -> questions(orgId, found.id())).orElse(List.of());
-			return new AnalysisResponse(analysis.orElse(null), questions,
+			List<QuestionView> questions = questions(orgId, documentId);
+			int added = analysis.map(found -> addedBy(orgId, found.id())).orElse(0);
+			return new AnalysisResponse(analysis.orElse(null), questions, added,
 					runStore.latest(orgId, documentId, "ANALYSIS").orElse(null),
 					runStore.latest(orgId, documentId, "STORIES").orElse(null));
 		});
@@ -78,7 +84,8 @@ class AnalysisService {
 				FROM brain.clarification_questions q
 				JOIN brain.requirement_analyses a ON a.organization_id = q.organization_id AND a.id = q.analysis_id
 				WHERE q.organization_id = :orgId AND a.document_id = :documentId AND q.status = 'ANSWERED'
-				ORDER BY a.analysis_version DESC, q.position
+				  AND NOT q.superseded
+				ORDER BY q.answered_at DESC, a.analysis_version DESC, q.position
 				""")
 			.param("orgId", orgId)
 			.param("documentId", documentId)
@@ -90,7 +97,8 @@ class AnalysisService {
 			.limit(MAX_ANSWERS)
 			.map(entry -> new ClarificationAnswer(entry.getKey(), entry.getValue()))
 			.toList();
-		return new AnalysisInput(text, limited);
+		List<String> asked = questions(orgId, documentId).stream().map(QuestionView::question).limit(MAX_ASKED).toList();
+		return new AnalysisInput(text, limited, asked, inputs.analysis(orgId, documentId));
 	}
 
 	/** Must run inside an organization transaction, so a bad result saves nothing. */
@@ -119,31 +127,61 @@ class AnalysisService {
 			.param("result", json.writeValueAsString(result))
 			.param("actor", actor)
 			.update();
-		for (int position = 0; position < questions.size(); position++) {
-			JsonNode question = questions.get(position);
+		// Questions already on the document keep their row, answer and status. Only new ones are added.
+		List<String> keys = new ArrayList<>(jdbc.sql("""
+				SELECT question_key FROM brain.clarification_questions
+				WHERE organization_id = :orgId AND document_id = :documentId AND NOT superseded
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
+			.query(String.class)
+			.list());
+		int position = 0;
+		for (JsonNode question : questions) {
+			String text = question.get("question").asString().strip();
+			String key = QuestionKeys.key(text);
+			if (QuestionKeys.alreadyAsked(key, keys)) {
+				continue;
+			}
+			keys.add(key);
 			jdbc.sql("""
-					INSERT INTO brain.clarification_questions (id, organization_id, analysis_id, position, question, reason)
-					VALUES (:id, :orgId, :analysisId, :position, :question, :reason)
+					INSERT INTO brain.clarification_questions
+					    (id, organization_id, analysis_id, document_id, question_key, position, question, reason)
+					VALUES (:id, :orgId, :analysisId, :documentId, :key, :position, :question, :reason)
 					""")
 				.param("id", UUID.randomUUID())
 				.param("orgId", orgId)
 				.param("analysisId", analysisId)
-				.param("position", position)
-				.param("question", question.get("question").asString().strip())
+				.param("documentId", documentId)
+				.param("key", key)
+				.param("position", position++)
+				.param("question", text)
 				.param("reason", question.get("reason").asString().strip())
 				.update();
 		}
 	}
 
-	private List<QuestionView> questions(UUID orgId, UUID analysisId) {
+	private int addedBy(UUID orgId, UUID analysisId) {
 		return jdbc.sql("""
-				SELECT id, position, question, reason, status, answer, version
-				FROM brain.clarification_questions
+				SELECT count(*) FROM brain.clarification_questions
 				WHERE organization_id = :orgId AND analysis_id = :analysisId
-				ORDER BY position
 				""")
 			.param("orgId", orgId)
 			.param("analysisId", analysisId)
+			.query(Integer.class)
+			.single();
+	}
+
+	private List<QuestionView> questions(UUID orgId, UUID documentId) {
+		return jdbc.sql("""
+				SELECT q.id, q.position, q.question, q.reason, q.status, q.answer, q.version
+				FROM brain.clarification_questions q
+				JOIN brain.requirement_analyses a ON a.organization_id = q.organization_id AND a.id = q.analysis_id
+				WHERE q.organization_id = :orgId AND q.document_id = :documentId AND NOT q.superseded
+				ORDER BY a.analysis_version, q.position
+				""")
+			.param("orgId", orgId)
+			.param("documentId", documentId)
 			.query((row, rowNumber) -> new QuestionView(row.getObject("id", UUID.class), row.getInt("position"),
 					row.getString("question"), row.getString("reason"), row.getString("status"),
 					row.getString("answer"), row.getLong("version")))
@@ -162,13 +200,13 @@ class AnalysisService {
 			.param("documentId", documentId)
 			.query((row, rowNumber) -> {
 				UUID id = row.getObject("id", UUID.class);
-				return new StoryBasis(id, forAiService(orgId, id, json.readTree(row.getString("result"))));
+				return new StoryBasis(id, forAiService(orgId, documentId, json.readTree(row.getString("result"))));
 			})
 			.optional()
 			.orElseThrow(() -> new ConflictException("Analyze the document before generating stories."));
 	}
 
-	private JsonNode forAiService(UUID orgId, UUID analysisId, JsonNode stored) {
+	private JsonNode forAiService(UUID orgId, UUID documentId, JsonNode stored) {
 		ObjectNode payload = (ObjectNode) stored.deepCopy();
 		for (String section : List.of("features", "users", "gaps", "risks")) {
 			for (JsonNode item : payload.get(section)) {
@@ -176,7 +214,7 @@ class AnalysisService {
 			}
 		}
 		var questions = payload.putArray("questions");
-		for (QuestionView question : questions(orgId, analysisId)) {
+		for (QuestionView question : questions(orgId, documentId).stream().limit(MAX_ANSWERS).toList()) {
 			questions.addObject().put("question", question.question()).put("reason", question.reason());
 		}
 		return payload;
@@ -277,7 +315,7 @@ class AnalysisService {
 		return quote != null && quote.isString() ? quote.asString() : null;
 	}
 
-	record AnalysisInput(String text, List<ClarificationAnswer> answers) {
+	record AnalysisInput(String text, List<ClarificationAnswer> answers, List<String> alreadyAsked, String fingerprint) {
 	}
 
 	record StoryBasis(UUID analysisId, JsonNode analysis) {
@@ -290,7 +328,7 @@ class AnalysisService {
 			long version) {
 	}
 
-	record AnalysisResponse(AnalysisView analysis, List<QuestionView> questions, RunView latestRun,
+	record AnalysisResponse(AnalysisView analysis, List<QuestionView> questions, int newQuestions, RunView latestRun,
 			RunView latestStoryRun) {
 	}
 

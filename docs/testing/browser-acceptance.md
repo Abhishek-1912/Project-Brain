@@ -346,3 +346,31 @@ Use a separate organization called "Smoke test" and made-up data only, because t
 - **Unrelated passages cited, or not found for a question the documents answer:** note the question. The relevance threshold may need tuning.
 
 Write down the step number and what you saw on screen when reporting a problem.
+
+## Part 16: Requirement inventory (requirements engine, slice 1)
+
+Restart the backend (it applies `V15`) and the AI service. Sign in as the **Owner**, open a project, and upload a document again if it was uploaded before this change.
+
+| Step | Do this | Expect |
+|---|---|---|
+| 175 | On the document page, click **Extract requirements**. | "Reading part 1 of N", then a table with IDs from REQ-001, category, source section, priority and status. |
+| 176 | Compare the table with your document. | Each item in a list (for example each content type and endpoint) has its own requirement. Note anything missing. |
+| 177 | Click a requirement's title. | Description, module and the source lines copied from the document. |
+| 178 | Open **Lines no requirement claims**, if shown. | Only lines that state nothing to build. Note any real requirement there. |
+| 179 | Edit one requirement and save, then **Dismiss** another. | Both changes show. |
+| 180 | Click **Extract again**, then **Re-extract from scratch** and **Run again**. | First: "Existing requirements reused" and no AI run. After the fresh run, edited and dismissed ones stay as you left them, and numbers do not move for requirements found again. |
+| 181 | If a run stops with a rate limit, wait a minute and start it again the same way. | It continues from the unfinished part. |
+| 182 | As the Viewer, open the same page. | The table, with no extract, edit or dismiss buttons. |
+
+## Part 17: Consistent analysis (Phase A)
+
+Needs migrations V15 and V16, a restarted backend and a restarted AI service. Use a document that is already analyzed.
+
+| # | Do | Expect |
+|---|---|---|
+| 183 | Answer one question and mark another **Not needed**. | Both are saved. |
+| 184 | Click **Update analysis**. | The AI runs once, because a decision changed. The two decisions are still there and neither question is asked again. Only genuinely new questions are added. |
+| 185 | Without changing anything, click **Update analysis** five times. | Each time: "Existing analysis reused. Nothing changed since the last run." The questions are identical and no new AI run appears in usage. |
+| 186 | Click **Re-analyze from scratch**, then **Cancel**. | Nothing runs. |
+| 187 | Click **Re-analyze from scratch**, then **Run again**. | The AI runs. Answers and "Not needed" stay. The page says how many new questions were added. Note any new question that repeats an old one in other words. |
+| 188 | Reload the page. | Same questions, same decisions. |

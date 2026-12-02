@@ -1348,6 +1348,75 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organizations/{orgId}/requirements/{documentId}/inventory:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      tags: [Requirements]
+      operationId: getRequirementInventory
+      summary: Requirements found in a document, and listed lines that no requirement claims
+      responses:
+        '200':
+          description: Inventory
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequirementInventory' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organizations/{orgId}/requirements/{documentId}/inventory/extract:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/DocumentId'
+    post:
+      tags: [Requirements]
+      operationId: extractRequirements
+      summary: Start reading every requirement from the document
+      parameters:
+        - name: fresh
+          in: query
+          description: Call the model again even though nothing changed. Decisions are kept either way.
+          schema: { type: boolean, default: false }
+      responses:
+        '202':
+          description: Run accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runId]
+                properties:
+                  runId: { type: string, format: uuid }
+                  reused: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organizations/{orgId}/requirement-items/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: itemId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Requirements]
+      operationId: updateRequirementItem
+      summary: Edit, dismiss or restore a requirement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequirementItemUpdate' }
+      responses:
+        '200':
+          description: Requirement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequirementItem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /organizations/{orgId}/requirements/{documentId}/analyze:
     parameters:
       - $ref: '#/components/parameters/OrgId'
@@ -1356,6 +1425,11 @@ paths:
       tags: [Requirements]
       operationId: analyzeRequirementDocument
       summary: Start an AI analysis run (owner, admin, or manager)
+      parameters:
+        - name: fresh
+          in: query
+          description: Call the model again even though nothing changed. Decisions are kept either way.
+          schema: { type: boolean, default: false }
       responses:
         '202':
           description: Analysis run accepted
@@ -5470,7 +5544,7 @@ components:
       required: [runId, runType, projectId, inputTokens, outputTokens, costUsd, status, createdAt]
       properties:
         runId: { type: string, format: uuid }
-        runType: { type: string, enum: [ANALYSIS, STORIES, ARCHITECTURE, AGENT, CONTRACT_DRAFT, RELEASE_NOTES] }
+        runType: { type: string, enum: [ANALYSIS, STORIES, ARCHITECTURE, AGENT, CONTRACT_DRAFT, RELEASE_NOTES, REQUIREMENTS] }
         projectId: { type: string, format: uuid }
         taskId: { type: [string, 'null'], format: uuid }
         agentName: { type: [string, 'null'] }
@@ -5876,6 +5950,7 @@ components:
       type: object
       required: [runId]
       properties:
+        reused: { type: boolean, description: Nothing changed, so runId is the earlier run }
         runId: { type: string, format: uuid }
     AiRun:
       type: object
@@ -5886,7 +5961,7 @@ components:
           type: [string, 'null']
           format: uuid
           description: Set only for analysis and story runs.
-        runType: { type: string, enum: [ANALYSIS, STORIES, ARCHITECTURE, AGENT, CONTRACT_DRAFT, RELEASE_NOTES] }
+        runType: { type: string, enum: [ANALYSIS, STORIES, ARCHITECTURE, AGENT, CONTRACT_DRAFT, RELEASE_NOTES, REQUIREMENTS] }
         status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, NEEDS_INPUT, LIMIT_REACHED] }
         provider: { type: [string, 'null'] }
         model: { type: [string, 'null'] }
@@ -6143,6 +6218,7 @@ components:
       type: object
       required: [analysis, questions, latestRun, latestStoryRun]
       properties:
+        newQuestions: { type: integer, description: Questions first added by the latest analysis }
         analysis:
           anyOf:
             - $ref: '#/components/schemas/RequirementAnalysis'
@@ -6158,6 +6234,63 @@ components:
           anyOf:
             - $ref: '#/components/schemas/AiRun'
             - type: 'null'
+    RequirementCategory:
+      type: string
+      enum: [FUNCTIONAL, NON_FUNCTIONAL, FRONTEND, BACKEND, DATABASE, AUTH, API, INTEGRATION, MEDIA, DEPLOYMENT, TESTING, CONSTRAINT]
+
+    RequirementItem:
+      type: object
+      required: [id, documentId, code, title, description, category, module, priority, section, sourceText, lineRefs, status, question, edited, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        documentId: { type: string, format: uuid }
+        code: { type: string }
+        title: { type: string }
+        description: { type: string }
+        category: { $ref: '#/components/schemas/RequirementCategory' }
+        module: { type: string }
+        priority: { type: string, enum: [LOW, MEDIUM, HIGH, URGENT] }
+        section: { type: string }
+        sourceText: { type: string }
+        lineRefs: { type: array, items: { type: integer } }
+        status: { type: string, enum: [EXTRACTED, NEEDS_CLARIFICATION, DISMISSED] }
+        question: { type: [string, 'null'] }
+        edited: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer }
+
+    RequirementItemUpdate:
+      type: object
+      required: [title, description, category, priority, status, version]
+      properties:
+        title: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        category: { $ref: '#/components/schemas/RequirementCategory' }
+        priority: { type: string, enum: [LOW, MEDIUM, HIGH, URGENT] }
+        status: { type: string, enum: [EXTRACTED, DISMISSED] }
+        version: { type: integer }
+
+    RequirementInventory:
+      type: object
+      required: [items, unclaimed, checkedLines, extractedAt, latestRun]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/RequirementItem' } }
+        unclaimed:
+          type: array
+          items:
+            type: object
+            required: [number, text, section]
+            properties:
+              number: { type: integer }
+              text: { type: string }
+              section: { type: string }
+        checkedLines: { type: integer }
+        extractedAt: { type: [string, 'null'], format: date-time }
+        latestRun:
+          oneOf:
+            - { $ref: '#/components/schemas/AiRun' }
+            - { type: 'null' }
+
     RequirementDocument:
       type: object
       required: [id, organizationId, projectId, name, mediaType, sizeBytes, characters, approverJobRoleId, uploadedBy, createdAt, updatedAt, version]

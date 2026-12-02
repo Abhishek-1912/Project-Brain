@@ -41,7 +41,7 @@ def test_analysis_returns_required_sections(client, auth_headers, use_provider):
     assert body["usage"] == {
         "provider": "fake",
         "model": "fake-model",
-        "promptVersion": "analysis-v1",
+        "promptVersion": "analysis-v2",
         "inputTokens": 10,
         "outputTokens": 5,
     }
@@ -144,7 +144,7 @@ def test_failed_run_reports_tokens_from_every_attempt(client, auth_headers, use_
 
     assert response.status_code == 502
     assert response.json()["code"] == "INVALID_OUTPUT"
-    assert response.json()["usage"]["promptVersion"] == "analysis-v1"
+    assert response.json()["usage"]["promptVersion"] == "analysis-v2"
     assert response.json()["usage"]["inputTokens"] == 20
     assert response.json()["usage"]["outputTokens"] == 10
 
@@ -157,3 +157,17 @@ def test_cut_off_attempt_tokens_count_when_retry_succeeds(client, auth_headers, 
     assert response.status_code == 200
     assert response.json()["usage"]["inputTokens"] == 110
     assert response.json()["usage"]["outputTokens"] == 32
+
+
+def test_questions_already_asked_are_sent_to_the_model(client, auth_headers, use_provider):
+    provider = use_provider(
+        {"summary": "Dummy", "features": [], "users": [], "gaps": [], "risks": [], "questions": []})
+
+    response = client.post(
+        "/v1/analyze",
+        json={"text": "Users can book", "answers": [], "alreadyAsked": ["Which database?"]},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert '"alreadyAsked": ["Which database?"]' in provider.calls[0]["document"]

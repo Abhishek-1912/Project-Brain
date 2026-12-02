@@ -45,6 +45,44 @@ class StoriesResult(ApiModel):
     stories: list[StoryDraft] = Field(max_length=100)
 
 
+class DocumentLine(ApiModel):
+    number: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=1000)
+    section: str = Field(default="", max_length=300)
+    claimable: bool = False
+
+
+class DocumentChunk(ApiModel):
+    index: int = Field(ge=0)
+    lines: list[DocumentLine]
+
+
+class ChunkRequest(ApiModel):
+    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARACTERS)
+
+
+class ExtractRequirementsRequest(ApiModel):
+    lines: list[DocumentLine] = Field(min_length=1, max_length=3000)
+
+
+class ExtractedRequirement(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=2000)
+    category: Literal[
+        "FUNCTIONAL", "NON_FUNCTIONAL", "FRONTEND", "BACKEND", "DATABASE", "AUTH", "API", "INTEGRATION", "MEDIA",
+        "DEPLOYMENT", "TESTING", "CONSTRAINT"
+    ]
+    module: str = Field(min_length=1, max_length=80)
+    priority: Literal["LOW", "MEDIUM", "HIGH", "URGENT"]
+    line_refs: list[int] = Field(max_length=100)
+    ambiguous: bool
+    question: str | None = Field(default=None, max_length=1000)
+
+
+class RequirementsResult(ApiModel):
+    requirements: list[ExtractedRequirement] = Field(max_length=120)
+
+
 class ClarificationAnswer(ApiModel):
     question: str = Field(min_length=1, max_length=1000)
     answer: str = Field(min_length=1, max_length=5000)
@@ -53,6 +91,8 @@ class ClarificationAnswer(ApiModel):
 class AnalyzeRequest(ApiModel):
     text: str = Field(min_length=1, max_length=MAX_TEXT_CHARACTERS)
     answers: list[ClarificationAnswer] = Field(default_factory=list, max_length=30)
+    # Questions the document already has, whether answered, marked not needed or still open.
+    already_asked: list[Annotated[str, Field(max_length=1000)]] = Field(default_factory=list, max_length=200)
 
 
 class StoriesRequest(ApiModel):

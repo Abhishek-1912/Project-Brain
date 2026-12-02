@@ -261,6 +261,40 @@ describe('requirement screens', () => {
     expect(screen.getByText(/gemini-test/)).toBeInTheDocument()
   })
 
+  it('says an unchanged analysis was reused and re-analyzes only after confirming', async () => {
+    const user = userEvent.setup()
+    const queries: string[] = []
+    serve({
+      [`GET ${DOC}/analysis`]: () => json(200, { ...analysisState(), newQuestions: 0 }),
+      [`POST ${DOC}/analyze`]: (request) => {
+        const fresh = new URL(request.url).searchParams.get('fresh')!
+        queries.push(fresh)
+        return json(202, { runId: RUN, reused: fresh !== 'true' })
+      },
+      [`GET ${BASE}/ai-runs/${RUN}`]: () => json(200, run('RUNNING')),
+    })
+    renderAt(detailPath)
+
+    expect(await screen.findByText('Analysis completed. No new questions.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Update analysis' }))
+    expect(await screen.findByText(/Existing analysis reused/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Re-analyze from scratch' }))
+    expect(queries).toEqual(['false'])
+    await user.click(screen.getByRole('button', { name: 'Run again' }))
+
+    expect(await screen.findByText('Analyzing the document')).toBeInTheDocument()
+    expect(queries).toEqual(['false', 'true'])
+  })
+
+  it('counts the questions a new analysis added', async () => {
+    serve({ [`GET ${DOC}/analysis`]: () => json(200, { ...analysisState(), newQuestions: 2 }) })
+
+    renderAt(detailPath)
+
+    expect(await screen.findByText('Analysis completed. 2 new questions.')).toBeInTheDocument()
+  })
+
   it('offers try again after a failed run', async () => {
     const user = userEvent.setup()
     const calls = serve({

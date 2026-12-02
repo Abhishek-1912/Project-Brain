@@ -57,8 +57,8 @@ class ClarificationService {
 			Target target = lockTarget(orgId, questionId);
 			access.requireEditor(orgId, target.projectId(), target.approverRole(), actor);
 			access.requireWritable(orgId, target.projectId());
-			if (!target.latest()) {
-				throw new ConflictException("A newer analysis exists. Answer its questions instead.");
+			if (target.superseded()) {
+				throw new ConflictException("This is an old copy of a question. Reload and answer the current one.");
 			}
 			if (update.version() == null || update.version() != target.version()) {
 				throw new ConflictException("This question was changed by someone else. Reload and try again.");
@@ -100,11 +100,7 @@ class ClarificationService {
 
 	private Target lockTarget(UUID orgId, UUID questionId) {
 		return jdbc.sql("""
-				SELECT q.version, a.document_id, d.project_id, d.approver_job_role_id,
-				       a.analysis_version = (
-				           SELECT MAX(latest.analysis_version) FROM brain.requirement_analyses latest
-				           WHERE latest.organization_id = a.organization_id AND latest.document_id = a.document_id
-				       ) AS latest
+				SELECT q.version, a.document_id, d.project_id, d.approver_job_role_id, q.superseded
 				FROM brain.clarification_questions q
 				JOIN brain.requirement_analyses a ON a.organization_id = q.organization_id AND a.id = q.analysis_id
 				JOIN brain.requirement_documents d ON d.organization_id = a.organization_id AND d.id = a.document_id
@@ -115,7 +111,7 @@ class ClarificationService {
 			.param("id", questionId)
 			.query((row, rowNumber) -> new Target(row.getLong("version"), row.getObject("document_id", UUID.class),
 					row.getObject("project_id", UUID.class), row.getObject("approver_job_role_id", UUID.class),
-					row.getBoolean("latest")))
+					row.getBoolean("superseded")))
 			.optional()
 			.orElseThrow(() -> new NotFoundException("Question not found."));
 	}
@@ -137,7 +133,7 @@ class ClarificationService {
 	record ClarificationUpdate(String status, String answer, Long version) {
 	}
 
-	private record Target(long version, UUID documentId, UUID projectId, UUID approverRole, boolean latest) {
+	private record Target(long version, UUID documentId, UUID projectId, UUID approverRole, boolean superseded) {
 	}
 
 }
