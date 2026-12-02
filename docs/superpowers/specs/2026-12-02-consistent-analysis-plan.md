@@ -1,7 +1,7 @@
 # Consistent analysis and clarification questions: audit and plan
 
-Date: 2026-12-02. Status: **Phase A approved and built on branch `claude/requirement-inventory`, not committed. Phases B and C not started.**
-Automated tests on 2026-12-02: backend 1116, AI service 230, frontend 418, all passed. Not checked in a browser or with a real model (`browser-acceptance.md` Part 17).
+Date: 2026-12-02. Status: **Phases A, B and C approved and built on branch `claude/requirement-inventory`.**
+Automated tests on 2026-12-02: backend 1130, AI service 236, frontend 422, all passed. Not checked in a browser or with a real model (`browser-acceptance.md` Parts 17 to 19).
 Built differently from section 3: `first_seen_version` was not added (the analysis that first asked a question is already recorded). The audit below describes the code before Phase A.
 Builds on `2026-12-02-requirements-engine-audit-and-plan.md` (slice 1, the requirement inventory).
 
@@ -55,6 +55,13 @@ Consistency comes from saving and reusing, not from hoping the model repeats its
 - **Upload new version** of a document; the same hash is recognised and reuses everything.
 - Compare line by line, list changed requirements, re-check only their questions, mark affected answers "please confirm" without erasing them.
 - Screen state: "Document changed, re-analysis required".
+
+Differences in what was built for B and C:
+
+- Migrations are `V17` (gap questions) and `V18` (document versions).
+- A "stated" verdict is checked by finding its quote in the document or the answers, not by line numbers. An unverified one becomes a "Please confirm" question.
+- Answers affected by a new version are found by comparing words, so some may be missed or flagged without need.
+- Old version files are kept in the database but cannot be downloaded on screen.
 
 ## 4. Tests
 

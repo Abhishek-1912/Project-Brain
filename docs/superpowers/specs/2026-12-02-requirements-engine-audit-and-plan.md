@@ -1,6 +1,7 @@
 # Requirements engine: audit and plan
 
-Date: 2026-12-02. Status: **approach B approved. Slice 1 built on branch `claude/requirement-inventory`, not merged, not checked in a browser or with a real model. Slices 2 to 4 not started.** The audit describes the app before slice 1.
+Date: 2026-12-02. Status: **Slices 1 to 4 approved and built on branch `claude/requirement-inventory` (migrations V15 to V20).** The audit describes the app before slice 1.
+Automated tests on 2026-12-02: backend 1130, AI service 236, frontend 422, all passed. Not checked in a browser or with a real model (`browser-acceptance.md` Parts 16 to 20).
 
 Goal: turn an uploaded document into a complete, traceable, reviewable story backlog. Improve the existing app; keep React, Spring Boot, FastAPI, Supabase and the provider abstraction.
 
@@ -83,3 +84,12 @@ architecture → approved stories only (3 resumable steps)
 - Word headings, list items and table rows are now marked in extracted text. Documents uploaded earlier keep their old text: upload them again.
 - If a document has no lists, tables or endpoints, every sentence-like line goes on the checklist.
 - Not in this slice: epics, stories linked to requirements, coverage percentage, PDF page numbers.
+
+## 5. Differences in what was built (slices 2 to 4)
+
+- Epics and features are columns on `story_drafts`, not tables. Requirement IDs are stored on the story.
+- Coverage is computed when asked; there is no `validation_reports` table.
+- **Full** means at least one story with no findings maps to the requirement, not one per responsibility.
+- The AI story check runs only for inventory-based generation. If it fails, stories are still saved.
+- Regenerating questions is **Re-analyze from scratch**. Suggested choices appear only on checklist gaps.
+- The migrations are `V19` (traceability) and `V20` (dependencies and control).

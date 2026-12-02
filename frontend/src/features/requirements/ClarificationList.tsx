@@ -105,6 +105,15 @@ function Question({
       )}
       {showForm && (
         <div className="mt-3">
+          {(question.choices?.length ?? 0) > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2" aria-label="Suggested answers">
+              {question.choices!.map((choice) => (
+                <button key={choice} type="button" className={quietButton} onClick={() => setDraft(choice)}>
+                  {choice}
+                </button>
+              ))}
+            </div>
+          )}
           <label htmlFor={answerId} className="text-sm font-medium text-text-primary">
             Your answer
           </label>

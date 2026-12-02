@@ -249,6 +249,59 @@ export function useCoverage(orgId: string, documentId: string) {
   })
 }
 
+export function useStoryHistory(orgId: string, documentId: string) {
+  return useQuery({
+    queryKey: [...storiesKey(orgId, documentId), 'history'],
+    queryFn: async () => {
+      const { data } = await api.GET('/organizations/{orgId}/requirements/{documentId}/story-history', {
+        params: { path: { orgId, documentId } },
+      })
+      return data!
+    },
+  })
+}
+
+export function useAddStory(orgId: string, documentId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: components['schemas']['ManualStory']) => {
+      const { data } = await api.POST('/organizations/{orgId}/requirements/{documentId}/stories', {
+        params: { path: { orgId, documentId } },
+        body,
+      })
+      return data!
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: storiesKey(orgId, documentId) }),
+  })
+}
+
+export function useSetDependencies(orgId: string, documentId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ storyId, storyIds }: { storyId: string; storyIds: string[] }) => {
+      await api.PUT('/organizations/{orgId}/stories/{storyId}/dependencies', {
+        params: { path: { orgId, storyId } },
+        body: { storyIds },
+      })
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: storiesKey(orgId, documentId) }),
+  })
+}
+
+export function useRegenerateStory(orgId: string, documentId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (storyId: string) => {
+      await api.POST('/organizations/{orgId}/requirements/{documentId}/stories/regenerate', {
+        params: { path: { orgId, documentId } },
+        body: { storyIds: [storyId] },
+      })
+    },
+    // The list follows the run it finds on the analysis.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: analysisKey(orgId, documentId) }),
+  })
+}
+
 export function useStoryReviews(orgId: string, storyId: string) {
   return useQuery({
     queryKey: storyReviewsKey(orgId, storyId),

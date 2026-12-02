@@ -177,6 +177,9 @@ export function RequirementInventory({
                     <td className="hidden px-3 py-2.5 sm:table-cell">{PRIORITIES[item.priority]}</td>
                     <td className="px-3 py-2.5">
                       <span className="block">{STATUSES[item.status]}</span>
+                      <span className="block text-xs text-text-meta">
+                        {item.edited ? 'Edited by a person' : item.sourceText ? 'From document' : 'AI suggestion'}
+                      </span>
                       {item.sourceChanged && <span className="block text-xs text-info">Source changed</span>}
                       {canEdit && (
                         <button

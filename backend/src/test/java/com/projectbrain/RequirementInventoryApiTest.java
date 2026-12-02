@@ -1,5 +1,6 @@
 package com.projectbrain;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -205,7 +206,9 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 			.andExpect(status().isForbidden());
 		mvc.perform(post(document + "/stories").with(as(f.owner)).contentType(MediaType.APPLICATION_JSON).content(manual))
 			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.origin").value("MANUAL"));
+			.andExpect(jsonPath("$.origin").value("MANUAL"))
+			.andExpect(jsonPath("$.epic").value(nullValue()))
+			.andExpect(jsonPath("$.feature").value(nullValue()));
 		ai.storyCalls.clear();
 
 		String picked = "{\"storyIds\":[\"" + second + "\"]}";

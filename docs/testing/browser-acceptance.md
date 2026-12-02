@@ -374,3 +374,37 @@ Needs migrations V15 and V16, a restarted backend and a restarted AI service. Us
 | 186 | Click **Re-analyze from scratch**, then **Cancel**. | Nothing runs. |
 | 187 | Click **Re-analyze from scratch**, then **Run again**. | The AI runs. Answers and "Not needed" stay. The page says how many new questions were added. Note any new question that repeats an old one in other words. |
 | 188 | Reload the page. | Same questions, same decisions. |
+
+## Part 18: Systematic gaps (Phase B)
+
+Needs migrations up to V20, a restarted backend and a restarted AI service. Extract the requirement inventory first, then analyze.
+
+| # | Do | Expect |
+|---|---|---|
+| 189 | Analyze a document that says nothing about backups or email. | Questions for those appear, marked with a category and **Essential** where it applies. Essential ones come first and the number still open is shown. |
+| 190 | Check a decision the document states clearly, for example the backend language. | No question about it. If the model could not quote it, a "Please confirm" question appears instead. |
+| 191 | Click **Re-analyze from scratch** twice. | The same gap is never listed twice. Note any pair that says the same thing in other words. |
+| 192 | Where suggested answers are shown, click one. | It fills the answer box. Nothing is saved until you save. |
+
+## Part 19: New document versions (Phase C)
+
+| # | Do | Expect |
+|---|---|---|
+| 193 | Upload the same file as a new version. | It is recognised as unchanged. Nothing is reset. |
+| 194 | Upload a changed file as a new version. | A change summary is shown, and the page says re-analysis is required. |
+| 195 | Look at the inventory and the answered questions before re-extracting. | Affected requirements show **Source changed**; affected answers ask for confirmation and are not erased. |
+| 196 | Click **Still correct** on one, edit another. | Both stop asking for confirmation. |
+| 197 | Open the PDF preview of a multi-page document. | Page markers such as `[Page 2]` appear in the extracted text. |
+
+## Part 20: Backlog, coverage and controls (slices 2 to 4)
+
+| # | Do | Expect |
+|---|---|---|
+| 198 | Extract requirements, then **Generate stories**. | Stories are grouped by epic, with feature and requirement IDs. Note broad or missing ones. |
+| 199 | Read the coverage panel. | Full, partial, uncovered and unresolved counts match the list. Check three requirements by hand. |
+| 200 | Click **Add story**, fill it in, save. | It appears as written by a person. |
+| 201 | Open a story, choose another under **Waits for**, **Save order**. Then try the reverse on the other story. | The first saves. The second is refused. |
+| 202 | Open a draft with requirement IDs, **Regenerate this story**, **Replace it**. | Only that story is replaced. Progress is shown. |
+| 203 | Edit one draft, then **Regenerate stories**. | The edited and hand-written stories stay. **Generation history** lists what was replaced. |
+| 204 | Approve two dependent stories, create tasks, and give the second task to an agent first. | Refused until the first task is Done. |
+| 205 | Generate the architecture for a document that names its technology. | The named technology is used. |

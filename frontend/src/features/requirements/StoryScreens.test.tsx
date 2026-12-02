@@ -412,4 +412,27 @@ describe('story screens', () => {
     expect(await within(dialog).findByText('Too vague')).toBeInTheDocument()
     expect(await within(dialog).findByText(/Asha rejected/)).toBeInTheDocument()
   })
+
+  it('adds a story written by a person', async () => {
+    const user = userEvent.setup()
+    let sent = ''
+    serve({
+      [`GET ${DOC}/stories`]: () => json(200, page([])),
+      [`POST ${DOC}/stories`]: async (request) => {
+        sent = await request.text()
+        return json(201, story({ origin: 'MANUAL' }))
+      },
+    })
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Add story' }))
+    const dialog = screen.getByRole('dialog')
+    for (const label of ['Title', 'As a', 'I want', 'So that', 'Acceptance criteria, one per line']) {
+      await user.type(within(dialog).getByLabelText(label), 'Backups')
+    }
+    await user.type(within(dialog).getByLabelText('Requirement IDs, if any'), 'req-001')
+    await user.click(within(dialog).getByRole('button', { name: 'Add story' }))
+
+    await waitFor(() => expect(sent).toContain('"requirementCodes":["REQ-001"]'))
+  })
 })

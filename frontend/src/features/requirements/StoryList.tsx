@@ -5,7 +5,9 @@ import { InlineAlert } from '../../components/InlineAlert'
 import { LoadingState } from '../../components/LoadingState'
 import { PRIORITY_LABELS } from '../tasks/useTasks'
 import { useJobRoles } from '../team/useProjectTeam'
+import { AddStoryDialog } from './AddStoryDialog'
 import { CoveragePanel } from './CoveragePanel'
+import { StoryHistory } from './StoryHistory'
 import { StoryPanel } from './StoryPanel'
 import { primaryButton, quietButton } from './TestModeBanner'
 import {
@@ -61,10 +63,12 @@ export function StoryList({
   const jobRoles = useJobRoles(orgId)
   const [startedRunId, setStartedRunId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [openStoryId, setOpenStoryId] = useState<string | null>(null)
   const [createdCount, setCreatedCount] = useState<number | null>(null)
 
-  const trackedRunId = startedRunId ?? (isActiveRun(latestRun) ? latestRun!.id : null)
+  // A run started elsewhere on the page (regenerating one story) is newer than the one started here.
+  const trackedRunId = isActiveRun(latestRun) ? latestRun!.id : startedRunId
   const trackedRun = useAiRun(orgId, trackedRunId)
   const finishedRunId = trackedRun.data && !isActiveRun(trackedRun.data) ? trackedRun.data.id : null
 
@@ -86,7 +90,10 @@ export function StoryList({
   const running =
     generate.isPending || Boolean(trackedRunId && (!trackedRun.data || isActiveRun(trackedRun.data)))
   const failed = !running && run?.status === 'FAILED'
-  const draftCount = items.filter((story) => story.status === 'DRAFT').length
+  // Only drafts nobody has touched are replaced.
+  const draftCount = items.filter(
+    (story) => story.status === 'DRAFT' && story.version === 0 && story.origin !== 'MANUAL',
+  ).length
   const approvedCount = items.filter((story) => story.status === 'APPROVED').length
   const openStory = items.find((story) => story.id === openStoryId)
   const roleName = new Map(jobRoles.data?.map((role) => [role.id, role.name]))
@@ -134,6 +141,11 @@ export function StoryList({
               onClick={convert}
             >
               Create {plural(approvedCount, 'task')}
+            </button>
+          )}
+          {canEdit && !archived && (
+            <button type="button" className={quietButton} onClick={() => setAdding(true)}>
+              Add story
             </button>
           )}
           {canGenerate && !failed && (
@@ -251,11 +263,15 @@ export function StoryList({
         </div>
       )}
 
+      <StoryHistory orgId={orgId} documentId={documentId} />
+
+      {adding && <AddStoryDialog orgId={orgId} documentId={documentId} onClose={() => setAdding(false)} />}
+
       {confirming && (
         <Dialog title={`Replace ${plural(draftCount, 'draft')}?`} onClose={() => setConfirming(false)}>
           <p className="mt-3 text-sm leading-6">
-            Regenerating replaces every draft, including any edits you made to them. Approved, rejected, and
-            converted stories are kept.
+            Regenerating replaces drafts nobody has edited. Edited, hand-written, approved, rejected, and converted
+            stories are kept.
           </p>
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" className={quietButton} onClick={() => setConfirming(false)}>
