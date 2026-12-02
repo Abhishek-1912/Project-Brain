@@ -25,6 +25,7 @@ import com.projectbrain.shared.web.PageResponse;
 import com.projectbrain.shared.web.UnprocessableException;
 import com.projectbrain.team.api.Approvers;
 import com.projectbrain.team.api.ProjectTeamLookup;
+import com.projectbrain.plans.api.OrganizationAccess;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -71,12 +72,15 @@ class ArchitectureService {
 
 	private final AuditLog auditLog;
 
+	private final OrganizationAccess orgAccess;
+
 	private final RowMapper<VersionRow> mapper;
 
 	ArchitectureService(OrgTx orgTx, JdbcClient jdbc, JsonMapper json, AiRunStore runs, ArchitectureVersionStore versions,
 			ArchitectureValidator validator, RequirementAccess access, ProjectTeamLookup team,
 			ApprovalSettings approvalSettings, ProjectLookup projects, CurrentUserProvider currentUser,
-			AuditLog auditLog) {
+			AuditLog auditLog, OrganizationAccess orgAccess) {
+		this.orgAccess = orgAccess;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.json = json;
@@ -143,6 +147,7 @@ class ArchitectureService {
 	ArchitectureVersion updateSection(UUID orgId, UUID versionId, String section, JsonNode content, Long expected) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
 			VersionRow row = lockAndLoad(orgId, versionId);
 			access.requireEditor(orgId, row.projectId(), row.approverJobRoleId(), actor);
 			requireChangeable(orgId, row, expected);

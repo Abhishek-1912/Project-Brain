@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.projectbrain.commercial.ContractStore.Contract;
 import com.projectbrain.commercial.api.PortalContracts;
+import com.projectbrain.plans.api.OrganizationAccess;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -16,9 +17,12 @@ class PortalContractsImpl implements PortalContracts {
 
 	private final JdbcClient jdbc;
 
-	PortalContractsImpl(ContractStore store, JdbcClient jdbc) {
+	private final OrganizationAccess orgAccess;
+
+	PortalContractsImpl(ContractStore store, JdbcClient jdbc, OrganizationAccess orgAccess) {
 		this.store = store;
 		this.jdbc = jdbc;
+		this.orgAccess = orgAccess;
 	}
 
 	@Override
@@ -33,6 +37,7 @@ class PortalContractsImpl implements PortalContracts {
 
 	@Override
 	public String decide(UUID contractId, int number, boolean accept, String comment) {
+		orgAccess.requirePortalWritable();
 		return jdbc.sql("SELECT brain.portal_decide_contract(:id, :number, :accept, :comment)")
 			.param("id", contractId)
 			.param("number", number)

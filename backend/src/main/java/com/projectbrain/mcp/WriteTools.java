@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.projectbrain.knowledge.api.NoteWriter;
+import com.projectbrain.plans.api.OrganizationAccess;
 import com.projectbrain.shared.web.ForbiddenException;
 import com.projectbrain.task.api.TaskWriter;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
@@ -23,7 +24,7 @@ class WriteTools {
 	}
 
 	@Bean
-	SyncToolSpecification createTaskTool(TaskWriter tasks) {
+	SyncToolSpecification createTaskTool(TaskWriter tasks, OrganizationAccess orgAccess) {
 		return tools.tool("create_task",
 				"Create a task in a project's Backlog, as you. Needs a read-and-write token and permission to edit tasks.",
 				"""
@@ -38,6 +39,7 @@ class WriteTools {
 					if (!token.canWrite()) {
 						throw new ForbiddenException(READ_ONLY);
 					}
+					orgAccess.requireWritable(token.orgId());
 					UUID projectId = McpCalls.projectId(args);
 					UUID id = tasks.create(token.orgId(), projectId, McpCalls.text(args, "title", true),
 							McpCalls.text(args, "description", false), McpCalls.text(args, "priority", false),
@@ -47,7 +49,7 @@ class WriteTools {
 	}
 
 	@Bean
-	SyncToolSpecification addNoteTool(NoteWriter notes) {
+	SyncToolSpecification addNoteTool(NoteWriter notes, OrganizationAccess orgAccess) {
 		return tools.tool("add_note",
 				"Add a knowledge note to a project, as you. It becomes searchable. Needs a read-and-write token and an Owner or Admin role.",
 				"""
@@ -60,6 +62,7 @@ class WriteTools {
 					if (!token.canWrite()) {
 						throw new ForbiddenException(READ_ONLY);
 					}
+					orgAccess.requireWritable(token.orgId());
 					UUID projectId = McpCalls.projectId(args);
 					UUID id = notes.create(token.orgId(), projectId, McpCalls.text(args, "title", true),
 							McpCalls.text(args, "body", true));

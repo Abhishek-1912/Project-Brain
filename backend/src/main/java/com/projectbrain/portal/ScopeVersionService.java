@@ -26,6 +26,7 @@ import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.UnprocessableException;
 import com.projectbrain.team.api.JobRoleLookup;
 import com.projectbrain.team.api.ProjectTeamLookup;
+import com.projectbrain.plans.api.OrganizationAccess;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
@@ -69,10 +70,12 @@ class ScopeVersionService {
 
 	private final JdbcClient jdbc;
 
+	private final OrganizationAccess orgAccess;
+
 	ScopeVersionService(ScopeVersionStore store, PortalReadStore reads, PortalAccessStore access,
 			ClientDirectory clients, RequirementReader requirements, JobRoleLookup jobRoles, ProjectTeamLookup team,
 			ProjectLookup projects, OrgTx orgTx, PortalTx portalTx, CurrentUserProvider currentUser,
-			AuditLog auditLog, JdbcClient jdbc) {
+			AuditLog auditLog, JdbcClient jdbc, OrganizationAccess orgAccess) {
 		this.store = store;
 		this.reads = reads;
 		this.access = access;
@@ -86,6 +89,7 @@ class ScopeVersionService {
 		this.currentUser = currentUser;
 		this.auditLog = auditLog;
 		this.jdbc = jdbc;
+		this.orgAccess = orgAccess;
 	}
 
 	ScopeVersionList list(UUID orgId, UUID projectId) {
@@ -112,6 +116,7 @@ class ScopeVersionService {
 	ScopeVersionView send(UUID orgId, UUID projectId, String summary, List<UUID> storyIds) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
 			projects.requireStatus(orgId, projectId);
 			requireSender(orgId, projectId, actor);
 			ClientRef client = clients.clientOfProject(orgId, projectId)
@@ -132,6 +137,7 @@ class ScopeVersionService {
 	ScopeVersionView withdraw(UUID orgId, UUID versionId) {
 		UUID actor = currentUser.get().id();
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			orgAccess.requireWritable(orgId);
 			Locked version = store.lock(orgId, versionId)
 				.orElseThrow(() -> new NotFoundException("Scope version not found."));
 			requireSender(orgId, version.projectId(), actor);
@@ -151,6 +157,7 @@ class ScopeVersionService {
 			throw new UnprocessableException("Say what needs to change.");
 		}
 		return portalTx.inClient(clientId, () -> {
+			orgAccess.requirePortalWritable();
 			String result = jdbc.sql("SELECT brain.portal_decide_scope(:id, :number, :approve, :comment)")
 				.param("id", versionId)
 				.param("number", number)

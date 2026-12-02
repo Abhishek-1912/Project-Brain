@@ -5,6 +5,7 @@ import java.util.function.Supplier;
 
 import com.projectbrain.identity.api.CurrentUser;
 import com.projectbrain.identity.api.CurrentUserProvider;
+import com.projectbrain.plans.api.OrganizationAccess;
 import com.projectbrain.shared.web.ForbiddenException;
 import com.projectbrain.shared.web.NotFoundException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,7 +23,11 @@ public class OrgTx {
 
 	private final CurrentUserProvider currentUser;
 
-	OrgTx(PlatformTransactionManager transactionManager, JdbcClient jdbc, CurrentUserProvider currentUser) {
+	private final OrganizationAccess access;
+
+	OrgTx(PlatformTransactionManager transactionManager, JdbcClient jdbc, CurrentUserProvider currentUser,
+			OrganizationAccess access) {
+		this.access = access;
 		this.transactions = new TransactionTemplate(transactionManager);
 		this.jdbc = jdbc;
 		this.currentUser = currentUser;
@@ -71,6 +76,9 @@ public class OrgTx {
 				throw new ForbiddenException("Your role does not permit this action.");
 			}
 			setContext(userId, orgId.toString());
+			if (required != Permission.VIEW) {
+				access.requireWritable(orgId);
+			}
 			return work.get();
 		});
 	}

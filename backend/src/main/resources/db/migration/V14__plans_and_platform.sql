@@ -131,3 +131,12 @@ GRANT EXECUTE ON FUNCTION brain.platform_is_operator() TO brain_app;
 GRANT EXECUTE ON FUNCTION brain.platform_public_settings() TO brain_app;
 REVOKE ALL ON FUNCTION brain.trial_organizations_created_by(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION brain.trial_organizations_created_by(uuid) TO brain_app;
+
+-- For portal writes: the name of the signed-in portal client's organization when it is read-only, else null.
+CREATE FUNCTION brain.portal_read_only_org() RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+    SELECT o.name FROM brain.clients c JOIN brain.organizations o ON o.id = c.organization_id
+    WHERE c.id = brain.current_client_id() AND NOT brain.organization_writable(o.id)
+$$;
+REVOKE ALL ON FUNCTION brain.portal_read_only_org() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION brain.portal_read_only_org() TO brain_app;

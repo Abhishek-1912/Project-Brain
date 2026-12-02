@@ -36,6 +36,19 @@ class PortalCommercialApiTest extends CommercialApiTestBase {
 	}
 
 	@Test
+	void aReadOnlyOrganizationRefusesAPortalDecisionButStillShowsTheContract() throws Exception {
+		Setup s = setup();
+		String id = sentContract(s);
+		execute("INSERT INTO brain.organization_subscriptions (organization_id, plan_key, status) VALUES (?, 'TEAM', 'SUSPENDED')",
+				s.o().id());
+		get(s.contact(), portal(s.client(), "/contracts/" + id)).andExpect(status().isOk());
+		post(s.contact(), portal(s.client(), "/contracts/" + id + "/decision"), Map.of("decision", "ACCEPT", "number", 1))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("ORGANIZATION_READ_ONLY"))
+			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.startsWith("This account is read-only right now. Please contact ")));
+	}
+
+	@Test
 	void aClientAcceptsASentContract() throws Exception {
 		Setup s = setup();
 		String id = sentContract(s);

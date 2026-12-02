@@ -33,4 +33,11 @@ class OrganizationAccessImpl implements OrganizationAccess {
 		}
 	}
 
+	@Override
+	public void requirePortalWritable() {
+		jdbc.sql("SELECT brain.portal_read_only_org()").query(String.class).optional().ifPresent(name -> {
+			throw new ForbiddenException("This account is read-only right now. Please contact " + name + ".", CODE);
+		});
+	}
+
 }
