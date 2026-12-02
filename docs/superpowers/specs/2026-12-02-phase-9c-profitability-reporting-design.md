@@ -1,6 +1,6 @@
 # Phase 9 Part C: Project Profitability and Reporting Design
 
-Status: Draft, waiting for the developer's approval
+Status: Approved by the developer on 2026-12-02
 Date: 2026-12-02
 Builds on: Phase 9 part B design (`2026-12-01-phase-9b-proposals-contracts-billing-design.md`), ADR 0001 to ADR 0010
 Roadmap line: PRD addendum section 6 "Project Profitability" (estimated project cost, actual project cost, AI API costs, infrastructure costs, developer costs, revenue, gross project margin), and "Reporting and analytics" (PRD 1.2, roadmap notes).
