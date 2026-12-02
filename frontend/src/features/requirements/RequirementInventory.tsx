@@ -57,7 +57,7 @@ export function RequirementInventory({
   const inventory = useInventory(orgId, documentId)
   const extract = useExtractRequirements(orgId, documentId)
   const update = useUpdateRequirement(orgId, documentId)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
 
   if (inventory.isPending) return <LoadingState label="Loading requirements" />
   if (!inventory.data?.items) {
@@ -77,6 +77,16 @@ export function RequirementInventory({
   const active = items.filter((item) => item.status !== 'DISMISSED')
   const unclear = active.filter((item) => item.status === 'NEEDS_CLARIFICATION').length
   const notFound = active.filter((item) => item.notFound).length
+
+  const allOpen = items.length > 0 && items.every((item) => openIds.has(item.id))
+
+  function toggle(id: string) {
+    setOpenIds((current) => {
+      const next = new Set(current)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }
 
   function setStatus(item: RequirementItem, status: 'EXTRACTED' | 'DISMISSED') {
     const { id, title, description, category, priority, version } = item
@@ -168,6 +178,15 @@ export function RequirementInventory({
               </p>
             )}
           </div>
+          <div className="mb-2 flex justify-end">
+            <button
+              type="button"
+              className={quietButton}
+              onClick={() => setOpenIds(new Set(allOpen ? [] : items.map((item) => item.id)))}
+            >
+              {allOpen ? 'Collapse all' : 'Expand all'}
+            </button>
+          </div>
           <div className="overflow-x-auto rounded-lg border border-border bg-surface">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border text-xs text-text-meta">
@@ -187,13 +206,13 @@ export function RequirementInventory({
                     <td className="max-w-md px-3 py-2.5 break-words">
                       <button
                         type="button"
-                        aria-expanded={openId === item.id}
+                        aria-expanded={openIds.has(item.id)}
                         className="text-left font-medium text-text-primary hover:underline"
-                        onClick={() => setOpenId(openId === item.id ? null : item.id)}
+                        onClick={() => toggle(item.id)}
                       >
                         {item.title}
                       </button>
-                      {openId === item.id && (
+                      {openIds.has(item.id) && (
                         <Details item={item} canEdit={canEdit} orgId={orgId} documentId={documentId} />
                       )}
                     </td>
