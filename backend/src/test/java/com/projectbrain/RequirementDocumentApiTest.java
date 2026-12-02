@@ -111,6 +111,41 @@ class RequirementDocumentApiTest extends TeamApiTestBase {
 			.andExpect(jsonPath("$.extractedText").doesNotExist());
 	}
 
+	@Test
+	void anyMemberCanReadTextAndDownloadTheOriginal() throws Exception {
+		UUID owner = seedProfile();
+		UUID org = seedOrg(owner);
+		UUID viewer = seedMember(org, "VIEWER");
+		UUID project = seedProject(org, owner, "ACTIVE");
+		UUID document = uploadedId(owner, org, project);
+
+		mvc.perform(get(detailUrl(org, document) + "/text").with(as(viewer)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.text").value(TEXT));
+		var response = mvc.perform(get(detailUrl(org, document) + "/file").with(as(viewer)))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse();
+		assertThat(response.getContentAsByteArray()).isEqualTo(TEXT.getBytes(StandardCharsets.UTF_8));
+		assertThat(response.getContentType()).startsWith("text/markdown");
+		assertThat(response.getHeader("Content-Disposition")).startsWith("attachment").contains("prd.md");
+	}
+
+	@Test
+	void anotherOrganizationCannotReadTheTextOrTheFile() throws Exception {
+		UUID owner = seedProfile();
+		UUID org = seedOrg(owner);
+		UUID project = seedProject(org, owner, "ACTIVE");
+		UUID document = uploadedId(owner, org, project);
+		UUID outsider = seedProfile();
+		UUID otherOrg = seedOrg(outsider);
+
+		for (String part : new String[] { "/text", "/file" }) {
+			mvc.perform(get(detailUrl(otherOrg, document) + part).with(as(outsider))).andExpect(status().isNotFound());
+			mvc.perform(get(detailUrl(org, document) + part).with(as(outsider))).andExpect(status().isNotFound());
+		}
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "false", "" })
 	void uploadRequiresDummyConfirmation(String confirmed) throws Exception {

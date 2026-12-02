@@ -209,6 +209,35 @@ describe('requirement screens', () => {
     expect(screen.getByText(/Upload only documents you have permission to use/)).toBeInTheDocument()
   })
 
+  it('shows the file details, its text and a download of the original', async () => {
+    const user = userEvent.setup()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    URL.createObjectURL = vi.fn(() => 'blob:file')
+    URL.revokeObjectURL = vi.fn()
+    const calls = serve({
+      [`GET ${DOC}/analysis`]: () => json(200, emptyState),
+      [`GET ${BASE}/members`]: () =>
+        json(200, {
+          items: [{ userId: USER, email: 'user@example.com', displayName: 'Asha', role: 'OWNER' }],
+          page: 0,
+          size: 100,
+          totalItems: 1,
+        }),
+      [`GET ${DOC}/text`]: () => json(200, { text: 'The backend uses Java Spring Boot.' }),
+      [`GET ${DOC}/file`]: () => new Response('file bytes', { status: 200 }),
+    })
+    renderAt(detailPath, 'VIEWER')
+
+    expect(await screen.findByText(/by Asha · 2 KB · 1,800 characters read/)).toBeInTheDocument()
+    expect(calls).not.toContain(`GET ${DOC}/text`)
+    await user.click(screen.getByRole('button', { name: 'Show text' }))
+    expect(await screen.findByText('The backend uses Java Spring Boot.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Download original' }))
+    await waitFor(() => expect(click).toHaveBeenCalled())
+    expect(calls).toContain(`GET ${DOC}/file`)
+    click.mockRestore()
+  })
+
   it('requires the permission checkbox before upload', async () => {
     const user = userEvent.setup()
     const calls = serve({ [`POST ${LIST}`]: () => json(201, documentView) })

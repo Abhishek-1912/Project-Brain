@@ -124,6 +124,34 @@ class RequirementService {
 		return orgTx.inOrg(orgId, Permission.VIEW, () -> load(orgId, documentId));
 	}
 
+	DocumentText text(UUID orgId, UUID documentId) {
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> jdbc.sql("""
+				SELECT extracted_text FROM brain.requirement_documents
+				WHERE organization_id = :orgId AND id = :id
+				""")
+			.param("orgId", orgId)
+			.param("id", documentId)
+			.query((row, rowNumber) -> new DocumentText(row.getString("extracted_text")))
+			.optional()
+			.orElseThrow(() -> new NotFoundException("Requirement document not found.")));
+	}
+
+	OriginalFile file(UUID orgId, UUID documentId) {
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> jdbc.sql("""
+				SELECT d.name, d.media_type, f.content
+				FROM brain.requirement_documents d
+				JOIN brain.requirement_document_files f
+				    ON f.organization_id = d.organization_id AND f.document_id = d.id
+				WHERE d.organization_id = :orgId AND d.id = :id
+				""")
+			.param("orgId", orgId)
+			.param("id", documentId)
+			.query((row, rowNumber) -> new OriginalFile(row.getString("name"), row.getString("media_type"),
+					row.getBytes("content")))
+			.optional()
+			.orElseThrow(() -> new NotFoundException("Requirement document not found.")));
+	}
+
 	DocumentView upload(UUID orgId, UUID projectId, MultipartFile file, boolean dummyDataConfirmed,
 			UUID requestedApprover) {
 		UUID actor = currentUser.get().id();
@@ -257,6 +285,12 @@ class RequirementService {
 		catch (NoSuchAlgorithmException ex) {
 			throw new IllegalStateException("SHA-256 is unavailable", ex);
 		}
+	}
+
+	record DocumentText(String text) {
+	}
+
+	record OriginalFile(String name, String mediaType, byte[] content) {
 	}
 
 	record DocumentView(UUID id, UUID organizationId, UUID projectId, String name, String mediaType, int sizeBytes,

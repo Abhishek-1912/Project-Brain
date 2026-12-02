@@ -1,12 +1,16 @@
 package com.projectbrain.requirement;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import com.projectbrain.requirement.RequirementService.DocumentView;
 import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.PageResponse;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,6 +54,22 @@ class RequirementController {
 	@GetMapping("/requirements/{documentId}")
 	DocumentView get(@PathVariable UUID orgId, @PathVariable UUID documentId) {
 		return requirements.get(orgId, documentId);
+	}
+
+	@GetMapping("/requirements/{documentId}/text")
+	RequirementService.DocumentText text(@PathVariable UUID orgId, @PathVariable UUID documentId) {
+		return requirements.text(orgId, documentId);
+	}
+
+	@GetMapping("/requirements/{documentId}/file")
+	ResponseEntity<byte[]> file(@PathVariable UUID orgId, @PathVariable UUID documentId) {
+		RequirementService.OriginalFile original = requirements.file(orgId, documentId);
+		// Always a download, so an uploaded file is never rendered by the browser.
+		return ResponseEntity.ok()
+			.header(HttpHeaders.CONTENT_DISPOSITION,
+					ContentDisposition.attachment().filename(original.name(), StandardCharsets.UTF_8).build().toString())
+			.contentType(MediaType.parseMediaType(original.mediaType()))
+			.body(original.content());
 	}
 
 	@PostMapping("/requirements/{documentId}/analyze")
