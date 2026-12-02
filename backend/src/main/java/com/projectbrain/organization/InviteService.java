@@ -18,6 +18,8 @@ import com.projectbrain.shared.web.ForbiddenException;
 import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.PageParams;
 import com.projectbrain.shared.web.PageResponse;
+import com.projectbrain.plans.api.PlanLimits;
+import com.projectbrain.plans.api.PlanLimits.Limit;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -41,8 +43,11 @@ class InviteService {
 
 	private final AuditLog auditLog;
 
+	private final PlanLimits limits;
+
 	InviteService(OrgTx orgTx, JdbcClient jdbc, CurrentUserProvider currentUser, ProfileProvisioner profiles,
-			AuditLog auditLog) {
+			AuditLog auditLog, PlanLimits limits) {
+		this.limits = limits;
 		this.orgTx = orgTx;
 		this.jdbc = jdbc;
 		this.currentUser = currentUser;
@@ -84,6 +89,7 @@ class InviteService {
 		String token = InviteToken.generate();
 		return orgTx.inOrg(orgId, Permission.INVITE_MEMBERS, () -> {
 			requireCanManageInviteRole(orgId, actor, role);
+			limits.require(orgId, Limit.MEMBERS);
 			boolean alreadyMember = jdbc.sql("""
 					SELECT EXISTS (
 					    SELECT 1 FROM brain.organization_members m

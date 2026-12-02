@@ -19,6 +19,8 @@ import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.NotFoundException;
 import com.projectbrain.shared.web.ServiceUnavailableException;
 import com.projectbrain.shared.web.UnprocessableException;
+import com.projectbrain.plans.api.PlanLimits;
+import com.projectbrain.plans.api.PlanLimits.Limit;
 import org.springframework.stereotype.Service;
 
 /** Links a project to one private GitHub repository through the Project Brain GitHub App. */
@@ -47,8 +49,12 @@ class RepositoryService {
 
 	private final AuditLog auditLog;
 
+	private final PlanLimits limits;
+
 	RepositoryService(OrgTx orgTx, RepositoryStore store, ProjectLookup projects, GitHubAppTokens tokens,
-			GitHubClient github, GitHubProperties properties, CurrentUserProvider currentUser, AuditLog auditLog) {
+			GitHubClient github, GitHubProperties properties, CurrentUserProvider currentUser, AuditLog auditLog,
+			PlanLimits limits) {
+		this.limits = limits;
 		this.orgTx = orgTx;
 		this.store = store;
 		this.projects = projects;
@@ -74,6 +80,9 @@ class RepositoryService {
 		return orgTx.inOrg(orgId, Permission.MANAGE_PROJECTS, () -> {
 			projects.requireStatus(orgId, projectId);
 			requireOwnInstallation(request.installationId());
+			if (store.findLinked(orgId, projectId).isEmpty()) {
+				limits.require(orgId, Limit.INTEGRATIONS);
+			}
 			store.save(orgId, projectId, request.owner(), request.name(), info.id(), request.installationId(),
 					info.defaultBranch(), actor);
 			auditLog.record(orgId, "REPOSITORY_LINKED", ENTITY_TYPE, projectId,
