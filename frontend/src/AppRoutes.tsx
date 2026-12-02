@@ -19,6 +19,7 @@ import { AuditLogPage } from './features/audit/AuditLogPage'
 import { AgentActivityPage } from './features/agentActivity/AgentActivityPage'
 import { UsagePage } from './features/usage/UsagePage'
 import { PlanUsagePage } from './features/plans/PlanUsagePage'
+import { PlatformPage } from './features/platform/PlatformPage'
 import { AgentsPage } from './features/agents/AgentsPage'
 import { AccessTokensPage } from './features/tokens/AccessTokensPage'
 import { CreateOrganizationPage } from './features/organizations/CreateOrganizationPage'
@@ -142,6 +143,7 @@ export function AppRoutes() {
       >
         <Route index element={<OrganizationIndex />} />
         <Route path="orgs/new" element={<CreateOrganizationPage />} />
+        <Route path="platform" element={<PlatformPage />} />
         <Route path="portal" element={<PortalLayout />}>
           <Route index element={<PortalHome />} />
           <Route path="clients/:clientId" element={<PortalClientPage />} />

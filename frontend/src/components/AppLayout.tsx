@@ -3,6 +3,7 @@ import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { OrganizationSwitcher } from '../features/organizations/OrganizationSwitcher'
 import { PlanBanner } from '../features/plans/PlanBanner'
+import { usePlatformMe } from '../features/platform/usePlatform'
 import { useTestingQueue } from '../features/quality/useTesting'
 import { useMyReviews } from '../features/reviews/useReviews'
 import {
@@ -151,6 +152,7 @@ export function AppLayout() {
   const { orgId = '' } = useParams()
   const { user, signOut } = useAuth()
   const portalClients = usePortalClients()
+  const platformMe = usePlatformMe()
   const { data: org, error, isPending, isFetching, refetch } = useOrganization(orgId)
 
   if (isPending) return <LoadingState label="Loading organization" />
@@ -194,6 +196,11 @@ export function AppLayout() {
           <Link to="/orgs/new" className="text-sm">
             Create organization
           </Link>
+          {platformMe.data === true && (
+            <Link to="/platform" className="text-sm">
+              Platform
+            </Link>
+          )}
           {(portalClients.data ?? []).length > 0 && (
             <Link to="/portal" className="text-sm">
               Client portal
