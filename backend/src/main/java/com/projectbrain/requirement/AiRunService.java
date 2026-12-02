@@ -54,10 +54,13 @@ class AiRunService {
 
 	private final RunInputs inputs;
 
+	private final Pipeline pipeline;
+
 	AiRunService(OrgTx orgTx, JdbcClient jdbc, AiRunStore store, AiRunWorker worker, ProjectLookup projects,
 			CurrentUserProvider currentUser, AuditLog auditLog, AnalysisService analyses, StoryService stories,
 			ArchitectureInputService architectureInputs, ArchitectureVersionStore versions, JobRoleLookup jobRoles,
-			SpendGuard spend, RunInputs inputs) {
+			SpendGuard spend, RunInputs inputs, Pipeline pipeline) {
+		this.pipeline = pipeline;
 		this.inputs = inputs;
 		this.spend = spend;
 		this.orgTx = orgTx;
@@ -102,8 +105,8 @@ class AiRunService {
 		return new RunAccepted(runId);
 	}
 
-	RunAccepted startStories(UUID orgId, UUID documentId) {
-		return start(orgId, documentId, "STORIES", true, List.of());
+	RunAccepted startStories(UUID orgId, UUID documentId, boolean fresh) {
+		return start(orgId, documentId, "STORIES", fresh, List.of());
 	}
 
 	/** Writes again only the picked stories. Everything else stays as it is. */
@@ -129,17 +132,19 @@ class AiRunService {
 				throw new ConflictException("The project is archived.");
 			}
 			if (!fresh) {
-				String fingerprint = "REQUIREMENTS".equals(runType) ? inputs.requirements(orgId, documentId)
-						: inputs.analysis(orgId, documentId);
+				String fingerprint = switch (runType) {
+					case "REQUIREMENTS" -> inputs.requirements(orgId, documentId);
+					case "STORIES" -> inputs.stories(orgId, documentId);
+					default -> inputs.analysis(orgId, documentId);
+				};
 				Optional<UUID> earlier = store.reusable(orgId, documentId, runType, fingerprint);
 				if (earlier.isPresent()) {
+					pipeline.requireReady(orgId, documentId, runType);
 					return new Started(project, earlier.get());
 				}
 			}
 			spend.requireAvailable(orgId);
-			if ("STORIES".equals(runType)) {
-				analyses.storyBasis(orgId, documentId);
-			}
+			pipeline.requireReady(orgId, documentId, runType);
 			if (!store.insert(runId, orgId, project, documentId, runType, actor)) {
 				throw new ConflictException("An AI run is already active for this document.");
 			}
@@ -158,6 +163,13 @@ class AiRunService {
 			throw new ServiceUnavailableException("Too many AI runs are waiting. Try again shortly.");
 		}
 		return new RunAccepted(runId);
+	}
+
+	Pipeline.View pipeline(UUID orgId, UUID documentId) {
+		return orgTx.inOrg(orgId, Permission.VIEW, () -> {
+			analyses.requireDocument(orgId, documentId);
+			return pipeline.view(orgId, documentId);
+		});
 	}
 
 	RunView get(UUID orgId, UUID runId) {

@@ -97,6 +97,11 @@ class RequirementController {
 		return analyses.latest(orgId, documentId);
 	}
 
+	@GetMapping("/requirements/{documentId}/pipeline")
+	Pipeline.View pipeline(@PathVariable UUID orgId, @PathVariable UUID documentId) {
+		return runs.pipeline(orgId, documentId);
+	}
+
 	@GetMapping("/ai-runs/{runId}")
 	AiRunStore.RunView run(@PathVariable UUID orgId, @PathVariable UUID runId) {
 		return runs.get(orgId, runId);

@@ -91,11 +91,6 @@ class HttpAiServiceClient implements AiServiceClient {
 	}
 
 	@Override
-	public GeneratedResult generateStories(StoriesRequest request) {
-		return generate("/v1/stories", request);
-	}
-
-	@Override
 	public GeneratedResult generateModuleStories(ModuleStoriesRequest request) {
 		return generate("/v1/stories/module", request);
 	}

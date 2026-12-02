@@ -101,10 +101,6 @@ class ModuleStoriesResult(ApiModel):
     stories: list[ModuleStory] = Field(max_length=60)
 
 
-class StoriesResult(ApiModel):
-    stories: list[StoryDraft] = Field(max_length=100)
-
-
 class DocumentLine(ApiModel):
     number: int = Field(ge=1)
     text: str = Field(min_length=1, max_length=1000)
@@ -161,15 +157,6 @@ class AnalyzeRequest(ApiModel):
     already_asked: list[Annotated[str, Field(max_length=1000)]] = Field(default_factory=list, max_length=200)
     # The requirement inventory, when the document has one. Used to find requirements that contradict each other.
     requirements: list[RequirementSummary] = Field(default_factory=list, max_length=200)
-
-
-class StoriesRequest(ApiModel):
-    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARACTERS)
-    analysis: AnalysisResult
-    answers: list[ClarificationAnswer] = Field(default_factory=list, max_length=30)
-    active_job_roles: list[str] = Field(default_factory=list, max_length=100)
-    rejection_comments: list[str] = Field(default_factory=list, max_length=100)
-    kept_story_titles: list[str] = Field(default_factory=list, max_length=200)
 
 
 class ModuleStoriesRequest(ApiModel):

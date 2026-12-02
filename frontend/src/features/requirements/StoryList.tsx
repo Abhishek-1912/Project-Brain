@@ -7,6 +7,7 @@ import { PRIORITY_LABELS } from '../tasks/useTasks'
 import { useJobRoles } from '../team/useProjectTeam'
 import { AddStoryDialog } from './AddStoryDialog'
 import { CoveragePanel } from './CoveragePanel'
+import { ReusedNotice } from './ReusedNotice'
 import { StoryHistory } from './StoryHistory'
 import { StoryPanel } from './StoryPanel'
 import { primaryButton, quietButton } from './TestModeBanner'
@@ -45,6 +46,8 @@ interface StoryListProps {
   canEdit: boolean
   canGenerate: boolean
   archived: boolean
+  /** Why stories can’t be generated yet. */
+  blocked?: string | null
 }
 
 export function StoryList({
@@ -55,6 +58,7 @@ export function StoryList({
   canEdit,
   canGenerate,
   archived,
+  blocked,
 }: StoryListProps) {
   const stories = useStories(orgId, documentId)
   const generate = useGenerateStories(orgId, documentId)
@@ -105,10 +109,14 @@ export function StoryList({
       : 'That didn’t finish. Check your connection, then try again.'
     : null
 
-  function startGeneration() {
+  function startGeneration(fresh = false) {
     setConfirming(false)
     setCreatedCount(null)
-    generate.mutate(undefined, { onSuccess: (runId) => setStartedRunId(runId) })
+    generate.mutate(fresh, {
+      onSuccess: (accepted) => {
+        if (!accepted.reused) setStartedRunId(accepted.runId)
+      },
+    })
   }
 
   function requestGeneration() {
@@ -152,7 +160,7 @@ export function StoryList({
             <button
               type="button"
               className={items.length > 0 ? quietButton : primaryButton}
-              disabled={running || stories.isPending}
+              disabled={running || stories.isPending || Boolean(blocked)}
               onClick={requestGeneration}
             >
               {items.length > 0 ? 'Regenerate stories' : 'Generate stories'}
@@ -162,6 +170,16 @@ export function StoryList({
       </div>
 
       <div aria-live="polite" className="mt-2">
+        {canGenerate && blocked && !running && <p className="text-sm text-text-meta">{blocked}</p>}
+        {!running && generate.data?.reused && (
+          <ReusedNotice
+            message="Existing stories reused. Nothing changed since the last run."
+            action="Generate again"
+            explanation="The AI writes the stories again and uses tokens. Drafts nobody has edited are replaced. Edited, hand-written, approved, rejected, and converted stories are kept."
+            canRun={canGenerate}
+            onConfirm={() => startGeneration(true)}
+          />
+        )}
         {running && (
           <p role="status" className="text-sm text-info">
             {run?.status === 'QUEUED' && trackedRun.data ? 'Waiting to start' : 'Generating stories'}
@@ -277,7 +295,7 @@ export function StoryList({
             <button type="button" className={quietButton} onClick={() => setConfirming(false)}>
               Keep drafts
             </button>
-            <button type="button" className={primaryButton} onClick={startGeneration}>
+            <button type="button" className={primaryButton} onClick={() => startGeneration()}>
               Replace drafts
             </button>
           </div>

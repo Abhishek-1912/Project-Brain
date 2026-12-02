@@ -269,25 +269,10 @@ class AnalysisService {
 			.param("documentId", documentId)
 			.query((row, rowNumber) -> {
 				UUID id = row.getObject("id", UUID.class);
-				return new StoryBasis(id, forAiService(orgId, documentId, json.readTree(row.getString("result"))));
+				return new StoryBasis(id, json.readTree(row.getString("result")));
 			})
 			.optional()
 			.orElseThrow(() -> new ConflictException("Analyze the document before generating stories."));
-	}
-
-	private JsonNode forAiService(UUID orgId, UUID documentId, JsonNode stored) {
-		ObjectNode payload = (ObjectNode) stored.deepCopy();
-		for (String section : List.of("features", "users", "gaps", "risks")) {
-			for (JsonNode item : payload.get(section)) {
-				((ObjectNode) item).remove("sourceVerified");
-			}
-		}
-		payload.remove(List.of("decisions", "conflicts"));
-		var questions = payload.putArray("questions");
-		for (QuestionView question : questions(orgId, documentId).stream().limit(MAX_ANSWERS).toList()) {
-			questions.addObject().put("question", question.question()).put("reason", question.reason());
-		}
-		return payload;
 	}
 
 	void requireDocument(UUID orgId, UUID documentId) {

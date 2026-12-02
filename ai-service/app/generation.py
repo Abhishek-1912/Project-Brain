@@ -5,8 +5,6 @@ from pydantic import BaseModel, ValidationError, create_model
 from .prompts import (
     ANALYSIS_SYSTEM,
     ANALYSIS_VERSION,
-    STORIES_SYSTEM,
-    STORIES_VERSION,
     ARCHITECTURE_API_SYSTEM,
     ARCHITECTURE_API_VERSION,
     ARCHITECTURE_DATA_MODEL_SYSTEM,
@@ -24,7 +22,6 @@ from .prompts import (
     architecture_payload,
     contract_draft_payload,
     release_notes_payload,
-    stories_payload,
 )
 from .checklist import BY_ID
 from .provider import AiProvider, ProviderError
@@ -38,11 +35,9 @@ from .schemas import (
     ContractDraft,
     ContractDraftRequest,
     GapAnalysisResult,
-    StoriesRequest,
     KnowledgeAnswer,
     ReleaseNotes,
     ReleaseNotesRequest,
-    StoriesResult,
     Usage,
 )
 
@@ -64,17 +59,6 @@ def analyze(provider: AiProvider, request: AnalyzeRequest) -> tuple[GapAnalysisR
         for conflict in result.conflicts
         if conflict.first != conflict.second and {conflict.first, conflict.second} <= codes
     ]
-    return result, usage
-
-
-def generate_stories(provider: AiProvider, request: StoriesRequest) -> tuple[StoriesResult, Usage]:
-    result, usage = _generate(
-        provider, STORIES_SYSTEM, stories_payload(request), StoriesResult, STORIES_VERSION
-    )
-    roles = {role.strip().casefold(): role for role in request.active_job_roles}
-    for story in result.stories:
-        key = story.job_role.strip().casefold() if story.job_role else ""
-        story.job_role = roles.get(key)
     return result, usage
 
 

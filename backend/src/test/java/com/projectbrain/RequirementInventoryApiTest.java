@@ -227,6 +227,93 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 			.andExpect(jsonPath("$[0].changes.removed[0].title").value("Story REQ-002"));
 	}
 
+	@Test
+	void stagesAreRefusedUntilTheirInputsAreReady() throws Exception {
+		Fixture f = fixture();
+		String document = "/api/v1/organizations/" + f.org + "/requirements/" + f.document;
+		refused(f, document + "/analyze", "Extract requirements first.");
+		refused(f, document + "/stories/generate", "Extract requirements first.");
+		extract(f);
+		refused(f, document + "/stories/generate", "Analyze the document first.");
+		run(f, document + "/analyze");
+		execute("""
+				INSERT INTO brain.clarification_questions
+				    (id, organization_id, analysis_id, document_id, question_key, position, question, reason, essential)
+				SELECT gen_random_uuid(), organization_id, id, document_id, 'DECISION:DATABASE', 90, 'Which database?',
+				       'Not stated.', true
+				FROM brain.requirement_analyses WHERE document_id = ?
+				""", f.document);
+		refused(f, document + "/stories/generate", "1 essential question needs an answer or Not needed.");
+		execute("""
+				UPDATE brain.clarification_questions SET status = 'DISMISSED', answered_by = ?, answered_at = now()
+				WHERE document_id = ?
+				""", f.owner, f.document);
+		execute("UPDATE brain.requirement_documents SET version_number = 2 WHERE id = ?", f.document);
+		refused(f, document + "/analyze", "The document changed. Extract requirements again first.");
+		mvc.perform(get(document + "/pipeline").with(as(f.viewer)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.stages[0].state").value("READY"))
+			.andExpect(jsonPath("$.stages[3].state").value("BLOCKED"));
+	}
+
+	@Test
+	void settlingTheQuestionMakesAnUnclearRequirementReady() throws Exception {
+		Fixture f = fixture();
+		String org = "/api/v1/organizations/" + f.org;
+		String document = org + "/requirements/" + f.document;
+		extract(f);
+		execute("""
+				UPDATE brain.requirement_items SET status = 'NEEDS_CLARIFICATION', question = 'Which login method?'
+				WHERE document_id = ? AND code_number = 1
+				""", f.document);
+		run(f, document + "/analyze");
+		mvc.perform(get(document + "/pipeline").with(as(f.owner)))
+			.andExpect(jsonPath("$.unresolvedRequirements[0]").value("REQ-001"));
+		UUID question = id("SELECT id FROM brain.clarification_questions WHERE document_id = ? AND question_key = 'UNCLEAR:REQ-001'",
+				f.document);
+		mvc.perform(patch(org + "/clarifications/" + question).with(as(f.owner))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"status\":\"ANSWERED\",\"answer\":\"Email\",\"version\":0}"))
+			.andExpect(status().isOk());
+
+		mvc.perform(get(document + "/pipeline").with(as(f.owner)))
+			.andExpect(jsonPath("$.unresolvedRequirements").isEmpty());
+		mvc.perform(get(url(f)).with(as(f.owner))).andExpect(jsonPath("$.items[0].status").value("EXTRACTED"));
+	}
+
+	@Test
+	void generatingStoriesAgainWithNothingChangedCallsNoModel() throws Exception {
+		Fixture f = fixture();
+		String document = "/api/v1/organizations/" + f.org + "/requirements/" + f.document;
+		extract(f);
+		run(f, document + "/analyze");
+		run(f, document + "/stories/generate");
+		ai.storyCalls.clear();
+
+		mvc.perform(post(document + "/stories/generate").with(as(f.owner)))
+			.andExpect(status().isAccepted())
+			.andExpect(jsonPath("$.reused").value(true));
+		assertThat(ai.storyCalls).isEmpty();
+		mvc.perform(post(document + "/stories/generate?fresh=true").with(as(f.owner)))
+			.andExpect(jsonPath("$.reused").value(false));
+	}
+
+	private static UUID id(String sql, UUID parameter) throws Exception {
+		try (var admin = adminConnection(); var statement = admin.prepareStatement(sql)) {
+			statement.setObject(1, parameter);
+			try (var rows = statement.executeQuery()) {
+				assertThat(rows.next()).isTrue();
+				return rows.getObject(1, UUID.class);
+			}
+		}
+	}
+
+	private void refused(Fixture f, String url, String detail) throws Exception {
+		mvc.perform(post(url).with(as(f.owner)))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.detail").value(detail));
+	}
+
 	private static String item(String title, String refs) {
 		return "{\"title\":\"" + title + "\",\"description\":\"Sign in\",\"category\":\"AUTH\",\"module\":\"Auth\","
 				+ "\"priority\":\"HIGH\",\"lineRefs\":[" + refs + "],\"ambiguous\":false,\"question\":null}";
@@ -339,11 +426,6 @@ class RequirementInventoryApiTest extends TeamApiTestBase {
 					 "acceptanceCriteria":["It works"],"priority":"HIGH","jobRole":"Developer","feature":"Login",
 					 "requirementIds":["%s","REQ-999"],"dependsOn":["Story REQ-001","Story %s"]}]}
 					""".formatted(code, code, code)), new AiUsage("groq", "openai/gpt-oss-120b", "stories-v2", 7, 3));
-		}
-
-		@Override
-		public GeneratedResult generateStories(StoriesRequest request) {
-			throw new UnsupportedOperationException();
 		}
 
 		@Override

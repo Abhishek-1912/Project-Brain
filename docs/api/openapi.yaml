@@ -1505,6 +1505,24 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 
+  /organizations/{orgId}/requirements/{documentId}/pipeline:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      tags: [Requirements]
+      operationId: getRequirementPipeline
+      summary: The state of each stage of work on a requirement document
+      responses:
+        '200':
+          description: Stage states
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequirementPipeline' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /organizations/{orgId}/requirements/{documentId}/coverage:
     parameters:
       - $ref: '#/components/parameters/OrgId'
@@ -1936,6 +1954,12 @@ paths:
       tags: [Requirements]
       operationId: generateStories
       summary: Start an AI story generation run (owner or admin)
+      description: Refused with 409 until requirements are extracted, the analysis is current, and essential questions are settled.
+      parameters:
+        - name: fresh
+          in: query
+          description: Call the model again even though nothing changed.
+          schema: { type: boolean, default: false }
       responses:
         '202':
           description: Story generation run accepted
@@ -6510,6 +6534,21 @@ components:
         priority: { type: string, enum: [LOW, MEDIUM, HIGH, URGENT] }
         status: { type: string, enum: [EXTRACTED, DISMISSED] }
         version: { type: integer }
+
+    RequirementPipeline:
+      type: object
+      required: [stages, unresolvedRequirements]
+      properties:
+        stages:
+          type: array
+          items:
+            type: object
+            required: [stage, state, reason]
+            properties:
+              stage: { type: string, enum: [REQUIREMENTS, ANALYSIS, DECISIONS, STORIES] }
+              state: { type: string, enum: [DONE, READY, BLOCKED, RUNNING, FAILED] }
+              reason: { type: [string, 'null'] }
+        unresolvedRequirements: { type: array, items: { type: string } }
 
     RequirementInventory:
       type: object

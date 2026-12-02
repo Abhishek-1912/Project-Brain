@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.jayway.jsonpath.JsonPath;
 import com.projectbrain.requirement.AiServiceClient;
+import com.projectbrain.requirement.AiServiceClient.ModuleStoriesRequest;
 import com.projectbrain.requirement.AiServiceException;
 import com.projectbrain.support.TeamApiTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -137,11 +138,11 @@ class RequirementStoryApiTest extends TeamApiTestBase {
 			.andExpect(jsonPath("$.items[0].sourceQuotes[0].quote").value("Users can book a table"))
 			.andExpect(jsonPath("$.items[0].sourceQuotes[0].verified").value(true))
 			.andExpect(jsonPath("$.items[0].status").value("DRAFT"));
-		AiServiceClient.StoriesRequest sent = ai.storyRequests.get(0);
-		assertThat(sent.text()).isEqualTo(DOCUMENT_TEXT);
+		AiServiceClient.ModuleStoriesRequest sent = ai.storyRequests.get(0);
+		assertThat(sent.module()).isEqualTo("Bookings");
+		assertThat(sent.requirements()).extracting(item -> item.code()).containsExactly("REQ-001");
 		assertThat(sent.activeJobRoles()).contains("Project Manager");
-		assertThat(sent.analysis().get("features").get(0).has("sourceVerified")).isFalse();
-		assertThat(sent.analysis().get("questions").get(0).get("question").asString()).isEqualTo("Can it cancel?");
+		assertThat(sent.summary()).isNotBlank();
 	}
 
 	@Test
@@ -186,9 +187,9 @@ class RequirementStoryApiTest extends TeamApiTestBase {
 		ai.stories = stories(story("Approved one", "Project Manager", "x"), story("Converted one", "Project Manager", "x"),
 				story("Old draft", "Project Manager", "x"));
 		awaitRun(f, generate(f), "SUCCEEDED");
-		execute("UPDATE brain.story_drafts SET status = 'APPROVED' WHERE document_id = ? AND title = 'Approved one'",
+		execute("UPDATE brain.story_drafts SET status = 'APPROVED', requirement_codes = '[]' WHERE document_id = ? AND title = 'Approved one'",
 				f.document);
-		execute("UPDATE brain.story_drafts SET status = 'CONVERTED' WHERE document_id = ? AND title = 'Converted one'",
+		execute("UPDATE brain.story_drafts SET status = 'CONVERTED', requirement_codes = '[]' WHERE document_id = ? AND title = 'Converted one'",
 				f.document);
 		ai.stories = stories(story("New draft", "Project Manager", "x"), story("approved  ONE", "Project Manager", "x"));
 
@@ -237,7 +238,7 @@ class RequirementStoryApiTest extends TeamApiTestBase {
 		Fixture f = fixture();
 		ai.stories = stories(story("Approved one", "Project Manager", "x"), story("Draft one", "Project Manager", "x"));
 		awaitRun(f, generate(f), "SUCCEEDED");
-		execute("UPDATE brain.story_drafts SET status = 'APPROVED' WHERE document_id = ? AND title = 'Approved one'",
+		execute("UPDATE brain.story_drafts SET status = 'APPROVED', requirement_codes = '[]' WHERE document_id = ? AND title = 'Approved one'",
 				f.document);
 		ai.stories = stories(story("approved ONE", "Project Manager", "x"));
 
@@ -298,7 +299,7 @@ class RequirementStoryApiTest extends TeamApiTestBase {
 		Fixture f = fixture();
 		awaitRun(f, generate(f), "SUCCEEDED");
 		UUID story = storyId(f);
-		execute("UPDATE brain.story_drafts SET status = 'APPROVED' WHERE id = ?", story);
+		execute("UPDATE brain.story_drafts SET status = 'APPROVED', requirement_codes = '[]' WHERE id = ?", story);
 
 		mvc.perform(patchStory(f, story, f.approver, storyBody("Edited title", f.approverRole, 0)))
 			.andExpect(status().isOk())
@@ -325,7 +326,7 @@ class RequirementStoryApiTest extends TeamApiTestBase {
 		Fixture f = fixture();
 		awaitRun(f, generate(f), "SUCCEEDED");
 		UUID story = storyId(f);
-		execute("UPDATE brain.story_drafts SET status = 'CONVERTED' WHERE id = ?", story);
+		execute("UPDATE brain.story_drafts SET status = 'CONVERTED', requirement_codes = '[]' WHERE id = ?", story);
 
 		mvc.perform(patchStory(f, story, f.owner, storyBody("Edited", f.approverRole, 0)))
 			.andExpect(status().isConflict());
@@ -416,6 +417,7 @@ class RequirementStoryApiTest extends TeamApiTestBase {
 				INSERT INTO brain.clarification_questions (id, organization_id, analysis_id, position, question, reason)
 				VALUES (?, ?, ?, 0, 'Can it cancel?', 'Not stated.')
 				""", question, org, analysis);
+		seedRequirements(org, project, document, owner);
 		return new Fixture(owner, org, viewer, approver, project, document, role, question);
 	}
 
@@ -432,7 +434,7 @@ class RequirementStoryApiTest extends TeamApiTestBase {
 	}
 
 	private UUID generate(Fixture f) throws Exception {
-		return runId(mvc.perform(post(docUrl(f) + "/stories/generate").with(as(f.owner)))
+		return runId(mvc.perform(post(docUrl(f) + "/stories/generate?fresh=true").with(as(f.owner)))
 			.andExpect(status().isAccepted())
 			.andReturn()
 			.getResponse()
@@ -519,7 +521,7 @@ class RequirementStoryApiTest extends TeamApiTestBase {
 
 	static class FakeAi implements AiServiceClient {
 
-		final List<StoriesRequest> storyRequests = new CopyOnWriteArrayList<>();
+		final List<ModuleStoriesRequest> storyRequests = new CopyOnWriteArrayList<>();
 
 		final List<ClarificationAnswer> analyzeAnswers = new CopyOnWriteArrayList<>();
 
@@ -546,7 +548,7 @@ class RequirementStoryApiTest extends TeamApiTestBase {
 		}
 
 		@Override
-		public GeneratedResult generateStories(StoriesRequest request) {
+		public GeneratedResult generateModuleStories(ModuleStoriesRequest request) {
 			storyRequests.add(request);
 			if (started != null) {
 				started.countDown();
@@ -566,7 +568,8 @@ class RequirementStoryApiTest extends TeamApiTestBase {
 			if (failure != null) {
 				throw failure;
 			}
-			return new GeneratedResult(JsonMapper.builder().build().readTree(stories),
+			String reply = stories.contains("Missing fields") ? stories : moduleReply(stories, List.of("REQ-001"));
+			return new GeneratedResult(JsonMapper.builder().build().readTree(reply),
 					new AiUsage("gemini", "gemini-test", "stories-v1", 10, 5));
 		}
 

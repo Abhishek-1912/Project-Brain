@@ -15,7 +15,6 @@ from .embeddings import DIMENSIONS, MODEL_NAME, Embedder, EmbeddingUnavailable, 
 from .generation import (
     answer_question,
     draft_contract,
-    generate_stories,
     rewrite_release_notes,
     run_architecture_step,
 )
@@ -39,7 +38,6 @@ from .schemas import (
     ExtractRequirementsRequest,
     ModelCallRequest,
     ReleaseNotesRequest,
-    StoriesRequest,
 )
 from .security import ServiceGuard
 
@@ -89,14 +87,6 @@ def analyze(
     request: AnalyzeRequest, provider: AiProvider = Depends(get_provider)
 ) -> dict[str, Any]:
     result, usage = run_analysis(provider, request)
-    return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
-
-
-@app.post("/v1/stories")
-def stories(
-    request: StoriesRequest, provider: AiProvider = Depends(get_provider)
-) -> dict[str, Any]:
-    result, usage = generate_stories(provider, request)
     return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
 
 

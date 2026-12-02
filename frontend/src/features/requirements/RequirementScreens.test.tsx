@@ -149,6 +149,8 @@ function serve(routes: Record<string, Handler>) {
         ],
         jobRoles: [],
       }),
+    [`GET ${DOC}/inventory`]: () =>
+      json(200, { items: [], unclaimed: [], checkedLines: 0, extractedAt: null, latestRun: null }),
     ...routes,
   }
   vi.stubGlobal(

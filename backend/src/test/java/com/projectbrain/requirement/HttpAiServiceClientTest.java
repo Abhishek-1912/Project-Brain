@@ -38,7 +38,7 @@ class HttpAiServiceClientTest {
 			exchange.getResponseBody().write(bytes);
 			exchange.close();
 		});
-		server.createContext("/v1/stories", exchange -> {
+		server.createContext("/v1/stories/module", exchange -> {
 			body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
 			byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -152,22 +152,22 @@ class HttpAiServiceClientTest {
 	}
 
 	@Test
-	void generateStoriesSendsCamelCaseRequest() {
+	void moduleStoriesSendCamelCaseRequest() {
 		response = """
-				{"result":{"stories":[]},
-				 "usage":{"provider":"gemini","model":"m","promptVersion":"stories-v1","inputTokens":7,"outputTokens":3}}
+				{"result":{"epic":"E","stories":[]},
+				 "usage":{"provider":"gemini","model":"m","promptVersion":"stories-v3","inputTokens":7,"outputTokens":3}}
 				""";
-		JsonMapper mapper = JsonMapper.builder().build();
 
-		AiServiceClient.GeneratedResult result = client("service-token").generateStories(new AiServiceClient.StoriesRequest(
-				"Dummy PRD", mapper.readTree("{\"summary\":\"S\"}"), java.util.List.of(), java.util.List.of("Developer"),
-				java.util.List.of("Too vague"), java.util.List.of("Kept")));
+		AiServiceClient.GeneratedResult result = client("service-token").generateModuleStories(
+				new AiServiceClient.ModuleStoriesRequest("S", "Bookings", java.util.List.of(), java.util.List.of(),
+						java.util.List.of(), java.util.List.of("Developer"), java.util.List.of("Too vague"),
+						java.util.List.of("Kept")));
 
-		assertThat(result.usage().promptVersion()).isEqualTo("stories-v1");
+		assertThat(result.usage().promptVersion()).isEqualTo("stories-v3");
 		assertThat(body.get()).contains("\"activeJobRoles\":[\"Developer\"]")
 			.contains("\"rejectionComments\":[\"Too vague\"]")
 			.contains("\"keptStoryTitles\":[\"Kept\"]")
-			.contains("\"analysis\":{\"summary\":\"S\"}");
+			.contains("\"summary\":\"S\"");
 	}
 
 	@Test

@@ -50,8 +50,6 @@ public interface AiServiceClient {
 	record RequirementSummary(String code, String title, String description) {
 	}
 
-	GeneratedResult generateStories(StoriesRequest request);
-
 	/** Runs one architecture step. Null fields are left out of the request, because the service rejects extras. */
 	default GeneratedResult architectureStep(String step, ArchitectureStepRequest request) {
 		throw new UnsupportedOperationException("Architecture steps are not available in this client");
@@ -81,10 +79,6 @@ public interface AiServiceClient {
 	}
 
 	record ClarificationAnswer(String question, String answer) {
-	}
-
-	record StoriesRequest(String text, JsonNode analysis, List<ClarificationAnswer> answers, List<String> activeJobRoles,
-			List<String> rejectionComments, List<String> keptStoryTitles) {
 	}
 
 	record AiUsage(String provider, String model, String promptVersion, int inputTokens, int outputTokens) {

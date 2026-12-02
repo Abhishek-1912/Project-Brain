@@ -103,14 +103,8 @@ class AiRunWorker {
 			else if ("REQUIREMENTS".equals(job.runType())) {
 				requirements.run(job);
 			}
-			else if ("STORIES".equals(job.runType()) && backlog.applies(job)) {
-				backlog.run(job);
-			}
 			else if ("STORIES".equals(job.runType())) {
-				execute(job, () -> stories.loadInput(job.orgId(), job.documentId()),
-						input -> ai.generateStories(input.request()),
-						(input, generated) -> stories.save(job.orgId(), job.projectId(), job.documentId(), job.runId(),
-								input.analysisId(), job.actor(), generated.result()));
+				backlog.run(job);
 			}
 			else {
 				execute(job, () -> analyses.loadInput(job.orgId(), job.documentId()),

@@ -275,6 +275,7 @@ class RequirementAnalysisApiTest extends TeamApiTestBase {
 				     dummy_data_confirmed, uploaded_by)
 				VALUES (?, ?, ?, 'dummy.md', 'text/markdown', 23, ?, ?, true, ?)
 				""", document, org, project, "a".repeat(64), DOCUMENT_TEXT, owner);
+		seedRequirements(org, project, document, owner);
 		return new Fixture(owner, org, viewer, project, document);
 	}
 
@@ -478,11 +479,6 @@ class RequirementAnalysisApiTest extends TeamApiTestBase {
 			}
 			return new GeneratedResult(JsonMapper.builder().build().readTree(result),
 					new AiUsage("gemini", "gemini-test", "analysis-v1", 100, 25));
-		}
-
-		@Override
-		public GeneratedResult generateStories(StoriesRequest request) {
-			throw new UnsupportedOperationException();
 		}
 
 	}
