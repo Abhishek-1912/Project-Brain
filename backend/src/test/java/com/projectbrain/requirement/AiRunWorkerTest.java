@@ -28,8 +28,10 @@ class AiRunWorkerTest {
 		when(orgTx.inOrgAs(any(), any(), any(), any())).thenThrow(new QueryTimeoutException("database"));
 		when(orgTx.withOrgContext(any(), any(), any())).thenThrow(new QueryTimeoutException("database"))
 			.thenAnswer(call -> call.<Supplier<?>>getArgument(2).get());
-		AiRunWorker worker = new AiRunWorker(orgTx, store, mock(AnalysisService.class), mock(StoryService.class),
-				mock(AiServiceClient.class), mock(ProjectLookup.class), mock(AuditLog.class), mock(ArchitectureRunner.class), null, null);
+		AnalysisRunner analysis = new AnalysisRunner(orgTx, store, mock(AnalysisService.class), null,
+				mock(AiServiceClient.class), mock(ProjectLookup.class), mock(AuditLog.class), null, null);
+		AiRunWorker worker = new AiRunWorker(orgTx, store, analysis, mock(ArchitectureRunner.class),
+				mock(AuditLog.class), null, null);
 
 		worker.submit(new AiRunWorker.Job(run, org, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "ANALYSIS"));
 

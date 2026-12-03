@@ -4980,8 +4980,8 @@ export interface components {
             billingTier: "FREE" | "PAID";
             costUsd: number;
             errorCode: string | null;
-            /** @enum {string|null} */
-            currentStep: "OVERVIEW" | "DATA_MODEL" | "API_DESIGN" | null;
+            /** @description OVERVIEW, DATA_MODEL or API_DESIGN for architecture; PART_n_OF_m for a run that works in parts */
+            currentStep: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */

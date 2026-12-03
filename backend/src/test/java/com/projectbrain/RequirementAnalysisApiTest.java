@@ -11,6 +11,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
+import java.util.Deque;
+import java.util.ArrayDeque;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -36,7 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(RequirementAnalysisApiTest.FakeAiConfig.class)
-@TestPropertySource(properties = { "SUPABASE_URL=http://127.0.0.1:1", "APP_CORS_ALLOWED_ORIGINS=http://localhost:5173" })
+@TestPropertySource(properties = { "SUPABASE_URL=http://127.0.0.1:1", "APP_CORS_ALLOWED_ORIGINS=http://localhost:5173",
+		"app.ai.retries=2" })
 class RequirementAnalysisApiTest extends TeamApiTestBase {
 
 	private static final String DOCUMENT_TEXT = "Users can book a table.";
@@ -71,6 +77,69 @@ class RequirementAnalysisApiTest extends TeamApiTestBase {
 		ai.started = null;
 		ai.release = null;
 		ai.calls.clear();
+		ai.parts = List.of();
+		ai.partCalls.clear();
+		ai.combined.clear();
+		ai.partFailures.clear();
+	}
+
+	@Test
+	void aLargeDocumentIsAnalyzedInPartsAndCombined() throws Exception {
+		Fixture f = fixture();
+		ai.parts = List.of("first part", "second part");
+
+		UUID run = analyze(f, f.owner);
+		awaitRun(f, run, "SUCCEEDED");
+
+		assertThat(ai.calls).isEmpty();
+		assertThat(ai.partCalls).containsExactly("first part", "second part");
+		assertThat(ai.combined).containsExactly(2);
+		mvc.perform(get(runUrl(f.org, run)).with(as(f.owner)))
+			.andExpect(jsonPath("$.inputTokens").value(300))
+			.andExpect(jsonPath("$.outputTokens").value(75));
+		assertThat(analyses(f)).isEqualTo(1);
+		assertThat(storedParts(f)).isZero();
+	}
+
+	@Test
+	void aFailedPartKeepsTheFinishedOnesForTheNextTry() throws Exception {
+		Fixture f = fixture();
+		ai.parts = List.of("first part", "second part");
+		ai.partFailures.put("second part", new ArrayDeque<>(List.of("PROVIDER_TIMEOUT")));
+
+		awaitRun(f, analyze(f, f.owner), "FAILED");
+		assertThat(storedParts(f)).isEqualTo(1);
+		ai.partCalls.clear();
+		awaitRun(f, analyze(f, f.owner), "SUCCEEDED");
+
+		assertThat(ai.partCalls).containsExactly("second part");
+		assertThat(analyses(f)).isEqualTo(1);
+	}
+
+	@Test
+	void aLimitOrABusyModelIsWaitedOut() throws Exception {
+		Fixture f = fixture();
+		ai.parts = List.of("first part");
+		ai.partFailures.put("first part", new ArrayDeque<>(List.of("RATE_LIMITED", "PROVIDER_BUSY")));
+
+		awaitRun(f, analyze(f, f.owner), "SUCCEEDED");
+
+		assertThat(ai.partCalls).containsExactly("first part", "first part", "first part");
+	}
+
+	@Test
+	void waitingStopsAfterTheAllowedTries() throws Exception {
+		Fixture f = fixture();
+		ai.parts = List.of("first part");
+		ai.partFailures.put("first part",
+				new ArrayDeque<>(List.of("PROVIDER_BUSY", "PROVIDER_BUSY", "PROVIDER_BUSY", "PROVIDER_BUSY")));
+
+		UUID run = analyze(f, f.owner);
+		awaitRun(f, run, "FAILED");
+
+		assertThat(ai.partCalls).hasSize(3);
+		mvc.perform(get(runUrl(f.org, run)).with(as(f.owner)))
+			.andExpect(jsonPath("$.errorCode").value("PROVIDER_BUSY"));
 	}
 
 	@Test
@@ -435,6 +504,10 @@ class RequirementAnalysisApiTest extends TeamApiTestBase {
 		return countRows("SELECT count(*) FROM brain.requirement_analyses WHERE document_id = ?", f.document);
 	}
 
+	private static long storedParts(Fixture f) throws Exception {
+		return countRows("SELECT count(*) FROM brain.requirement_part_results WHERE document_id = ?", f.document);
+	}
+
 	private static long audits(UUID org, String action) throws Exception {
 		return countRows("SELECT count(*) FROM brain.audit_events WHERE organization_id = ? AND action = ?", org, action);
 	}
@@ -453,6 +526,41 @@ class RequirementAnalysisApiTest extends TeamApiTestBase {
 		volatile CountDownLatch started;
 
 		volatile CountDownLatch release;
+
+		volatile List<String> parts = List.of();
+
+		final List<String> partCalls = new CopyOnWriteArrayList<>();
+
+		final List<Integer> combined = new CopyOnWriteArrayList<>();
+
+		final Map<String, Deque<String>> partFailures = new ConcurrentHashMap<>();
+
+		@Override
+		public AnalysisParts analysisParts(String text, List<RequirementSummary> requirements) {
+			return new AnalysisParts(parts, "analysis-parts-v1");
+		}
+
+		@Override
+		public GeneratedResult analyzePart(String text, int part, int total, List<ClarificationAnswer> answers) {
+			partCalls.add(text);
+			Deque<String> failures = partFailures.get(text);
+			if (failures != null && !failures.isEmpty()) {
+				throw new AiServiceException(failures.pop());
+			}
+			return generated();
+		}
+
+		@Override
+		public GeneratedResult combineAnalysis(List<tools.jackson.databind.JsonNode> results,
+				List<ClarificationAnswer> answers, List<String> alreadyAsked, List<RequirementSummary> requirements) {
+			combined.add(results.size());
+			return generated();
+		}
+
+		private GeneratedResult generated() {
+			return new GeneratedResult(JsonMapper.builder().build().readTree(result),
+					new AiUsage("gemini", "gemini-test", "analysis-v1", 100, 25));
+		}
 
 		@Override
 		public ExtractedText extract(String filename, String contentType, byte[] content) {

@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from .agent.runner import stream_run, toolbox_factory
 from .chunking import chunk_document
+from .analysis_parts import PARTS_VERSION, analyze_part, combine, split_document
 from .config import MAX_FILE_BYTES, MAX_TEXT_CHARACTERS
 from .extract import ExtractionError, extract_text
 from .providers import get_provider, provider_factory
@@ -24,6 +25,9 @@ from .prompts import architecture_payload
 from .requirement_extractor import REQUIREMENTS_VERSION, extract_requirements
 from .story_generator import check_stories, generate_module_stories
 from .schemas import (
+    AnalyzeCombineRequest,
+    AnalyzePartRequest,
+    AnalyzePartsRequest,
     AgentRunRequest,
     AnalyzeRequest,
     ModuleStoriesRequest,
@@ -87,6 +91,27 @@ def analyze(
     request: AnalyzeRequest, provider: AiProvider = Depends(get_provider)
 ) -> dict[str, Any]:
     result, usage = run_analysis(provider, request)
+    return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
+
+
+@app.post("/v1/analyze/parts")
+def analyze_parts(request: AnalyzePartsRequest) -> dict[str, Any]:
+    return {"parts": split_document(request.text, request.requirements), "promptVersion": PARTS_VERSION}
+
+
+@app.post("/v1/analyze/part")
+def analyze_one_part(
+    request: AnalyzePartRequest, provider: AiProvider = Depends(get_provider)
+) -> dict[str, Any]:
+    result, usage = analyze_part(provider, request)
+    return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
+
+
+@app.post("/v1/analyze/combine")
+def analyze_combine(
+    request: AnalyzeCombineRequest, provider: AiProvider = Depends(get_provider)
+) -> dict[str, Any]:
+    result, usage = combine(provider, request)
     return {"result": result.model_dump(by_alias=True), "usage": usage.model_dump(by_alias=True)}
 
 

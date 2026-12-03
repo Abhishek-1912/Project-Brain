@@ -13,7 +13,8 @@ import { StoryPanel } from './StoryPanel'
 import { primaryButton, quietButton } from './TestModeBanner'
 import {
   isActiveRun,
-  runErrorMessage,
+  partProgress,
+  partsErrorMessage,
   useAiRun,
   useCreateTasksFromStories,
   useGenerateStories,
@@ -182,11 +183,13 @@ export function StoryList({
         )}
         {running && (
           <p role="status" className="text-sm text-info">
-            {run?.status === 'QUEUED' && trackedRun.data ? 'Waiting to start' : 'Generating stories'}
+            {run?.status === 'QUEUED' && trackedRun.data
+              ? 'Waiting to start'
+              : partProgress(trackedRun.data?.currentStep, 'Writing', 'Generating stories')}
           </p>
         )}
         {failed && (
-          <InlineAlert title="Story generation failed" description={runErrorMessage(run.errorCode)}>
+          <InlineAlert title="Story generation failed" description={partsErrorMessage(run)}>
             {canGenerate && (
               <button type="button" className={primaryButton} onClick={requestGeneration}>
                 Try again
