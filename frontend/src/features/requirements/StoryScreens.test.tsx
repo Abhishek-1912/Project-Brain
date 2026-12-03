@@ -435,4 +435,32 @@ describe('story screens', () => {
 
     await waitFor(() => expect(sent).toContain('"requirementCodes":["REQ-001"]'))
   })
+
+  it('drops a link to a rejected story when the order is saved', async () => {
+    const user = userEvent.setup()
+    const live = '12121212-1212-4121-8121-121212121212'
+    let sent = ''
+    serve({
+      [`GET ${DOC}/stories`]: () =>
+        json(
+          200,
+          page([
+            story({ dependsOn: [STORY_TWO, live] }),
+            story({ id: STORY_TWO, title: 'Old payment', status: 'REJECTED' }),
+            story({ id: live, title: 'Sign in' }),
+          ]),
+        ),
+      [`PUT ${BASE}/stories/${STORY}/dependencies`]: async (request) => {
+        sent = await request.text()
+        return json(200, story({ dependsOn: [live] }))
+      },
+    })
+    renderPage()
+
+    const dialog = await openStory(user)
+    await user.click(await within(dialog).findByText('Waits for (1)'))
+    await user.click(within(dialog).getByRole('button', { name: 'Save order' }))
+
+    await waitFor(() => expect(sent).toBe(JSON.stringify({ storyIds: [live] })))
+  })
 })

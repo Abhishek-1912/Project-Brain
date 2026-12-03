@@ -31,7 +31,10 @@ export function StoryExtras({
   const [picked, setPicked] = useState<string[]>(story.dependsOn ?? [])
   const [confirming, setConfirming] = useState(false)
   const others = (stories.data?.items ?? []).filter((item) => item.id !== story.id && item.status !== 'REJECTED')
-  const changed = [...picked].sort().join() !== [...(story.dependsOn ?? [])].sort().join()
+  // A rejected story is not listed, so its link could never be unticked. Leave it out instead.
+  const rejected = new Set((stories.data?.items ?? []).filter((item) => item.status === 'REJECTED').map((item) => item.id))
+  const waitsFor = picked.filter((id) => !rejected.has(id))
+  const changed = [...waitsFor].sort().join() !== [...(story.dependsOn ?? [])].sort().join()
   const codes = story.requirementCodes ?? []
   const canRegenerate =
     !readOnly && can('MANAGE_PROJECTS') && codes.length > 0 && (story.status === 'DRAFT' || story.status === 'REJECTED')
@@ -52,7 +55,7 @@ export function StoryExtras({
       )}
       {others.length > 0 && (
         <details>
-          <summary className="cursor-pointer font-medium text-text-primary">Waits for ({picked.length})</summary>
+          <summary className="cursor-pointer font-medium text-text-primary">Waits for ({waitsFor.length})</summary>
           <div className="mt-2 max-h-48 space-y-1 overflow-y-auto">
             {others.map((item) => (
               <label key={item.id} className="flex items-start gap-2">
@@ -74,7 +77,7 @@ export function StoryExtras({
               type="button"
               className={`${quietButton} mt-2`}
               disabled={!changed || dependencies.isPending}
-              onClick={() => dependencies.mutate({ storyId: story.id, storyIds: picked })}
+              onClick={() => dependencies.mutate({ storyId: story.id, storyIds: waitsFor })}
             >
               Save order
             </button>
