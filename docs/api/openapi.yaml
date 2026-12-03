@@ -6249,7 +6249,7 @@ components:
         errorCode: { type: [string, 'null'] }
         currentStep:
           type: [string, 'null']
-          enum: [OVERVIEW, DATA_MODEL, API_DESIGN, null]
+          description: OVERVIEW, DATA_MODEL or API_DESIGN for architecture; PART_n_OF_m for a run that works in parts
         createdAt: { type: string, format: date-time }
         startedAt: { type: [string, 'null'], format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }

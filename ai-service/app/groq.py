@@ -139,6 +139,8 @@ def _error_code(response: httpx.Response) -> str:
     if response.status_code == 413:
         # Groq refuses a single request larger than the account's token limits; retrying cannot help.
         return "TEXT_TOO_LONG"
+    if response.status_code in (498, 503):
+        return "PROVIDER_BUSY"
     if response.status_code in (408, 504):
         return "PROVIDER_TIMEOUT"
     try:

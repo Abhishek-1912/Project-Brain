@@ -25,7 +25,8 @@ const RUN_ERRORS: Record<string, string> = {
   RATE_LIMITED: 'The AI provider’s free-tier limit was reached. Wait a minute, then try again.',
   PROVIDER_TIMEOUT: 'The AI provider took too long to respond. Try again.',
   PROVIDER_ERROR: 'The AI provider returned an error. Try again shortly.',
-  TEXT_TOO_LONG: 'The request was too large for the AI provider. Shorten the approved stories, then try again.',
+  PROVIDER_BUSY: 'The AI model is busy right now. Try again in a few minutes.',
+  TEXT_TOO_LONG: 'The request was too large for the AI provider’s limit, so the run stopped.',
   INVALID_OUTPUT: 'The AI returned a result that couldn’t be used, so nothing was saved. Try again.',
   SERVICE_UNAVAILABLE: 'The AI service is unavailable. Try again shortly.',
   SERVICE_BUSY: 'Too many AI runs are waiting. Try again shortly.',
@@ -37,6 +38,20 @@ const RUN_ERRORS: Record<string, string> = {
 
 export function runErrorMessage(code: string | null) {
   return (code && RUN_ERRORS[code]) || 'The run failed and nothing was saved. Try again.'
+}
+
+const PART = /^PART_(\d+)_OF_(\d+)$/
+
+/** What a run that works in parts is doing, or the fallback for one that does not. */
+export function partProgress(step: string | null | undefined, verb: string, fallback: string) {
+  const part = PART.exec(step ?? '')
+  return part ? `${verb} part ${part[1]} of ${part[2]}. A free plan can pause between parts.` : fallback
+}
+
+/** Why a run failed, saying that finished parts survive when it worked in parts. */
+export function partsErrorMessage(run: Pick<AiRun, 'errorCode' | 'currentStep'>) {
+  const kept = PART.test(run.currentStep ?? '') ? ' Parts already finished are kept for the next try.' : ''
+  return `${runErrorMessage(run.errorCode)}${kept}`
 }
 
 export const isActiveRun = (run?: Pick<AiRun, 'status'> | null) =>

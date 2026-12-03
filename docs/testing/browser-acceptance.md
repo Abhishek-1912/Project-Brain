@@ -463,3 +463,14 @@ Needs a restarted backend and AI service. No migration. Steps 225 to 230 use no 
 | 229 | Mark one real repeat as superseded, then **Restore** it. | It shows **Superseded by**, then is active again. |
 | 230 | Open **Lines to review**. | Grouped as To check, In a summary section, Table headings and Notes. |
 | 231 | Only if you accept the token cost: upload the document to a new project and extract. | No "Content Type 1" requirements. Short quotes such as "Java 21" are accepted. |
+
+## Part 25: Analysis in parts
+
+Needs a restarted backend and AI service. No migration. Every step uses AI tokens.
+
+| # | Do | Expect |
+|---|---|---|
+| 232 | Click **Analyze document** on a large document. | The line reads "Analyzing part 1 of N". On a free plan it may stay on one part for a minute or more. |
+| 233 | Wait for it to finish. | One analysis with a summary, features, gaps and questions. |
+| 234 | If it stops with a limit or a busy model, click **Try again** later. | It starts at the first unfinished part. |
+| 235 | Read the questions. | None asks about something the document states in another section. Note any that do. |

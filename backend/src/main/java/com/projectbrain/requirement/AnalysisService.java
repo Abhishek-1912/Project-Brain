@@ -302,7 +302,7 @@ class AnalysisService {
 			.orElseThrow(() -> new NotFoundException("Requirement document not found."));
 	}
 
-	private static void validate(JsonNode generated) {
+	static void validate(JsonNode generated) {
 		if (generated == null || !generated.isObject() || !isText(generated.get("summary"))) {
 			throw new InvalidAiOutputException();
 		}

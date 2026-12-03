@@ -162,6 +162,25 @@ class AnalyzeRequest(ApiModel):
     requirements: list[RequirementSummary] = Field(default_factory=list, max_length=200)
 
 
+class AnalyzePartsRequest(ApiModel):
+    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARACTERS)
+    requirements: list[RequirementSummary] = Field(default_factory=list, max_length=200)
+
+
+class AnalyzePartRequest(ApiModel):
+    text: str = Field(min_length=1, max_length=8000)
+    part: int = Field(ge=1, le=200)
+    total: int = Field(ge=1, le=200)
+    answers: list[ClarificationAnswer] = Field(default_factory=list, max_length=30)
+
+
+class AnalyzeCombineRequest(ApiModel):
+    parts: list[GapAnalysisResult] = Field(min_length=1, max_length=200)
+    answers: list[ClarificationAnswer] = Field(default_factory=list, max_length=30)
+    already_asked: list[Annotated[str, Field(max_length=1000)]] = Field(default_factory=list, max_length=200)
+    requirements: list[RequirementSummary] = Field(default_factory=list, max_length=200)
+
+
 class ModuleStoriesRequest(ApiModel):
     summary: str = Field(default="", max_length=5000)
     module: str = Field(min_length=1, max_length=80)

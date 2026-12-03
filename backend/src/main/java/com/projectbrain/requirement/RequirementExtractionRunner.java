@@ -38,8 +38,11 @@ class RequirementExtractionRunner {
 
 	private final RunInputs inputs;
 
-	RequirementExtractionRunner(OrgTx orgTx, AiRunStore runs, RequirementInventoryService inventory, AiServiceClient ai,
+	private final ProviderPatience patience;
+
+	RequirementExtractionRunner(ProviderPatience patience, OrgTx orgTx, AiRunStore runs, RequirementInventoryService inventory, AiServiceClient ai,
 			ProjectLookup projects, AuditLog auditLog, RunInputs inputs) {
+		this.patience = patience;
 		this.inputs = inputs;
 		this.orgTx = orgTx;
 		this.runs = runs;
@@ -77,7 +80,11 @@ class RequirementExtractionRunner {
 				runs.setStep(job.orgId(), job.runId(), "PART_" + (number + 1) + "_OF_" + total);
 				return null;
 			});
-			GeneratedResult generated = ai.extractRequirements(chunks.chunks().get(part).get("lines"));
+			GeneratedResult generated = patience.call(() -> ai.extractRequirements(chunks.chunks().get(number).get("lines")),
+					usage -> write(job, () -> {
+						runs.addUsage(job.orgId(), job.runId(), usage);
+						return null;
+					}));
 			try {
 				write(job, () -> {
 					inventory.validate(generated.result());

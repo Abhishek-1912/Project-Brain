@@ -89,11 +89,8 @@ class GeminiProvider:
             response = self.client.models.generate_content(
                 model=self.model, contents=contents, config=config
             )
-        except errors.ClientError as error:
-            code = "RATE_LIMITED" if error.code == 429 else "PROVIDER_ERROR"
-            raise ProviderError(code) from None
-        except errors.APIError:
-            raise ProviderError("PROVIDER_ERROR") from None
+        except errors.APIError as error:
+            raise ProviderError(_error_code(error.code)) from None
         except Exception as error:
             timed_out = isinstance(error, TimeoutError) or "timeout" in type(error).__name__.lower()
             raise ProviderError("PROVIDER_TIMEOUT" if timed_out else "PROVIDER_ERROR") from None
@@ -103,6 +100,14 @@ class GeminiProvider:
             response, "thoughts_token_count"
         )
         return response, input_tokens, output_tokens
+
+
+def _error_code(status: int | None) -> str:
+    if status == 429:
+        return "RATE_LIMITED"
+    if status == 503:
+        return "PROVIDER_BUSY"
+    return "PROVIDER_ERROR"
 
 
 def _contents(messages: list[ChatMessage]) -> list[types.Content]:

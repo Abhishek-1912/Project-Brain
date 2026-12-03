@@ -88,7 +88,7 @@ def test_cut_off_blocked_or_malformed_output_is_invalid(outcome):
     [
         (errors.ClientError(429, {"error": {"message": "private text"}}), "RATE_LIMITED"),
         (errors.ClientError(403, {"error": {"message": "private text"}}), "PROVIDER_ERROR"),
-        (errors.ServerError(503, {"error": {"message": "private text"}}), "PROVIDER_ERROR"),
+        (errors.ServerError(503, {"error": {"message": "private text"}}), "PROVIDER_BUSY"),
         (TimeoutError("private text"), "PROVIDER_TIMEOUT"),
         (RuntimeError("private text"), "PROVIDER_ERROR"),
     ],

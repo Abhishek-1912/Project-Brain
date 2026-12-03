@@ -43,6 +43,10 @@ class StoryBacklogRunner {
 
 	private static final int MAX_KEPT_TITLES = 200;
 
+	private static final int CONSTRAINT_CHARS = 6000;
+
+	private static final int TITLE_CHARS = 4000;
+
 	private final OrgTx orgTx;
 
 	private final AiRunStore runs;
@@ -63,9 +67,12 @@ class StoryBacklogRunner {
 
 	private final RunInputs inputs;
 
-	StoryBacklogRunner(OrgTx orgTx, AiRunStore runs, StoryService stories, BacklogService backlog,
+	private final ProviderPatience patience;
+
+	StoryBacklogRunner(ProviderPatience patience, OrgTx orgTx, AiRunStore runs, StoryService stories, BacklogService backlog,
 			RequirementInventoryService inventory, AiServiceClient ai, ProjectLookup projects, AuditLog auditLog,
 			JsonMapper json, RunInputs inputs) {
+		this.patience = patience;
 		this.inputs = inputs;
 		this.orgTx = orgTx;
 		this.runs = runs;
@@ -133,10 +140,15 @@ class StoryBacklogRunner {
 					});
 					List<String> titles = new ArrayList<>(request.keptStoryTitles());
 					written.forEach(story -> titles.add(story.path("title").asString("")));
-					GeneratedResult generated = ai.generateModuleStories(new ModuleStoriesRequest(
-							request.summary(), call.name(), call.requirements(),
-							start.constraints().stream().limit(80).toList(), request.answers(), request.activeJobRoles(),
-							request.rejectionComments(), titles.stream().limit(MAX_KEPT_TITLES).toList()));
+					ModuleStoriesRequest module = new ModuleStoriesRequest(request.summary(), call.name(),
+							call.requirements(), shortened(start.constraints().stream().limit(80).toList()), request.answers(),
+							request.activeJobRoles(), request.rejectionComments(),
+							latest(titles.stream().limit(MAX_KEPT_TITLES).toList()));
+					GeneratedResult generated = patience.call(() -> ai.generateModuleStories(module),
+							usage -> write(job, () -> {
+								runs.addUsage(job.orgId(), job.runId(), usage);
+								return null;
+							}));
 					try {
 						write(job, () -> {
 							stories.validateModule(generated.result());
@@ -256,6 +268,24 @@ class StoryBacklogRunner {
 				}
 			}
 		}
+	}
+
+	/** Every constraint stays; long lists are cut shorter so one request fits a provider's limit. */
+	static List<String> shortened(List<String> constraints) {
+		if (constraints.stream().mapToInt(String::length).sum() <= CONSTRAINT_CHARS) {
+			return constraints;
+		}
+		int width = Math.max(80, CONSTRAINT_CHARS / constraints.size());
+		return constraints.stream().map(item -> item.length() <= width ? item : item.substring(0, width)).toList();
+	}
+
+	/** The newest titles that fit, so the list does not grow with every module written. */
+	static List<String> latest(List<String> titles) {
+		int from = titles.size();
+		for (int size = 0; from > 0 && size + titles.get(from - 1).length() <= TITLE_CHARS; from--) {
+			size += titles.get(from - 1).length();
+		}
+		return titles.subList(from, titles.size());
 	}
 
 	/** Groups the requirements no story delivers yet by module, a manageable number at a time. */

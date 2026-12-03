@@ -50,6 +50,23 @@ public interface AiServiceClient {
 	record RequirementSummary(String code, String title, String description) {
 	}
 
+	/** The parts a large document is analyzed in. None when one ordinary request fits. No model is called. */
+	default AnalysisParts analysisParts(String text, List<RequirementSummary> requirements) {
+		return new AnalysisParts(List.of(), "");
+	}
+
+	default GeneratedResult analyzePart(String text, int part, int total, List<ClarificationAnswer> answers) {
+		throw new UnsupportedOperationException("Analysis in parts is not available in this client");
+	}
+
+	default GeneratedResult combineAnalysis(List<JsonNode> parts, List<ClarificationAnswer> answers,
+			List<String> alreadyAsked, List<RequirementSummary> requirements) {
+		throw new UnsupportedOperationException("Analysis in parts is not available in this client");
+	}
+
+	record AnalysisParts(List<String> parts, String promptVersion) {
+	}
+
 	/** Runs one architecture step. Null fields are left out of the request, because the service rejects extras. */
 	default GeneratedResult architectureStep(String step, ArchitectureStepRequest request) {
 		throw new UnsupportedOperationException("Architecture steps are not available in this client");

@@ -38,6 +38,7 @@ from .schemas import (
     KnowledgeAnswer,
     ReleaseNotes,
     ReleaseNotesRequest,
+    RequirementSummary,
     Usage,
 )
 
@@ -49,17 +50,22 @@ def analyze(provider: AiProvider, request: AnalyzeRequest) -> tuple[GapAnalysisR
     result, usage = _generate(
         provider, ANALYSIS_SYSTEM, analysis_payload(request), GapAnalysisResult, ANALYSIS_VERSION
     )
+    return finish_analysis(result, request.requirements), usage
+
+
+def finish_analysis(result: GapAnalysisResult, requirements: list[RequirementSummary]) -> GapAnalysisResult:
+    """The checklist, not the model, decides each decision's category and order; conflicts must name real codes."""
     for decision in result.decisions:
         _, decision.category, decision.essential, _ = BY_ID[decision.item]
     order = list(BY_ID)
     result.decisions.sort(key=lambda decision: order.index(decision.item))
-    codes = {item.code for item in request.requirements}
+    codes = {item.code for item in requirements}
     result.conflicts = [
         conflict
         for conflict in result.conflicts
         if conflict.first != conflict.second and {conflict.first, conflict.second} <= codes
     ]
-    return result, usage
+    return result
 
 
 ARCHITECTURE_STEPS: dict[str, tuple[str, type[BaseModel], str]] = {

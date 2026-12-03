@@ -2,6 +2,7 @@ package com.projectbrain.requirement;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,7 +29,8 @@ class HttpAiServiceClient implements AiServiceClient {
 	static final String UNAVAILABLE = "SERVICE_UNAVAILABLE";
 
 	private static final Set<String> KNOWN_CODES = Set.of("UNSUPPORTED_TYPE", "FILE_TOO_LARGE", "NO_TEXT",
-			"TEXT_TOO_LONG", "CORRUPT_FILE", "RATE_LIMITED", "PROVIDER_TIMEOUT", "PROVIDER_ERROR", "INVALID_OUTPUT");
+			"TEXT_TOO_LONG", "CORRUPT_FILE", "RATE_LIMITED", "PROVIDER_TIMEOUT", "PROVIDER_ERROR", "PROVIDER_BUSY",
+			"INVALID_OUTPUT");
 
 	private final RestClient rest;
 
@@ -88,6 +90,36 @@ class HttpAiServiceClient implements AiServiceClient {
 			List<RequirementSummary> requirements) {
 		return generate("/v1/analyze", Map.of("text", text, "answers", answers, "alreadyAsked", alreadyAsked,
 				"requirements", requirements));
+	}
+
+	@Override
+	public AnalysisParts analysisParts(String text, List<RequirementSummary> requirements) {
+		try {
+			JsonNode body = rest.post()
+				.uri("/v1/analyze/parts")
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(json.writeValueAsBytes(Map.of("text", text, "requirements", requirements)))
+				.exchange((request, response) -> read(response.getStatusCode().is2xxSuccessful(),
+						response.getBody().readAllBytes()), true);
+			List<String> parts = new ArrayList<>();
+			body.required("parts").forEach(part -> parts.add(part.asString()));
+			return new AnalysisParts(parts, body.required("promptVersion").asString());
+		}
+		catch (RestClientException | JacksonException ex) {
+			throw new AiServiceException(UNAVAILABLE);
+		}
+	}
+
+	@Override
+	public GeneratedResult analyzePart(String text, int part, int total, List<ClarificationAnswer> answers) {
+		return generate("/v1/analyze/part", Map.of("text", text, "part", part, "total", total, "answers", answers));
+	}
+
+	@Override
+	public GeneratedResult combineAnalysis(List<JsonNode> parts, List<ClarificationAnswer> answers,
+			List<String> alreadyAsked, List<RequirementSummary> requirements) {
+		return generate("/v1/analyze/combine",
+				Map.of("parts", parts, "answers", answers, "alreadyAsked", alreadyAsked, "requirements", requirements));
 	}
 
 	@Override

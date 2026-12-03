@@ -2,17 +2,12 @@ package com.projectbrain.requirement;
 
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.BiConsumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 import com.projectbrain.audit.api.AuditLog;
 import com.projectbrain.organization.api.OrgTx;
-import com.projectbrain.organization.api.Permission;
 import com.projectbrain.project.api.ProjectLookup;
 import com.projectbrain.project.api.ProjectStatus;
 import com.projectbrain.requirement.AiServiceClient.AiUsage;
-import com.projectbrain.requirement.AiServiceClient.GeneratedResult;
 import com.projectbrain.shared.web.ConflictException;
 import com.projectbrain.shared.web.ForbiddenException;
 import com.projectbrain.shared.web.NotFoundException;
@@ -39,17 +34,11 @@ class AiRunWorker {
 
 	private final AiRunStore store;
 
-	private final AnalysisService analyses;
-
-	private final StoryService stories;
+	private final AnalysisRunner analysis;
 
 	private final ArchitectureRunner architecture;
 
 	private final RequirementExtractionRunner requirements;
-
-	private final AiServiceClient ai;
-
-	private final ProjectLookup projects;
 
 	private final AuditLog auditLog;
 
@@ -57,18 +46,14 @@ class AiRunWorker {
 
 	private final ThreadPoolTaskExecutor executor;
 
-	AiRunWorker(OrgTx orgTx, AiRunStore store, AnalysisService analyses, StoryService stories, AiServiceClient ai,
-			ProjectLookup projects, AuditLog auditLog, ArchitectureRunner architecture,
+	AiRunWorker(OrgTx orgTx, AiRunStore store, AnalysisRunner analysis, ArchitectureRunner architecture, AuditLog auditLog,
 			RequirementExtractionRunner requirements, StoryBacklogRunner backlog) {
 		this.backlog = backlog;
 		this.requirements = requirements;
 		this.orgTx = orgTx;
 		this.store = store;
-		this.analyses = analyses;
-		this.stories = stories;
+		this.analysis = analysis;
 		this.architecture = architecture;
-		this.ai = ai;
-		this.projects = projects;
 		this.auditLog = auditLog;
 		this.executor = new ThreadPoolTaskExecutor();
 		executor.setCorePoolSize(THREADS);
@@ -107,12 +92,7 @@ class AiRunWorker {
 				backlog.run(job);
 			}
 			else {
-				execute(job, () -> analyses.loadInput(job.orgId(), job.documentId()),
-						input -> ai.analyze(input.text(), input.answers(), input.alreadyAsked(), input.requirements()),
-						(input, generated) -> {
-							analyses.save(job.orgId(), job.documentId(), job.runId(), job.actor(), generated.result());
-							store.setFingerprint(job.orgId(), job.runId(), input.fingerprint());
-						});
+				analysis.run(job);
 			}
 		}
 		catch (RuntimeException ex) {
@@ -131,45 +111,6 @@ class AiRunWorker {
 			log.error("AI run {} failed: {}", job.runId(), ex.getClass().getSimpleName());
 		}
 		fail(job, code, usage);
-	}
-
-	private <I> void execute(Job job, Supplier<I> load, Function<I, GeneratedResult> call,
-			BiConsumer<I, GeneratedResult> save) {
-		I input = orgTx.inOrgAs(job.actor(), job.orgId(), Permission.MANAGE_PROJECTS, () -> {
-			requireWritable(job);
-			if (!store.markRunning(job.orgId(), job.runId())) {
-				throw new IllegalStateException("Run is no longer queued");
-			}
-			return load.get();
-		});
-		GeneratedResult generated = call.apply(input);
-		try {
-			save(job, input, generated, save);
-		}
-		catch (RuntimeException ex) {
-			// The model was already paid for, so a result that cannot be saved still records what it spent.
-			failed(job, ex, generated.usage());
-		}
-	}
-
-	private <I> void save(Job job, I input, GeneratedResult generated, BiConsumer<I, GeneratedResult> save) {
-		orgTx.inOrgAs(job.actor(), job.orgId(), Permission.MANAGE_PROJECTS, () -> {
-			requireWritable(job);
-			save.accept(input, generated);
-			if (!store.succeed(job.orgId(), job.runId(), generated.usage())) {
-				throw new IllegalStateException("Run is no longer running");
-			}
-			auditLog.recordAs(job.actor(), job.orgId(), "AI_RUN_SUCCEEDED", "AI_RUN", job.runId(),
-					Map.of("runType", job.runType(), "inputTokens", generated.usage().inputTokens(), "outputTokens",
-							generated.usage().outputTokens()));
-			return null;
-		});
-	}
-
-	private void requireWritable(Job job) {
-		if (projects.requireStatus(job.orgId(), job.projectId()) == ProjectStatus.ARCHIVED) {
-			throw new ConflictException("The project is archived.");
-		}
 	}
 
 	/** Retries, because a run left active blocks its document until the next restart. */

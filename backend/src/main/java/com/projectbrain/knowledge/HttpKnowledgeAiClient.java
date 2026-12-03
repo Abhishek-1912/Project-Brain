@@ -26,7 +26,7 @@ class HttpKnowledgeAiClient implements KnowledgeAiClient {
 	static final String UNAVAILABLE = "SERVICE_UNAVAILABLE";
 
 	private static final Set<String> KNOWN_CODES = Set.of("EMBEDDING_UNAVAILABLE", "RATE_LIMITED", "PROVIDER_TIMEOUT",
-			"PROVIDER_ERROR", "INVALID_OUTPUT");
+			"PROVIDER_ERROR", "PROVIDER_BUSY", "INVALID_OUTPUT");
 
 	private final RestClient rest;
 

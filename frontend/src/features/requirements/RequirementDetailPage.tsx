@@ -20,7 +20,8 @@ import { primaryButton, TestModeBanner } from './TestModeBanner'
 import {
   analysisKey,
   isActiveRun,
-  runErrorMessage,
+  partProgress,
+  partsErrorMessage,
   useAiRun,
   useAnalysis,
   useRequirement,
@@ -162,11 +163,13 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
       <div aria-live="polite" className="mb-5">
         {running && (
           <p role="status" className="text-sm text-info">
-            {run?.status === 'QUEUED' ? 'Waiting to start' : 'Analyzing the document'}
+            {run?.status === 'QUEUED'
+              ? 'Waiting to start'
+              : partProgress(run?.currentStep, 'Analyzing', 'Analyzing the document')}
           </p>
         )}
         {failed && (
-          <InlineAlert title="Analysis failed" description={runErrorMessage(run.errorCode)}>
+          <InlineAlert title="Analysis failed" description={partsErrorMessage(run)}>
             {canRun && (
               <button type="button" className={primaryButton} onClick={() => startRun()}>
                 Try again
