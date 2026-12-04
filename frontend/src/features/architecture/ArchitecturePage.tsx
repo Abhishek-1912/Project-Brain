@@ -117,6 +117,11 @@ function ProjectArchitecture({ projectId }: { projectId: string }) {
         <h2 className="min-w-0 text-lg font-semibold break-words text-text-primary">
           {project.data.name} architecture
         </h2>
+        {(current || draft) && (
+          <Link className="text-sm" to={`/orgs/${org.id}/print/projects/${projectId}/blueprint`}>
+            Blueprint
+          </Link>
+        )}
         {canGenerate && !failed && (
           <button type="button" className={primaryButton} disabled={running} onClick={start}>
             {current || draft ? 'Update architecture' : 'Generate architecture'}
