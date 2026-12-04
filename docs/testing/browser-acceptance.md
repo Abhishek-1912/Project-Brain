@@ -474,3 +474,17 @@ Needs a restarted backend and AI service. No migration. Every step uses AI token
 | 233 | Wait for it to finish. | One analysis with a summary, features, gaps and questions. |
 | 234 | If it stops with a limit or a busy model, click **Try again** later. | It starts at the first unfinished part. |
 | 235 | Read the questions. | None asks about something the document states in another section. Note any that do. |
+
+## Part 26: SRS and blueprint downloads
+
+No migration and no AI tokens. Use a project with an extracted requirement inventory, some stories and an architecture version.
+
+| # | Do | Expect |
+|---|---|---|
+| 236 | Open a requirement document and click **SRS**. | A page titled **Software Requirements Specification** with the project, the document name and version, and today's date. |
+| 237 | Read sections 2 to 4. | Functional requirements are grouped by module; other types by category; dismissed requirements are missing; requirements that need clarification show their question under **Open questions**. |
+| 238 | Read **Traceability**. | Each requirement shows its source lines and the stories that cover it, or **Not covered**. Rejected stories are not listed. |
+| 239 | Click **Print or save as PDF** and save as PDF. | The PDF has no app menu or buttons. |
+| 240 | Click **Download Markdown**. | A `.md` file downloads with the same sections. |
+| 241 | Open the project's **Architecture** page and click **Blueprint**. | A page titled **Project Blueprint** with the summary, component cards, tech stack, data model cards with relations, API table, key decisions and risks. It says whether the version is approved or a draft. |
+| 242 | Save the blueprint as PDF. | The cards print two to a row, and none is cut across pages. |

@@ -139,6 +139,9 @@ function RequirementDetail({ projectId, documentId }: { projectId: string; docum
       </Link>
       <div className="mt-3 mb-4 flex min-h-9 flex-wrap items-center justify-between gap-3">
         <h2 className="min-w-0 text-lg font-semibold break-words text-text-primary">{document.data.name}</h2>
+        <Link className="text-sm" to={`/orgs/${org.id}/print/requirements/${documentId}/srs`}>
+          SRS
+        </Link>
         {canRun && !failed && (
           <button
             type="button"

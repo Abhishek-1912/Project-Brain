@@ -45,6 +45,7 @@ Decisions: `docs/decisions/0001-auth-and-tenant-isolation.md`, `docs/decisions/0
 
 ## Known gaps
 
+- SRS and blueprint pages (printable, built from stored data, no AI): the SRS covers one requirement document, the blueprint the approved architecture or the draft. No Word file; PDF comes from the browser's print. Not checked in a browser; its steps are Part 26 of `docs/testing/browser-acceptance.md`.
 - Phase 10 is not checked in a browser. Its steps are Part 13 of `docs/testing/browser-acceptance.md`.
 - Subscription payments are not built: no gateway, no upgrade screen, no renewal. The platform operator moves organizations between plans by hand.
 - There are no emails: nobody is told that a trial is ending or a limit was reached, except by the banner and the refusal message.

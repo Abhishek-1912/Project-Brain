@@ -1,3 +1,5 @@
+import { BlueprintPrint } from './features/specs/BlueprintPrint'
+import { SrsPrint } from './features/specs/SrsPrint'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { IntegrationsPage } from './features/delivery/IntegrationsPage'
 import { ProjectDeliveryPage } from './features/delivery/ProjectDeliveryPage'
@@ -173,6 +175,8 @@ export function AppRoutes() {
           <Route path="print/quotations/:id" element={<QuotationPrint />} />
           <Route path="print/proposals/:id" element={<ProposalPrint />} />
           <Route path="print/invoices/:id" element={<InvoicePrint />} />
+          <Route path="print/requirements/:documentId/srs" element={<SrsPrint />} />
+          <Route path="print/projects/:projectId/blueprint" element={<BlueprintPrint />} />
           <Route path="billing/invoices" element={<InvoicesPage />} />
           <Route path="billing/invoices/:invoiceId" element={<InvoiceDetailPage />} />
           <Route path="billing/settings" element={<BillingSettingsPage />} />
